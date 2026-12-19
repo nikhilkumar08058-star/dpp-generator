@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CHAPTERS, chapterById } from "@/lib/syllabus";
 import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, type Dpp, type DppConfig, type DppType, type ProgressStatus, type Question, type QuestionStatus, type Role } from "@/lib/types";
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
@@ -34,6 +34,10 @@ export default function Home() {
   const [difficultyPreset, setDifficultyPreset] = useState("medium");
   const [config, setConfig] = useState<DppConfig>(DEFAULT_CONFIG);
   const [busy, setBusy] = useState(false);
+  const [genBusy, setGenBusy] = useState(false);
+  const [justGeneratedId, setJustGeneratedId] = useState("");
+  const [readyBarDismissed, setReadyBarDismissed] = useState(false);
+  const readyRef = useRef<HTMLDivElement | null>(null);
   const [pdfBusy, setPdfBusy] = useState<"dpp" | "key" | "">("");
   const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
   const [printDppId, setPrintDppId] = useState("");
@@ -118,9 +122,19 @@ export default function Home() {
   const published = state.dpps.filter((d) => d.published);
   const printDpp = state.dpps.find((d) => d.id === printDppId) ?? state.dpps[state.dpps.length - 1];
   const printQuestions = printDpp ? printDpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
+  const justGeneratedDpp = state.dpps.find((d) => d.id === justGeneratedId);
+  const justGeneratedQuestions = justGeneratedDpp
+    ? justGeneratedDpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
+  // After Generate, take the user straight to the ready/download section —
+  // on a phone it was below the fold, so users could not tell the DPP was made.
+  useEffect(() => {
+    if (!justGeneratedId || tab !== "print") return;
+    const t = setTimeout(() => readyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    return () => clearTimeout(t);
+  }, [justGeneratedId, tab, state.dpps.length]);
 
   async function generate(weekly = false) {
-    setBusy(true); setMsg("");
+    setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
     const selIdx = CHAPTERS.findIndex((c) => c.id === selChapter);
     const previousChapters = CHAPTERS.slice(0, Math.max(0, selIdx)).map((c) => c.id);
     const weeklyChapters = completedChapters.length ? completedChapters
@@ -178,8 +192,8 @@ export default function Home() {
           + (saved.skippedDuplicates ? L(` ${saved.skippedDuplicates} duplicate questions were already in the bank and were skipped.`,` ${saved.skippedDuplicates} duplicate sawal bank me pehle se the, chhod diye gaye.`) : "")
           + (fresh.some((q) => q.status === "quarantined")
             ? L(" Some questions stopped in checking (quarantine) — teacher, please review them in the Question Bank."," Kuch sawal check me ruke (quarantine) — Sawal Bank me dekhkar teacher faisla karein.") : ""));
-        if (saved.dpp) setPrintDppId(saved.dpp.id);
-        setTab("print"); setBusy(false); return;
+        if (saved.dpp) { setPrintDppId(saved.dpp.id); setJustGeneratedId(saved.dpp.id); }
+        setTab("print"); setBusy(false); setGenBusy(false); return;
       }
       const newDppId = uid("dpp");
       update((s) => {
@@ -198,10 +212,10 @@ export default function Home() {
       });
       setMsg(message + (fresh.some((q) => q.status === "quarantined")
         ? L(" Some questions stopped in checking (quarantine) — teacher, please review them in the Question Bank."," Kuch sawal check me ruke (quarantine) — Sawal Bank me dekhkar teacher faisla karein.") : ""));
-      if (approved.length) setPrintDppId(newDppId);
+      if (approved.length) { setPrintDppId(newDppId); setJustGeneratedId(newDppId); }
       setTab("print");
     } catch (e) { setMsg(L(`Something went wrong: ${String(e)}`,`Galti hui: ${String(e)}`)); }
-    setBusy(false);
+    setBusy(false); setGenBusy(false);
   }
 
   // Big real-file download: DPP paper PDF and a separate Answer Key PDF.
@@ -382,7 +396,7 @@ export default function Home() {
             {L("Continue without login ✕","Bina login chalao ✕")}</button>
         </section>
       )}
-      {msg && <p className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
+      {msg && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {/* Phone / tablet top chips (desktop uses sidebar) */}
       {<nav className="mb-4 flex flex-wrap gap-2 lg:hidden">
         {tabs.filter((t) => role === "teacher" || !t.teacherOnly).map((t) => (
@@ -559,6 +573,18 @@ export default function Home() {
           <p className="text-sm text-slate-600">{L(
             "Choose subject, chapter, topic and level — then Generate. The PDF download button comes next. Every chapter has Basic, Medium, Advance and Mixed DPP.",
             "Subject, chapter, topic aur level chuno — phir Generate dabao. Uske baad PDF download wala button aayega. Har chapter me Basic, Medium, Advance aur Mixed DPP hai. Sawal sochne par majboor karte hain — ulta sawal, galti pakdo, pattern/logic, asli zindagi ki soch aur \"kyon\" wala saboot, sirf calculation nahi.")}</p>
+          {justGeneratedDpp && (
+            <div role="status" className="rounded-2xl border-2 border-green-600 bg-green-50 p-4">
+              <p className="text-xl font-black text-green-800">✓ {L("Your DPP is ready!","Tumhara DPP taiyaar hai!")}</p>
+              <p className="mt-1 font-semibold text-green-900">{justGeneratedDpp.title} · {justGeneratedQuestions.length} {L("questions","sawal")}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button className="btn-gold flex-1 py-3 text-lg" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false, justGeneratedDpp)}>
+                  {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
+                <button className="btn-primary flex-1 py-3" onClick={() => { setPrintDppId(justGeneratedDpp.id); setTab("print"); }}>
+                  {L("View ready DPP","Taiyaar DPP dekho")}</button>
+              </div>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="font-semibold">{L("1. Subject","1. Subject")}
               <select className="input mt-1" value="maths10" onChange={() => {}}>
@@ -566,13 +592,13 @@ export default function Home() {
               </select></label>
             <label className="font-semibold">{L("2. Chapter","2. Chapter")}
               <select className="input mt-1" value={selChapter}
-                onChange={(e) => { setSelChapter(e.target.value); setSelChapters([e.target.value]); setSelTopic("all"); }}>
+                onChange={(e) => { setSelChapter(e.target.value); setSelChapters([e.target.value]); setSelTopic("all"); setJustGeneratedId(""); }}>
                 {CHAPTERS.map((c) => (
                   <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{c.ncertNo ? ` (NCERT Ch ${c.ncertNo})` : ""}</option>
                 ))}
               </select></label>
             <label className="font-semibold">{L("3. Topic","3. Topic")}
-              <select className="input mt-1" value={selTopic} onChange={(e) => setSelTopic(e.target.value)}>
+              <select className="input mt-1" value={selTopic} onChange={(e) => { setSelTopic(e.target.value); setJustGeneratedId(""); }}>
                 <option value="all">{L("Whole chapter (all topics)","Pura chapter (sab topic)")}</option>
                 {(chapterById(selChapter)?.topics ?? []).map((t) => (
                   <option key={t.id} value={t.id}>{t.nameEn}</option>
@@ -580,7 +606,7 @@ export default function Home() {
               </select></label>
             <label className="font-semibold">{L("4. Level","4. Level")}
               <select className="input mt-1" value={difficultyPreset}
-                onChange={(e) => { setDifficultyPreset(e.target.value);
+                onChange={(e) => { setDifficultyPreset(e.target.value); setJustGeneratedId("");
                   setConfig({ ...config, distribution: DIFFICULTY_PRESETS[e.target.value] }); }}>
                 <option value="basic">{L("Basic — 70% basic + 30% medium","Basic — 70% basic + 30% medium")}</option>
                 <option value="medium">{L("Medium — 30% basic + 50% medium + 20% advance, 3-5 thinking questions","Medium — 30% basic + 50% medium + 20% advance, 3-5 soch wale sawal")}</option>
@@ -605,11 +631,14 @@ export default function Home() {
                 {t === "topic" ? L("Chapter/Topic DPP","Chapter/Topic DPP") : t === "revision" ? "Revision DPP" : L("Mixed chapters DPP","Mixed chapters DPP")}</button>
             ))}
           </div>
-          <button className="btn-gold sticky-action w-full py-4 text-xl" disabled={busy} onClick={() => generate()}>
-            {busy ? L("Building questions, checking…","Sawal ban rahe hain, check ho raha hai…")
+          <button className={`sticky-action w-full py-4 text-xl ${justGeneratedDpp && !genBusy ? "btn text-white" : "btn-gold"}`}
+            style={justGeneratedDpp && !genBusy ? { background: "#15803d" } : undefined}
+            disabled={busy} onClick={() => generate()} aria-live="polite">
+            {genBusy ? `⏳ ${L("Building your DPP… please wait","Tumhara DPP ban raha hai… thoda ruko")}`
+              : justGeneratedDpp ? `✓ ${L("DPP Ready — tap to make a NEW one","DPP Taiyaar hai — naya banane ke liye dabao")}`
               : `✎ ${L("Generate DPP","DPP Generate karo")} — ${chapterById(selChapter)?.nameEn} (${LEVEL_LABEL[difficultyPreset]})`}</button>
           <button className="btn-primary w-full py-3 text-lg" disabled={busy} onClick={() => generate(true)}>
-            {L("Weekly Test PDF — all chapters taught so far, new questions, never repeat","Weekly Test PDF — ab tak padhaye sab chapters, naye sawal, repeat kabhi nahi")}</button>
+            {genBusy ? `⏳ ${L("Building your DPP… please wait","Tumhara DPP ban raha hai… thoda ruko")}` : L("Weekly Test PDF — all chapters taught so far, new questions, never repeat","Weekly Test PDF — ab tak padhaye sab chapters, naye sawal, repeat kabhi nahi")}</button>
           <p className="text-sm text-slate-600">{L("Suggested time: about 45-60 minutes for 30 questions (not printed on the paper). Questions go easy to hard; Mixed is shuffled. Answer key has solution + common mistake for every question.","Salah: 30 sawal ke liye lagbhag 45-60 minute (paper par nahi chhapta). Sawal aasan se mushkil jaate hain; Mixed mile-jule hote hain. Answer key me har sawal ka hal + aam galti hai.")}</p>
           <p className="text-sm text-slate-600">{L(
             "Questions are made by us at NCERT / RS Aggarwal-level pattern, never copied from any book. Every question passes syllabus, answer, solution and duplicate checks. Old questions never repeat in the year — if questions run short you get a clear message, never a silent repeat.",
@@ -734,8 +763,8 @@ export default function Home() {
       {tab === "print" && role === "teacher" && (
         <section className="space-y-3">
           {printDpp && printQuestions.length > 0 && (
-            <div className="card border-2" style={{ borderColor: "#FFD93D" }}>
-              <h2 className="text-xl font-black text-brand">{L("Your DPP is ready","Tumhara DPP taiyaar hai")} — {printDpp.title}</h2>
+            <div ref={readyRef} id="dpp-ready" className="card scroll-mt-4 border-2 bg-green-50" style={{ borderColor: "#16a34a" }}>
+              <h2 className="text-2xl font-black text-green-800">✓ {L("Your DPP is ready!","Tumhara DPP taiyaar hai!")} — {printDpp.title}</h2>
               <p className="mb-3 text-sm text-slate-600">{printQuestions.length} {L("questions. Download the PDF file and send it to students or print it. Answer key is a separate file for the teacher.","sawal. PDF file download karke students ko bhejo ya print karo. Answer key teacher ke liye alag file hai.")}</p>
               <button className="btn-gold w-full py-4 text-xl" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false)}>
                 {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
@@ -783,6 +812,17 @@ export default function Home() {
           <p className="px-2 pt-2 text-xs text-slate-500">Bihar Board + NCERT · {L("Hindi medium questions","Hindi medium sawal")}<br/>{L("Every question checked, never repeated","Har sawal check ke baad, repeat kabhi nahi")}</p>
         </div>
       </aside>}
+      {/* Phone sticky download bar: visible as soon as a DPP is ready */}
+      {justGeneratedDpp && !readyBarDismissed && role === "teacher" && (
+        <div className="fixed inset-x-3 bottom-[76px] z-50 flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:hidden" role="status">
+          <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {L("DPP Ready","DPP Taiyaar hai")}</span>
+          <button className="btn-gold shrink-0 px-4 py-3 text-base" disabled={Boolean(pdfBusy)}
+            onClick={() => downloadPdf(false, justGeneratedDpp)}>
+            {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download PDF","PDF download karo")}`}</button>
+          <button className="btn-ghost shrink-0 px-2 py-2" aria-label={L("Close","Band karo")}
+            onClick={() => setReadyBarDismissed(true)}>✕</button>
+        </div>
+      )}
       {/* Phone bottom navigation */}
       {<nav className="bottom-nav" aria-label="Main">
         {tabs.filter((t) => role === "teacher" || !t.teacherOnly).slice(0, 5).map((t) => (
