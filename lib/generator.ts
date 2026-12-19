@@ -1,5 +1,5 @@
 import type { Difficulty, DppConfig, Question } from "./types";
-import { CHAPTERS, chapterById } from "./syllabus";
+import { CHAPTERS, DPP_CHAPTERS, chapterById } from "./syllabus";
 import { fingerprint, structuralKey } from "./duplicates";
 import { validateQuestion } from "./validation";
 
@@ -1273,6 +1273,386 @@ TEMPLATES.ch14.push(
       solutionHi: `${modeVal} सबसे ज़्यादा (${times} बार) आया है, इसलिए बहुलक = ${modeVal}। बहुलक बारंबारता से तय होता है, आकार से नहीं।` }; },
 );
 
+// ---------------------------------------------------------------------------
+// ALL-TOPICS free-hand bank (Manish order, 19 Dec 2026 night): a teacher may
+// teach ANY topic at ANY time, so every topic in the system — Bihar-book-only
+// topics (Euclid, decimal expansions, division algorithm, cross-multiplication,
+// completing the square, areas/Pythagoras, triangle area by coordinates,
+// Constructions, frustum, ogive) and labelled Enrichment topics — must make a
+// full DPP on its own when the teacher explicitly chooses it. Whole-chapter
+// DPPs still use common-core (NCERT) topics only, so nothing non-NCERT mixes
+// in silently; explicit topic/chapter choice is the teacher's free hand.
+// ---------------------------------------------------------------------------
+TEMPLATES.ch01.push(
+  (r) => { const b = ri(r, 12, 60), q = ri(r, 3, 15), rem = ri(r, 1, b - 1), a = b * q + rem;
+    return { topicId: "ch01-euclid", answer: `q = ${q}, r = ${rem}`,
+      textHi: `यूक्लिड विभाजन प्रमेयिका से ${a} को ${b} से भाग देने पर भागफल q और शेषफल r निकालिए, अर्थात ${a} = ${b}q + r के रूप में लिखिए। सोचिए — r हमेशा ${b} से छोटा क्यों रखा जाता है?`,
+      textEn: `Write ${a} = ${b}q + r (Euclid's division lemma); why is r < ${b}?`,
+      solutionHi: `${a} = ${b} × ${q} + ${rem}, इसलिए q = ${q}, r = ${rem}। शेषफल भाजक से छोटा न हो तो एक बार और भाग जा सकता है, इसलिए 0 ≤ r < ${b}।` }; },
+  (r) => { const g = ri(r, 4, 25), a = g * ri(r, 5, 14), b = g * ri(r, 3, 11);
+    return { topicId: "ch01-euclid", answer: `HCF = ${gcd(a, b)}`,
+      textHi: `यूक्लिड विभाजन एल्गोरिथ्म के चरण लिखकर ${a} और ${b} का HCF निकालिए। हर चरण में शेषफल छोटा क्यों होता जाता है — सोचकर कारण भी लिखिए।`,
+      textEn: `HCF of ${a} and ${b} by Euclid's algorithm, with steps.`,
+      solutionHi: `बड़ी संख्या को छोटी से भाग देकर शेषफल लेते जाएँ; अंतिम अशून्य शेषफल ही HCF है। HCF(${a}, ${b}) = ${gcd(a, b)}। शेषफल हर बार भाजक से छोटा होता है, इसलिए प्रक्रिया रुकती है।` }; },
+  (r) => { const d = pick(r, [8, 16, 20, 25, 40, 50, 125, 200]), n = ri(r, 1, d - 1);
+    return { topicId: "ch01-decimal", answer: "सांत (terminating) दशमलव",
+      textHi: `परिमेय संख्या ${n}/${d} का दशमलव प्रसार सांत होगा या असांत आवर्ती? हर ${d} के अभाज्य गुणनखंड देखकर कारण सहित बताइए, भाग करके नहीं।`,
+      textEn: `Is ${n}/${d} terminating or non-terminating repeating? Use prime factors of ${d}.`,
+      solutionHi: `${d} के अभाज्य गुणनखंडों में सिर्फ़ 2 और 5 हैं, इसलिए दशमलव प्रसार सांत (terminating) होगा।` }; },
+  (r) => { const d = pick(r, [3, 6, 7, 9, 11, 12, 13, 14, 15, 18, 21, 22]), n = ri(r, 1, d - 1);
+    return { topicId: "ch01-decimal", answer: "असांत आवर्ती दशमलव",
+      textHi: `सोचकर बताइए: ${n}/${d} का दशमलव प्रसार सांत होगा या असांत आवर्ती? हर के अभाज्य गुणनखंडों में 2 और 5 के अलावा कौन-सा अभाज्य आ रहा है — उसी से कारण लिखिए।`,
+      textEn: `Is ${n}/${d} terminating? Which prime besides 2 and 5 appears?`,
+      solutionHi: `${d} के गुणनखंडों में 2 और 5 के अलावा अन्य अभाज्य है, इसलिए दशमलव प्रसार असांत आवर्ती (दोहराने वाला) होगा।` }; },
+  (r) => { const a = ri(r, 2, 9), b = ri(r, 2, 9), m = ri(r, 3, 12), n = a * b * m + ri(r, 1, 9);
+    return { topicId: "ch01-enr", answer: `शेषफल ${n % a}, LCM ${(a * b) / gcd(a, b)}`,
+      textHi: `[उन्नत/Enrichment] संख्या ${n} को ${a} से भाग देने पर शेषफल निकालिए। फिर सोचिए — अगर कोई संख्या ${a} और ${b} दोनों से पूरी-पूरी बँट जाए तो वह किस सबसे छोटी संख्या से ज़रूर बँटेगी? कारण सहित लिखिए।`,
+      textEn: `[Enrichment] Remainder of ${n} upon division by ${a}; common multiple thinking with ${b}.`,
+      solutionHi: `${n} = ${a} × ${Math.floor(n / a)} + ${n % a}, शेषफल ${n % a}। दोनों से बँटने वाली संख्या उनके LCM से ज़रूर बँटेगी; LCM(${a}, ${b}) = ${(a * b) / gcd(a, b)}।` }; },
+);
+TEMPLATES.ch02.push(
+  (r) => { const a = ri(r, 2, 9), b = ri(r, 2, 9), c = ri(r, 1, 12);
+    // (x-a)(x^2+bx+c) = x^3 + (b-a)x^2 + (c-ab)x - ac
+    return { topicId: "ch02-division", answer: `भागफल x² + ${b}x + ${c}, शेषफल 0`,
+      textHi: `बहुपद x³ + ${b - a}x² + ${c - a * b}x − ${a * c} को (x − ${a}) से भाग दीजिए। भागफल और शेषफल निकालिए और बताइए कि शेषफल 0 आने का मतलब क्या है।`,
+      textEn: `Divide x³+${b - a}x²+${c - a * b}x−${a * c} by (x−${a}); quotient, remainder, meaning?`,
+      solutionHi: `भाग करने पर भागफल x² + ${b}x + ${c} और शेषफल 0 आता है। शेषफल 0 का मतलब है (x − ${a}) बहुपद का गुणनखंड है और x = ${a} उसका शून्यक है।` }; },
+  (r) => { const a = ri(r, 2, 12), b = ri(r, 1, 15), c = ri(r, 1, 20), val = a * a + b * a + c;
+    return { topicId: "ch02-division", answer: `शेषफल ${val}`,
+      textHi: `बहुपद p(x) = x² + ${b}x + ${c} को (x − ${a}) से भाग देने पर शेषफल कितना आएगा? लंबा भाग किए बिना शेषफल प्रमेय से निकालिए और सोचिए — p(${a}) ही शेषफल क्यों होता है?`,
+      textEn: `Remainder when x²+${b}x+${c} is divided by (x−${a}), by remainder theorem.`,
+      solutionHi: `शेषफल प्रमेय से शेषफल = p(${a}) = ${a * a} + ${b * a} + ${c} = ${val}। भाग में x = ${a} रखने पर भाजक 0 हो जाता है, बचता सिर्फ़ शेषफल है।` }; },
+  (r) => { const a = ri(r, 2, 15), k = ri(r, 2, 8);
+    return { topicId: "ch02-enr", answer: `p(${a}) = ${k * a * a + a}, p(${a + 1}) − p(${a}) = ${k * (2 * a + 1) + 1}`,
+      textHi: `[उन्नत/Enrichment] बहुपद p(x) = ${k}x² + x के लिए p(${a}) और p(${a + 1}) − p(${a}) निकालिए। सोचिए — x एक बढ़ने पर मान कितना बढ़ा, और यह बढ़त x के साथ क्यों बदलती है?`,
+      textEn: `[Enrichment] p(x)=${k}x²+x: p(${a}) and p(${a + 1})−p(${a}); why does growth change?`,
+      solutionHi: `p(${a}) = ${k * a * a} + ${a} = ${k * a * a + a}। p(${a + 1}) − p(${a}) = ${k}(2×${a} + 1) + 1 = ${k * (2 * a + 1) + 1}। वर्ग वाला पद बढ़त को x के साथ बढ़ाता है।` }; },
+);
+TEMPLATES.ch03.push(
+  (r) => { const x = ri(r, 2, 15), y = ri(r, 2, 15), a1 = ri(r, 2, 6), b1 = ri(r, 1, 5), a2 = ri(r, 1, 5), b2 = ri(r, 2, 6);
+    return { topicId: "ch03-cross", answer: `x = ${x}, y = ${y}`,
+      textHi: `वज्र-गुणन विधि से हल कीजिए: ${a1}x + ${b1}y = ${a1 * x + b1 * y} और ${a2}x + ${b2}y = ${a2 * x + b2 * y}। सूत्र लिखकर हर कदम दिखाइए और अंत में मान रखकर जाँच भी कीजिए।`,
+      textEn: `Solve by cross-multiplication: ${a1}x+${b1}y=${a1 * x + b1 * y}, ${a2}x+${b2}y=${a2 * x + b2 * y}.`,
+      solutionHi: `वज्र-गुणन सूत्र लगाने पर x = ${x}, y = ${y} आता है। जाँच: ${a1}×${x} + ${b1}×${y} = ${a1 * x + b1 * y} और ${a2}×${x} + ${b2}×${y} = ${a2 * x + b2 * y} — दोनों सही।` }; },
+  (r) => { const y = ri(r, 3, 20), x = y + ri(r, 2, 18), name = pick(r, NAMES);
+    return { topicId: "ch03-elim", answer: `${x} और ${y}`,
+      textHi: `${name} के पास दो थैलियों में कुल ${x + y} आम हैं और पहली थैली में दूसरी से ${x - y} आम ज़्यादा हैं। विलोपन विधि से निकालिए — हर थैली में कितने आम हैं?`,
+      textEn: `Two bags total ${x + y} mangoes, first has ${x - y} more. Counts by elimination?`,
+      solutionHi: `पहली a, दूसरी b मानें: a + b = ${x + y} और a − b = ${x - y}। जोड़ने पर 2a = ${2 * x}, a = ${x}; तब b = ${x + y} − ${x} = ${y}।` }; },
+  (r) => { const a = ri(r, 4, 18), b = ri(r, 2, 12), k = ri(r, 2, 6);
+    return { topicId: "ch03-elim", answer: `x = ${a}, y = ${b}`,
+      textHi: `विलोपन विधि से हल कीजिए: x + y = ${a + b} और ${k}x − ${k}y = ${k * (a - b)}। सोचिए — दूसरा समीकरण पहले ${k} से भाग देने पर आसान क्यों हो जाता है?`,
+      textEn: `Solve by elimination: x+y=${a + b}, ${k}x−${k}y=${k * (a - b)}.`,
+      solutionHi: `दूसरे को ${k} से भाग देने पर x − y = ${a - b}। पहले के साथ जोड़ने पर 2x = ${2 * a}, x = ${a}; तब y = ${a + b} − ${a} = ${b}।` }; },
+);
+TEMPLATES.ch04.push(
+  (r) => { const b = pick(r, [2, 4, 6, 8, 10, 12, 14, 16, 18, 20]), root = ri(r, 3, 15), c = root * root + b * root;
+    return { topicId: "ch04-complete-square", answer: `x = ${root} या x = ${-root - b}`,
+      textHi: `पूर्ण वर्ग विधि से हल कीजिए: x² + ${b}x − ${c} = 0। हर कदम लिखिए — दोनों ओर कितना जोड़ना पड़ा और क्यों, यह भी समझाइए।`,
+      textEn: `Solve x²+${b}x−${c}=0 by completing the square; explain each step.`,
+      solutionHi: `दोनों ओर (${b}/2)² = ${(b / 2) ** 2} जोड़ने पर (x + ${b / 2})² = ${c + (b / 2) ** 2} = ${(root + b / 2) ** 2}। इसलिए x + ${b / 2} = ±${root + b / 2}, x = ${root} या ${-root - b}।` }; },
+  (r) => { const b = pick(r, [2, 4, 6, 8, 10, 12]), c = ri(r, 5, 40);
+    return { topicId: "ch04-complete-square", answer: `(x + ${b / 2})² + ${c - (b / 2) ** 2}`,
+      textHi: `व्यंजक x² + ${b}x + ${c} को पूर्ण वर्ग के रूप (x + k)² + m में लिखिए। सोचिए — k का मान ${b} का आधा ही क्यों आता है?`,
+      textEn: `Write x²+${b}x+${c} as (x+k)²+m; why is k half of ${b}?`,
+      solutionHi: `(x + ${b / 2})² = x² + ${b}x + ${(b / 2) ** 2} होता है, इसलिए x² + ${b}x + ${c} = (x + ${b / 2})² + ${c - (b / 2) ** 2}। बीच वाला पद 2kx है, इसलिए k = ${b}/2।` }; },
+  (r) => { const a = ri(r, 2, 14), b = ri(r, 2, 14), k = ri(r, 2, 6);
+    return { topicId: "ch04-formula", answer: `x = ${a}, ${b}`,
+      textHi: `द्विघाती सूत्र से हल कीजिए: ${k}x² − ${k * (a + b)}x + ${k * a * b} = 0। सोचिए — सूत्र लगाने से पहले ${k} से भाग दे देने पर हिसाब आसान क्यों हो जाता है, पर मूल क्यों नहीं बदलते?`,
+      textEn: `Solve ${k}x²−${k * (a + b)}x+${k * a * b}=0 by quadratic formula.`,
+      solutionHi: `${k} से भाग देने पर x² − ${a + b}x + ${a * b} = 0। सूत्र से x = [${a + b} ± √(${(a + b) ** 2} − ${4 * a * b})]/2 = [${a + b} ± ${Math.abs(a - b)}]/2, इसलिए x = ${a} या ${b}।` }; },
+  (r) => { const a = ri(r, 3, 16), b = ri(r, 2, 16);
+    return { topicId: "ch04-formula", answer: `मूल ${a} और ${-b}`,
+      textHi: `समीकरण x² + ${b - a}x − ${a * b} = 0 के मूल द्विघाती सूत्र से निकालिए। एक मूल ऋणात्मक क्यों आया — गुणनफल के चिह्न से सोचकर कारण भी लिखिए।`,
+      textEn: `Roots of x²+${b - a}x−${a * b}=0 by formula; why is one root negative?`,
+      solutionHi: `D = ${b - a}² + ${4 * a * b} = ${(a + b) ** 2}, √D = ${a + b}। x = [${a - b} ± ${a + b}]/2, मूल ${a} और ${-b}। गुणनफल ऋणात्मक है, इसलिए मूल विपरीत चिह्न के हैं।` }; },
+);
+TEMPLATES.ch05.push(
+  (r) => { const n = ri(r, 6, 30), sum = n * n;
+    return { topicId: "ch05-enr", answer: String(sum),
+      textHi: `[उन्नत/Enrichment] पहले ${n} विषम संख्याओं 1 + 3 + 5 + … का योग बिना एक-एक जोड़े निकालिए। पैटर्न सोचिए — योग किसी वर्ग से क्यों जुड़ता है?`,
+      textEn: `[Enrichment] Sum of first ${n} odd numbers; why is it a square?`,
+      solutionHi: `यह AP है: a=1, d=2, n=${n}। योग = ${n}/2 × (2 + ${n - 1}×2) = ${n}² = ${sum}। हर नई विषम संख्या वर्ग को अगले वर्ग तक बढ़ाती है।` }; },
+  (r) => { const a = ri(r, 3, 20), d = ri(r, 2, 10), n = ri(r, 8, 25);
+    const sum = (n * (2 * a + (n - 1) * d)) / 2, name = pick(r, NAMES);
+    return { topicId: "ch05-sum", answer: `${sum} पृष्ठ`,
+      textHi: `${name} पहले दिन ${a} पृष्ठ पढ़ता है और रोज़ ${d} पृष्ठ ज़्यादा पढ़ता है। ${n} दिनों में कुल कितने पृष्ठ पढ़ेगा? आख़िरी दिन के पृष्ठ भी निकालकर जाँच कीजिए।`,
+      textEn: `Reads ${a} pages day 1, +${d}/day, ${n} days: total pages?`,
+      solutionHi: `आख़िरी दिन = ${a} + ${n - 1}×${d} = ${a + (n - 1) * d} पृष्ठ। कुल = ${n}/2 × (${a} + ${a + (n - 1) * d}) = ${sum} पृष्ठ।` }; },
+  (r) => { const first = ri(r, 10, 60), last = first + ri(r, 20, 90), n = pick(r, [10, 12, 15, 20, 24, 30]);
+    const sum = (n * (first + last)) / 2;
+    return { topicId: "ch05-sum", answer: String(sum),
+      textHi: `किसी समांतर श्रेढ़ी का पहला पद ${first}, आख़िरी पद ${last} और कुल ${n} पद हैं। सभी पदों का योग निकालिए। सोचिए — योग के लिए सार्व अंतर जाने बिना भी काम क्यों चल गया?`,
+      textEn: `AP first term ${first}, last ${last}, ${n} terms: sum? Why is d not needed?`,
+      solutionHi: `योग = n/2 × (पहला + आख़िरी) = ${n}/2 × ${first + last} = ${sum}। जोड़ी बनाने पर हर जोड़ी का योग पहला+आख़िरी ही रहता है, इसलिए d नहीं चाहिए।` }; },
+);
+TEMPLATES.ch06.push(
+  (r) => { const k = ri(r, 2, 9), area = ri(r, 3, 20);
+    return { topicId: "ch06-area", answer: `${area * k * k} सेमी²`,
+      textHi: `दो समरूप त्रिभुजों की संगत भुजाओं का अनुपात 1 : ${k} है। छोटे त्रिभुज का क्षेत्रफल ${area} सेमी² है। बड़े त्रिभुज का क्षेत्रफल निकालिए और बताइए कि क्षेत्रफल का अनुपात भुजा के अनुपात का वर्ग क्यों होता है।`,
+      textEn: `Similar triangles sides 1:${k}, small area ${area}. Big area? Why squared?`,
+      solutionHi: `क्षेत्रफलों का अनुपात = (1/${k})² = 1/${k * k}, इसलिए बड़ा क्षेत्रफल = ${area} × ${k * k} = ${area * k * k} सेमी²। आधार और ऊँचाई दोनों ${k} गुने होते हैं।` }; },
+  (r) => { const [x, y, z] = pick(r, [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25], [6, 8, 10], [9, 12, 15]] as const), k = ri(r, 2, 8);
+    return { topicId: "ch06-pythagoras", answer: `${z * k} मीटर`,
+      textHi: `एक खंभे की ऊँचाई ${y * k} मीटर है और उसकी चोटी से बँधी रस्सी ज़मीन पर खंभे से ${x * k} मीटर दूर बँधी है। रस्सी की लंबाई पाइथागोरस प्रमेय से निकालिए। सोचिए — रस्सी खंभे से लंबी क्यों होनी चाहिए?`,
+      textEn: `Pole ${y * k} m, rope tied ${x * k} m from base. Rope length by Pythagoras?`,
+      solutionHi: `रस्सी कर्ण है: लंबाई² = ${x * k}² + ${y * k}² = ${(z * k) ** 2}, इसलिए रस्सी = ${z * k} मीटर। कर्ण समकोण त्रिभुज की सबसे लंबी भुजा होती है।` }; },
+  (r) => { const a = ri(r, 5, 14), b = ri(r, 5, 14); let c = Math.max(a, b) + ri(r, 1, Math.min(a, b) - 1); if (c * c === a * a + b * b) c += 1;
+    return { topicId: "ch06-pythagoras", answer: "समकोण त्रिभुज नहीं है",
+      textHi: `किसी त्रिभुज की भुजाएँ ${a}, ${b} और ${c} सेमी हैं। क्या यह समकोण त्रिभुज है? पाइथागोरस प्रमेय के विलोम से जाँच करके कारण लिखिए — सबसे लंबी भुजा को कर्ण मानकर सोचना क्यों ज़रूरी है?`,
+      textEn: `Sides ${a}, ${b}, ${c}: right triangle? Check by converse of Pythagoras.`,
+      solutionHi: `सबसे लंबी भुजा ${c} है। ${a}² + ${b}² = ${a * a + b * b} और ${c}² = ${c * c} — बराबर नहीं हैं, इसलिए त्रिभुज समकोण नहीं है। कर्ण हमेशा सबसे लंबी भुजा होती है।` }; },
+);
+TEMPLATES.ch07.push(
+  (r) => { const x = ri(r, 2, 14), y = ri(r, 2, 14);
+    return { topicId: "ch07-area", answer: `${round2((x * y) / 2)} वर्ग इकाई`,
+      textHi: `बिंदुओं (0, 0), (${x}, 0) और (0, ${y}) से बने त्रिभुज का क्षेत्रफल निर्देशांक सूत्र से निकालिए। सोचिए — यह त्रिभुज समकोण क्यों है और सूत्र का उत्तर आधार×ऊँचाई/2 से क्यों मिलता है?`,
+      textEn: `Area of triangle (0,0), (${x},0), (0,${y}) by coordinate formula.`,
+      solutionHi: `क्षेत्रफल = 1/2 |0(0−${y}) + ${x}(${y}−0) + 0(0−0)| = ${x * y}/2 = ${round2((x * y) / 2)} वर्ग इकाई। अक्षों पर भुजाएँ लंबवत हैं, इसलिए आधार×ऊँचाई/2 भी यही देता है।` }; },
+  (r) => { const a = ri(r, 1, 10), b = ri(r, 1, 10), dx = ri(r, 2, 9), dy = ri(r, 2, 9);
+    const area = round2(Math.abs(a * (b + dy) + (a + dx) * b + (a + 2 * dx) * (b + 2 * dy) - ((a + dx) * (b + 2 * dy) + (a + 2 * dx) * b + a * (b + dy))) / 2);
+    return { topicId: "ch07-area", answer: "क्षेत्रफल 0 — तीनों बिंदु संरेख हैं",
+      textHi: `बिंदु A(${a}, ${b}), B(${a + dx}, ${b + dy}) और C(${a + 2 * dx}, ${b + 2 * dy}) हैं। त्रिभुज ABC का क्षेत्रफल निकालिए और बताइए कि उत्तर से बिंदुओं की स्थिति के बारे में क्या पता चलता है।`,
+      textEn: `Area of A(${a},${b}), B(${a + dx},${b + dy}), C(${a + 2 * dx},${b + 2 * dy}); what does it tell?`,
+      solutionHi: `निर्देशांक सूत्र से क्षेत्रफल = ${area} आता है। क्षेत्रफल 0 का मतलब है तीनों बिंदु एक ही रेखा पर हैं (संरेख), त्रिभुज बनता ही नहीं।` }; },
+);
+TEMPLATES.ch11 = TEMPLATES.ch11 ?? [];
+TEMPLATES.ch11.push(
+  (r) => { const p = ri(r, 2, 9), q = ri(r, 2, 9), len = ri(r, 5, 14);
+    return { topicId: "ch11-divide", answer: `अनुपात ${p}:${q}, भाग ${round2((len * p) / (p + q))} सेमी और ${round2((len * q) / (p + q))} सेमी`,
+      textHi: `${len} सेमी लंबे रेखाखंड को ${p} : ${q} के अनुपात में बाँटने की रचना के चरण क्रम से लिखिए। रचना के बाद दोनों भागों की लंबाई हिसाब से भी निकालकर जाँच कीजिए।`,
+      textEn: `Construction to divide ${len} cm segment in ratio ${p}:${q}; verify part lengths.`,
+      solutionHi: `किरण खींचकर ${p + q} बराबर चाप अंकित करें, अंतिम बिंदु को दूसरे सिरे से जोड़कर समांतर रेखा खींचें — BPT से अनुपात ${p}:${q} मिलेगा। भाग = ${len}×${p}/${p + q} = ${round2((len * p) / (p + q))} सेमी और ${round2((len * q) / (p + q))} सेमी।` }; },
+  (r) => { const rad = pick(r, [3, 4, 5, 6, 7, 8]), dist = rad + ri(r, 3, 10);
+    const len = round2(Math.sqrt(dist * dist - rad * rad));
+    return { topicId: "ch11-tangents", answer: `स्पर्श रेखा ≈ ${len} सेमी`,
+      textHi: `त्रिज्या ${rad} सेमी वाले वृत्त के केंद्र से ${dist} सेमी दूर स्थित बाह्य बिंदु से स्पर्श रेखाओं की रचना के चरण लिखिए। स्पर्श रेखा की लंबाई हिसाब से निकालकर रचना की जाँच भी कीजिए।`,
+      textEn: `Construction of tangents: radius ${rad} cm, external point ${dist} cm from centre; verify length.`,
+      solutionHi: `केंद्र और बाह्य बिंदु जोड़कर उसका मध्य-बिंदु लें, उससे वृत्त खींचकर प्रतिच्छेद बिंदुओं को बाह्य बिंदु से जोड़ें — यही स्पर्श रेखाएँ हैं। लंबाई = √(${dist}² − ${rad}²) ≈ ${len} सेमी।` }; },
+  (r) => { const ang = pick(r, [40, 50, 60, 70, 80, 90, 100, 120]);
+    return { topicId: "ch11-tangents", answer: `${180 - ang}°`,
+      textHi: `वृत्त के बाह्य बिंदु से खींची दो स्पर्श रेखाओं के बीच का कोण ${ang}° है। दोनों स्पर्श बिंदुओं पर त्रिज्याओं के बीच का कोण निकालिए। चतुर्भुज के कोणों के योग से सोचकर कारण लिखिए।`,
+      textEn: `Angle between two tangents is ${ang}°. Angle between the two radii?`,
+      solutionHi: `स्पर्श बिंदुओं पर त्रिज्या स्पर्श रेखा पर लंब होती है, इसलिए चतुर्भुज में दो कोण 90° के हैं। शेष दो का योग 180°: त्रिज्याओं के बीच का कोण = 180° − ${ang}° = ${180 - ang}°।` }; },
+);
+TEMPLATES.ch13.push(
+  (r) => { const R = pick(r, [7, 14, 21]), rr = pick(r, [3, 7, 10]), h = pick(r, [7, 14, 21]);
+    const vol = round2((22 / 7) * (h / 3) * (R * R + R * rr + rr * rr));
+    return { topicId: "ch13-frustum", answer: `${vol} सेमी³`,
+      textHi: `शंकु के छिन्नक (frustum) की ऊँचाई ${h} सेमी और दोनों वृत्ताकार सिरों की त्रिज्याएँ ${R} सेमी व ${rr} सेमी हैं। उसका आयतन निकालिए (π = 22/7)। सोचिए — यह बेलन और शंकु दोनों से कैसे अलग है?`,
+      textEn: `Frustum height ${h}, radii ${R} and ${rr}: volume (π=22/7)?`,
+      solutionHi: `आयतन = (1/3)πh(R² + Rr + r²) = (1/3)×(22/7)×${h}×(${R * R} + ${R * rr} + ${rr * rr}) = ${vol} सेमी³। दोनों सिरे अलग-अलग आकार के हैं, इसलिए सूत्र में तीनों पद आते हैं।` }; },
+  (r) => { const R = ri(r, 8, 20), rr = ri(r, 2, 7), h = pick(r, [6, 8, 12, 15, 24]);
+    const slant = round2(Math.sqrt(h * h + (R - rr) ** 2));
+    return { topicId: "ch13-frustum", answer: `तिर्यक ऊँचाई ≈ ${slant} सेमी`,
+      textHi: `छिन्नक की ऊँचाई ${h} सेमी, बड़ी त्रिज्या ${R} सेमी और छोटी त्रिज्या ${rr} सेमी है। उसकी तिर्यक ऊँचाई (slant height) निकालिए। सोचिए — सूत्र में (R − r) क्यों आता है, R + r क्यों नहीं?`,
+      textEn: `Frustum h=${h}, R=${R}, r=${rr}: slant height? Why (R−r)?`,
+      solutionHi: `तिर्यक ऊँचाई = √(h² + (R−r)²) = √(${h * h} + ${(R - rr) ** 2}) ≈ ${slant} सेमी। किनारा अंदर की ओर झुका है, इसलिए क्षैतिज अंतर R − r है।` }; },
+);
+TEMPLATES.ch14.push(
+  (r) => { const f = [ri(r, 3, 12), ri(r, 5, 15), ri(r, 8, 20), ri(r, 4, 14), ri(r, 2, 10)];
+    const cf = f.reduce<number[]>((acc, v) => [...acc, (acc[acc.length - 1] ?? 0) + v], []);
+    return { topicId: "ch14-ogive", answer: `संचयी बारंबारताएँ ${cf.join(", ")}`,
+      textHi: `वर्गों 0–10, 10–20, 20–30, 30–40, 40–50 की बारंबारताएँ क्रमशः ${f.join(", ")} हैं। 'से कम' (less than) संचयी बारंबारता तालिका बनाइए और बताइए कि ogive (संचयी बारंबारता वक्र) पर कौन-कौन से बिंदु अंकित होंगे।`,
+      textEn: `Frequencies ${f.join(", ")} for classes 0–50: less-than cumulative table and ogive points?`,
+      solutionHi: `संचयी बारंबारताएँ जोड़ते जाने पर ${cf.join(", ")} आती हैं। Ogive पर बिंदु (10, ${cf[0]}), (20, ${cf[1]}), (30, ${cf[2]}), (40, ${cf[3]}), (50, ${cf[4]}) अंकित होंगे।` }; },
+  (r) => { const total = pick(r, [40, 50, 60, 80, 100]), below = ri(r, 5, 20);
+    return { topicId: "ch14-ogive", answer: `माध्यिका ${total / 2}वीं संचयी बारंबारता पर पढ़ी जाएगी`,
+      textHi: `कुल ${total} विद्यार्थियों के अंकों का ogive बनाया गया है। माध्यिका ogive पर किस संचयी बारंबारता के सामने पढ़ी जाएगी? अगर ${below} अंक से कम वाले विद्यार्थी ogive से पढ़ने हों तो तरीका शब्दों में समझाइए।`,
+      textEn: `Ogive for ${total} students: at which cumulative frequency is the median read? How to read below-${below} count?`,
+      solutionHi: `माध्यिका N/2 = ${total}/2 = ${total / 2} संचयी बारंबारता के सामने x-अक्ष पर पढ़ी जाती है। ${below} अंक पर लंब उठाकर वक्र से मिलाएँ, फिर y-अक्ष पर संचयी बारंबारता पढ़ें — वही ${below} से कम वालों की संख्या है।` }; },
+  (r) => { const vals = [ri(r, 4, 15), ri(r, 6, 18), ri(r, 8, 22), ri(r, 10, 26), ri(r, 12, 30)];
+    const mean = round2(vals.reduce((a, b) => a + b, 0) / 5);
+    return { topicId: "ch14-mean", answer: String(mean),
+      textHi: `पाँच दिनों में दुकान पर क्रमशः ${vals.join(", ")} ग्राहक आए। रोज़ के ग्राहकों का माध्य निकालिए। सोचिए — माध्य पूर्णांक न आए तो क्या वह गलत है? कारण सहित लिखिए।`,
+      textEn: `Mean of daily customers ${vals.join(", ")}; can a mean be non-integer?`,
+      solutionHi: `माध्य = (${vals.join(" + ")})/5 = ${vals.reduce((a, b) => a + b, 0)}/5 = ${mean}। माध्य औसत है, असली गिनती नहीं, इसलिए दशमलव में आना बिल्कुल सही है।` }; },
+);
+TEMPLATES.ch15.push(
+  (r) => { const s = ri(r, 3, 11), fav = 6 - Math.abs(7 - s);
+    return { topicId: "ch15-enr", answer: `${fav}/36`,
+      textHi: `[उन्नत/Enrichment] दो पासे एक साथ फेंके जाएँ तो योग ${s} आने की प्रायिकता निकालिए। अनुकूल जोड़ियाँ गिनकर दिखाइए और सोचिए — योग 7 सबसे ज़्यादा बार क्यों आता है?`,
+      textEn: `[Enrichment] Two dice: P(sum = ${s})? Why is 7 most likely?`,
+      solutionHi: `कुल परिणाम 36, योग ${s} की अनुकूल जोड़ियाँ ${fav} हैं, इसलिए प्रायिकता ${fav}/36। योग 7 की 6 जोड़ियाँ बनती हैं, सबसे ज़्यादा, इसलिए वह सबसे संभावित है।` }; },
+  (r) => { const red = ri(r, 3, 9), blue = ri(r, 2, 8), total = red + blue;
+    return { topicId: "ch15-enr", answer: `${red}/${total} × ${red - 1}/${total - 1}`,
+      textHi: `[उन्नत/Enrichment] थैले में ${red} लाल और ${blue} नीली गेंदें हैं। बिना वापस रखे दो गेंदें निकाली जाएँ तो दोनों लाल होने की प्रायिकता निकालिए। सोचिए — दूसरी बार हर में एक कम क्यों हो गया?`,
+      textEn: `[Enrichment] ${red} red, ${blue} blue, two drawn without replacement: P(both red)?`,
+      solutionHi: `पहली लाल: ${red}/${total}। गेंद वापस नहीं रखी, इसलिए दूसरी लाल: ${red - 1}/${total - 1}। दोनों साथ = ${red}/${total} × ${red - 1}/${total - 1}।` }; },
+);
+TEMPLATES.ch08.push(
+  (r) => { const a = ri(r, 2, 30), b = ri(r, 2, 30), val = round2(a + b / 2);
+    return { topicId: "ch08-standard", answer: String(val),
+      textHi: `${a} tan45° + ${b} sin30° का मान निकालिए। tan45° = 1 क्यों होता है — समद्विबाहु समकोण त्रिभुज की सोच से कारण भी लिखिए।`,
+      textEn: `Evaluate ${a} tan45° + ${b} sin30°; why is tan45° = 1?`,
+      solutionHi: `tan45° = 1 (लंब = आधार) और sin30° = 1/2, इसलिए मान = ${a} + ${b}/2 = ${val}।` }; },
+  (r) => { const a = ri(r, 2, 24), b = ri(r, 2, 24), val = round2((3 * a) / 4 + b);
+    return { topicId: "ch08-standard", answer: String(val),
+      textHi: `${a} sin²60° + ${b} cos²0° का मान निकालिए। cos0° = 1 का मतलब त्रिभुज की भाषा में क्या है — सोचकर एक पंक्ति में लिखिए।`,
+      textEn: `Evaluate ${a} sin²60° + ${b} cos²0°; what does cos0°=1 mean?`,
+      solutionHi: `sin60° = √3/2, इसलिए sin²60° = 3/4; cos0° = 1। मान = ${a}×3/4 + ${b} = ${val}। कोण 0 पर आधार कर्ण के बराबर हो जाता है।` }; },
+);
+TEMPLATES.ch01.push(
+  (r) => { const a = ri(r, 12, 90), b = ri(r, 12, 90);
+    return { topicId: "ch01-fta", answer: `HCF ${gcd(a, b)}, LCM ${(a * b) / gcd(a, b)}`,
+      textHi: `${a} और ${b} का अभाज्य गुणनखंड करके HCF और LCM दोनों निकालिए। जाँच कीजिए कि HCF × LCM = ${a} × ${b} होता है या नहीं — यह नियम क्यों काम करता है, एक पंक्ति में लिखिए।`,
+      textEn: `Prime-factorise ${a} and ${b}; HCF, LCM, and verify HCF×LCM = product.`,
+      solutionHi: `अभाज्य गुणनखंड से HCF = ${gcd(a, b)}, LCM = ${(a * b) / gcd(a, b)}। गुणनफल ${gcd(a, b)} × ${(a * b) / gcd(a, b)} = ${a * b} = ${a} × ${b} ✓, क्योंकि हर अभाज्य की घात HCF में छोटी और LCM में बड़ी आती है।` }; },
+);
+TEMPLATES.ch12.push(
+  (r) => { const rad = pick(r, [7, 14, 21]), ang = pick(r, [60, 90, 120]);
+    const seg = round2((ang / 360) * (22 / 7) * rad * rad - (rad * rad * Math.sin((ang * Math.PI) / 180)) / 2);
+    return { topicId: "ch12-segment", answer: `लगभग ${seg} सेमी²`,
+      textHi: `त्रिज्या ${rad} सेमी वाले वृत्त में ${ang}° कोण वाले त्रिज्यखंड से त्रिभुज काटकर वृत्तखंड (segment) बनाया गया। वृत्तखंड का क्षेत्रफल निकालिए (π = 22/7)। सोचिए — segment, sector से छोटा क्यों होता है?`,
+      textEn: `Segment area: radius ${rad}, angle ${ang}°. Why smaller than sector?`,
+      solutionHi: `वृत्तखंड = त्रिज्यखंड का क्षेत्रफल − त्रिभुज का क्षेत्रफल ≈ ${seg} सेमी²। त्रिभुज का हिस्सा घट जाता है, इसलिए segment sector से छोटा होता है।` }; },
+);
+
+
+TEMPLATES.ch05.push(
+  (r) => { const n = ri(r, 6, 40), sum = n * (n + 1);
+    return { topicId: "ch05-enr", answer: String(sum),
+      textHi: `[उन्नत/Enrichment] पहले ${n} सम संख्याओं 2 + 4 + 6 + … का योग पैटर्न सोचकर निकालिए। विषम संख्याओं के योग से इसका संबंध भी लिखिए।`,
+      textEn: `[Enrichment] Sum of first ${n} even numbers; relation with odd-number sum?`,
+      solutionHi: `हर पद विषम वाले से 1 ज़्यादा है: योग = ${n}² + ${n} = ${n}×${n + 1} = ${sum}। AP सूत्र से भी यही आता है।` }; },
+  (r) => { const a = ri(r, 3, 25), d = ri(r, 2, 12), n = pick(r, [5, 7, 9, 11, 13, 15]);
+    const mid = a + ((n - 1) / 2) * d, sum = n * mid;
+    return { topicId: "ch05-enr", answer: `योग ${sum}`,
+      textHi: `[उन्नत/Enrichment] समांतर श्रेढ़ी का पहला पद ${a}, सार्व अंतर ${d} और कुल ${n} पद हैं। बीच वाले पद की सोच से पूरा योग निकालिए — जोड़ी बनाने पर हर जोड़ी का योग बीच वाले पद से कैसे जुड़ता है?`,
+      textEn: `[Enrichment] AP a=${a}, d=${d}, ${n} terms: sum via middle term.`,
+      solutionHi: `बीच वाला पद = ${a} + ${(n - 1) / 2}×${d} = ${mid}। हर जोड़ी का योग 2×${mid} है, इसलिए कुल योग = ${n} × ${mid} = ${sum}।` }; },
+);
+TEMPLATES.ch11.push(
+  (r) => { const rad = ri(r, 3, 15), k = ri(r, 2, 9);
+    return { topicId: "ch11-tangents", answer: `दोनों स्पर्श रेखाएँ बराबर, प्रत्येक ${k} सेमी की सोच से जाँच`,
+      textHi: `त्रिज्या ${rad} सेमी वाले वृत्त के बाह्य बिंदु P से दो स्पर्श रेखाएँ PA और PB खींची गईं। अगर PA = ${k} सेमी हो तो PB कितनी होगी? रचना की सोच और सर्वांगसम त्रिभुजों से कारण लिखिए — नापकर नहीं, तर्क से।`,
+      textEn: `Tangents PA, PB from external point, radius ${rad}, PA=${k}. PB? Reason, don't measure.`,
+      solutionHi: `△OAP और △OBP सर्वांगसम हैं (कर्ण OP उभयनिष्ठ, OA = OB = ${rad} सेमी, समकोण स्पर्श बिंदु पर), इसलिए PB = PA = ${k} सेमी।` }; },
+  (r) => { const d = ri(r, 6, 30), rad = ri(r, 2, d - 2);
+    return { topicId: "ch11-tangents", answer: `मध्य-बिंदु केंद्र से ${round2(d / 2)} सेमी पर`,
+      textHi: `वृत्त के केंद्र O से ${d} सेमी दूर बिंदु P से स्पर्श रेखाएँ खींचने की रचना में OP का मध्य-बिंदु क्यों लिया जाता है? मध्य-बिंदु O से कितनी दूर होगा और उससे खींचा वृत्त मूल वृत्त को कहाँ काटेगा — कारण सहित लिखिए। त्रिज्या ${rad} सेमी मानिए।`,
+      textEn: `Why take midpoint of OP (${d} cm) in tangent construction? Radius ${rad}.`,
+      solutionHi: `मध्य-बिंदु O से ${round2(d / 2)} सेमी दूर है। व्यास OP वाला वृत्त मूल वृत्त को स्पर्श बिंदुओं पर काटता है, क्योंकि अर्धवृत्त का कोण समकोण होता है और त्रिज्या स्पर्श रेखा पर लंब पड़ती है।` }; },
+);
+TEMPLATES.ch15.push(
+  (r) => { const fav = pick(r, [1, 2, 3, 4, 5, 6]);
+    return { topicId: "ch15-enr", answer: `${fav}/12`,
+      textHi: `[उन्नत/Enrichment] एक सिक्का और एक पासा एक साथ उछाले जाएँ। सिक्के पर चित (head) और पासे पर ${fav} या उससे छोटी संख्या आने की प्रायिकता निकालिए। कुल परिणाम गिनकर सोचिए — 6 नहीं, 12 क्यों हुए?`,
+      textEn: `[Enrichment] Coin + die: P(head and die ≤ ${fav})? Why 12 outcomes?`,
+      solutionHi: `कुल परिणाम 2 × 6 = 12। अनुकूल: चित के साथ 1 से ${fav} तक ${fav} परिणाम। प्रायिकता = ${fav}/12।` }; },
+  (r) => { const n = ri(r, 3, 9), total = ri(r, n + 2, n + 12);
+    return { topicId: "ch15-enr", answer: `${total - n}/${total}`,
+      textHi: `[उन्नत/Enrichment] किसी थैले में कुल ${total} गेंदें हैं, जिनमें ${n} लाल हैं, बाकी नीली। बिना देखे एक गेंद निकाली जाए तो नीली होने की प्रायिकता पूरक घटना (complement) की सोच से निकालिए — सीधे गिनने के अलावा दूसरा तरीका भी लिखिए।`,
+      textEn: `[Enrichment] ${n} red of ${total} balls: P(blue) by complement.`,
+      solutionHi: `P(लाल) = ${n}/${total}, इसलिए P(नीली) = 1 − ${n}/${total} = ${total - n}/${total}। सीधे गिनने पर भी नीली गेंदें ${total - n} हैं।` }; },
+);
+TEMPLATES.ch02.push(
+  (r) => { const a = ri(r, 2, 16), b = ri(r, 2, 16), k = ri(r, 2, 9);
+    return { topicId: "ch02-enr", answer: `शून्यक ${a} और ${b}`,
+      textHi: `[उन्नत/Enrichment] बहुपद ${k}(x − ${a})(x − ${b}) के शून्यक निकालिए। सोचिए — बाहर का ${k} शून्यक क्यों नहीं बदलता, और ग्राफ़ पर इसका क्या असर पड़ता है?`,
+      textEn: `[Enrichment] Zeroes of ${k}(x−${a})(x−${b}); why doesn't the ${k} matter?`,
+      solutionHi: `गुणनफल शून्य तभी होगा जब कोई गुणनखंड शून्य हो: x = ${a} या x = ${b}। ${k} सिर्फ़ ग्राफ़ को खींचता है, x-अक्ष काटने के बिंदु वही रहते हैं।` }; },
+  (r) => { const a = ri(r, 2, 14), b = ri(r, 1, 20);
+    return { topicId: "ch02-enr", answer: `p(${a}) = ${a * a + b}, p(−${a}) = ${a * a + b}`,
+      textHi: `[उन्नत/Enrichment] बहुपद p(x) = x² + ${b} के लिए p(${a}) और p(−${a}) निकालिए। दोनों बराबर क्यों आए — वर्ग की सोच से कारण लिखिए और बताइए कि इस बहुपद का कोई वास्तविक शून्यक क्यों नहीं है।`,
+      textEn: `[Enrichment] p(x)=x²+${b}: p(${a}) vs p(−${a}); why no real zero?`,
+      solutionHi: `p(${a}) = ${a * a} + ${b} = ${a * a + b} और p(−${a}) भी वही, क्योंकि (−${a})² = ${a}²। x² + ${b} हमेशा धनात्मक है, इसलिए शून्यक नहीं है।` }; },
+  (r) => { const a = ri(r, 3, 18), d = ri(r, 2, 10);
+    return { topicId: "ch02-enr", answer: `p(${a + d}) − p(${a}) = ${2 * a * d + d * d}`,
+      textHi: `[उन्नत/Enrichment] बहुपद p(x) = x² के मान में x को ${a} से ${a + d} करने पर कितनी बढ़त होगी? सोचिए — बढ़त सिर्फ़ ${d} क्यों नहीं है, वर्ग में छिपा अतिरिक्त हिस्सा कहाँ से आया?`,
+      textEn: `[Enrichment] Growth of x² from x=${a} to ${a + d}; why more than ${d}?`,
+      solutionHi: `p(${a + d}) − p(${a}) = ${a + d}² − ${a}² = ${(a + d) ** 2} − ${a * a} = ${2 * a * d + d * d}। (a+d)² = a² + 2ad + d² में बीच वाला पद ही अतिरिक्त बढ़त है।` }; },
+);
+TEMPLATES.ch06.push(
+  (r) => { const k = ri(r, 2, 9), big = ri(r, 5, 30) * k * k;
+    return { topicId: "ch06-area", answer: `${big / (k * k)} सेमी²`,
+      textHi: `उल्टा सवाल: दो समरूप त्रिभुजों की भुजाओं का अनुपात 1 : ${k} है और बड़े त्रिभुज का क्षेत्रफल ${big} सेमी² है। छोटे त्रिभुज का क्षेत्रफल निकालिए। सोचिए — ${k} से भाग देंगे या ${k * k} से, क्यों?`,
+      textEn: `Reverse: sides 1:${k}, big area ${big}. Small area? Divide by ${k} or ${k * k}?`,
+      solutionHi: `क्षेत्रफलों का अनुपात 1 : ${k * k} है, इसलिए छोटा क्षेत्रफल = ${big}/${k * k} = ${big / (k * k)} सेमी²। क्षेत्रफल में वर्ग लगता है, इसलिए ${k * k} से भाग होगा।` }; },
+  (r) => { const p = ri(r, 2, 12), q = ri(r, 2, 12), area = ri(r, 4, 25);
+    return { topicId: "ch06-area", answer: `${round2((area * q * q) / (p * p))} सेमी²`,
+      textHi: `दो समरूप त्रिभुजों की संगत भुजाएँ ${p} सेमी और ${q} सेमी हैं। पहले त्रिभुज का क्षेत्रफल ${area} सेमी² है। दूसरे का क्षेत्रफल निकालिए और अनुपात लिखकर हर कदम का कारण दीजिए।`,
+      textEn: `Corresponding sides ${p} and ${q}, first area ${area}. Second area?`,
+      solutionHi: `क्षेत्रफलों का अनुपात = (${p}/${q})² = ${p * p}/${q * q}, इसलिए दूसरा क्षेत्रफल = ${area} × ${q * q}/${p * p} = ${round2((area * q * q) / (p * p))} सेमी²।` }; },
+  (r) => { const k = ri(r, 3, 15);
+    return { topicId: "ch06-area", answer: `क्षेत्रफल अनुपात 1 : ${k * k}`,
+      textHi: `सोच वाला सवाल: किसी त्रिभुज की हर भुजा ${k} गुनी करके नया समरूप त्रिभुज बनाया गया। विद्यार्थी कहता है क्षेत्रफल भी ${k} गुना होगा। वह कहाँ गलत है? असली अनुपात निकालकर आधार-ऊँचाई की सोच से समझाइए।`,
+      textEn: `Every side ×${k}: area ×${k} or more? Explain with base-height.`,
+      solutionHi: `आधार और ऊँचाई दोनों ${k} गुने होते हैं, इसलिए क्षेत्रफल ${k} × ${k} = ${k * k} गुना होगा, अनुपात 1 : ${k * k}। विद्यार्थी ने सिर्फ़ एक भुजा की बढ़त गिनी।` }; },
+);
+TEMPLATES.ch12.push(
+  (r) => { const rad = pick(r, [7, 14, 21, 28]), ang = pick(r, [60, 90, 120, 180]);
+    const sector = round2((ang / 360) * (22 / 7) * rad * rad);
+    return { topicId: "ch12-segment", answer: `त्रिज्यखंड ${sector} सेमी², वृत्तखंड इससे छोटा`,
+      textHi: `त्रिज्या ${rad} सेमी, कोण ${ang}° वाले त्रिज्यखंड का क्षेत्रफल निकालिए। फिर सोचकर बताइए — उसी जीवा से बना वृत्तखंड (segment) इस त्रिज्यखंड से छोटा होगा या बड़ा, और अंतर किस आकृति के क्षेत्रफल के बराबर है?`,
+      textEn: `Sector r=${rad}, θ=${ang}°: area? Segment smaller or bigger, difference is what?`,
+      solutionHi: `त्रिज्यखंड = (${ang}/360) × (22/7) × ${rad}² = ${sector} सेमी²। वृत्तखंड = त्रिज्यखंड − त्रिभुज, इसलिए छोटा होगा; अंतर त्रिभुज के क्षेत्रफल के बराबर है।` }; },
+  (r) => { const rad = ri(r, 5, 30);
+    return { topicId: "ch12-segment", answer: `${round2((22 / 7) * rad * rad / 2)} सेमी²`,
+      textHi: `त्रिज्या ${rad} सेमी वाले वृत्त में व्यास से बना अर्धवृत्त ही सबसे बड़ा वृत्तखंड है। उसका क्षेत्रफल निकालिए (π = 22/7) और सोचिए — कोण 180° पर त्रिभुज वाला हिस्सा शून्य क्यों हो जाता है?`,
+      textEn: `Semicircle segment radius ${rad}: area? Why does triangle part vanish at 180°?`,
+      solutionHi: `अर्धवृत्त का क्षेत्रफल = (1/2)πr² = (1/2)×(22/7)×${rad}² = ${round2((22 / 7) * rad * rad / 2)} सेमी²। 180° पर दोनों त्रिज्याएँ एक सीधी रेखा बन जाती हैं, त्रिभुज का क्षेत्रफल शून्य।` }; },
+  (r) => { const rad = pick(r, [7, 14, 21]), k = ri(r, 2, 8);
+    return { topicId: "ch12-segment", answer: `क्षेत्रफल ${k * k} गुना`,
+      textHi: `सोचो: वृत्तखंड की त्रिज्या ${rad} सेमी से बढ़ाकर ${rad * k} सेमी कर दी जाए, कोण वही रहे। वृत्तखंड का क्षेत्रफल कितना गुना होगा? विद्यार्थी ${k} गुना कहता है — वह कहाँ चूकता है, कारण सहित लिखिए।`,
+      textEn: `Segment radius ${rad} → ${rad * k}, same angle: area multiplier?`,
+      solutionHi: `क्षेत्रफल r² के अनुपात में बढ़ता है, इसलिए ${k}² = ${k * k} गुना होगा, ${k} गुना नहीं। विद्यार्थी ने लंबाई और क्षेत्रफल की बढ़त एक समझ ली।` }; },
+);
+TEMPLATES.ch13.push(
+  (r) => { const rad = pick(r, [3, 6, 9, 12]), h = ri(r, 5, 30);
+    const vol = round2((22 / 7) * rad * rad * h);
+    return { topicId: "ch13-conversion", answer: `आयतन ${vol} सेमी³ वही रहेगा`,
+      textHi: `त्रिज्या ${rad} सेमी, ऊँचाई ${h} सेमी के बेलनाकार ठोस को पिघलाकर गोला बनाया गया। गोले का आयतन कितना होगा? सोचिए — आकार बदलने पर आयतन क्यों नहीं बदलता, और गोले की त्रिज्या निकालने के लिए कौन-सी बराबरी लगेगी?`,
+      textEn: `Cylinder r=${rad}, h=${h} melted into sphere: sphere volume? Which equality gives radius?`,
+      solutionHi: `बेलन का आयतन = πr²h = ${vol} सेमी³। पिघलाने में पदार्थ वही रहता है, इसलिए गोले का आयतन भी ${vol} सेमी³; त्रिज्या के लिए (4/3)πR³ = ${vol} लगेगा।` }; },
+  (r) => { const a = ri(r, 3, 15), n = pick(r, [8, 27, 64]);
+    const side = a * Math.cbrt(n);
+    return { topicId: "ch13-conversion", answer: `नए घन की भुजा ${side} सेमी`,
+      textHi: `भुजा ${a} सेमी वाले ${n} छोटे घनों को पिघलाकर एक बड़ा घन बनाया गया। बड़े घन की भुजा निकालिए। सोचिए — भुजा ${n} गुनी क्यों नहीं हुई, घनमूल कहाँ से आया?`,
+      textEn: `${n} cubes side ${a} melted into one cube: new side? Why cube root?`,
+      solutionHi: `कुल आयतन = ${n} × ${a}³। बड़े घन की भुजा = ∛(${n} × ${a}³) = ${Math.cbrt(n)} × ${a} = ${side} सेमी। आयतन भुजा के घन के अनुपात में बढ़ता है, इसलिए घनमूल आता है।` }; },
+  (r) => { const rad = ri(r, 4, 20), h = ri(r, 6, 30);
+    return { topicId: "ch13-conversion", answer: `शंकु की ऊँचाई ${3 * h} सेमी`,
+      textHi: `त्रिज्या ${rad} सेमी, ऊँचाई ${h} सेमी के बेलन को पिघलाकर उतनी ही त्रिज्या का शंकु बनाया गया। शंकु की ऊँचाई निकालिए। सोचिए — ऊँचाई ठीक तीन गुनी क्यों आई?`,
+      textEn: `Cylinder r=${rad}, h=${h} melted into cone same radius: cone height? Why triple?`,
+      solutionHi: `आयतन बराबर: πr²×${h} = (1/3)πr²H, इसलिए H = 3×${h} = ${3 * h} सेमी। शंकु के सूत्र का 1/3 ही ऊँचाई को तीन गुना करता है।` }; },
+);
+TEMPLATES.ch12.push(
+  (r) => { const rad = ri(r, 6, 35), chord = ri(r, 4, rad * 2 - 2);
+    return { topicId: "ch12-segment", answer: `जीवा ${chord} सेमी, त्रिज्या ${rad} सेमी`,
+      textHi: `वृत्त की त्रिज्या ${rad} सेमी है और एक जीवा ${chord} सेमी लंबी है। सोचकर बताइए — जीवा व्यास से छोटी क्यों होनी चाहिए, और जीवा केंद्र के पास आए तो छोटा वृत्तखंड बड़ा होगा या छोटा? कारण सहित लिखिए।`,
+      textEn: `Radius ${rad}, chord ${chord}: why must chord < diameter? Chord nearer centre → segment bigger?`,
+      solutionHi: `व्यास सबसे लंबी जीवा है (${2 * rad} सेमी), इसलिए जीवा उससे छोटी होगी। जीवा केंद्र के पास आने पर छोटा वृत्तखंड बढ़ता है, व्यास पर वह अर्धवृत्त बन जाता है।` }; },
+  (r) => { const rad = pick(r, [7, 14, 21, 28, 35]), ang = pick(r, [90, 180, 270]);
+    const area = round2((ang / 360) * (22 / 7) * rad * rad);
+    return { topicId: "ch12-segment", answer: `त्रिज्यखंड ${area} सेमी²`,
+      textHi: `पंखे की पत्ती त्रिज्या ${rad} सेमी वाले वृत्त का ${ang}° वाला त्रिज्यखंड है। उसका क्षेत्रफल निकालिए (π = 22/7)। सोचिए — कोण 360° हो जाए तो त्रिज्यखंड क्या बन जाएगा?`,
+      textEn: `Fan blade sector r=${rad}, θ=${ang}°: area? At 360° it becomes?`,
+      solutionHi: `क्षेत्रफल = (${ang}/360) × (22/7) × ${rad}² = ${area} सेमी²। 360° पर त्रिज्यखंड पूरा वृत्त बन जाता है।` }; },
+  (r) => { const rad = ri(r, 8, 40), dist = ri(r, 1, rad - 1);
+    const half = round2(Math.sqrt(rad * rad - dist * dist));
+    return { topicId: "ch12-segment", answer: `जीवा ≈ ${round2(2 * half)} सेमी`,
+      textHi: `त्रिज्या ${rad} सेमी वाले वृत्त में एक जीवा केंद्र से ${dist} सेमी दूर है। जीवा की लंबाई निकालिए। सोचिए — केंद्र से जीवा पर डाला लंब उसे आधा क्यों कर देता है?`,
+      textEn: `Chord at distance ${dist} from centre, radius ${rad}: chord length? Why bisected?`,
+      solutionHi: `आधी जीवा = √(${rad}² − ${dist}²) ≈ ${half} सेमी, इसलिए जीवा ≈ ${round2(2 * half)} सेमी। केंद्र से डाला लंब समरूप त्रिभुजों के कारण जीवा को समद्विभाजित करता है।` }; },
+);
+TEMPLATES.ch15.push(
+  (r) => { const total = ri(r, 20, 60), fav = ri(r, 3, total - 3);
+    return { topicId: "ch15-enr", answer: `${fav}/${total}`,
+      textHi: `[उन्नत/Enrichment] कक्षा में ${total} विद्यार्थी हैं, जिनमें ${fav} लड़कियाँ हैं। बिना देखे एक विद्यार्थी चुना जाए तो लड़की होने की प्रायिकता निकालिए। सोचिए — प्रायिकता 0 और 1 के बीच ही क्यों रहती है, इस उदाहरण से समझाइए।`,
+      textEn: `[Enrichment] ${fav} girls of ${total} students: P(girl)? Why between 0 and 1?`,
+      solutionHi: `प्रायिकता = ${fav}/${total}। अनुकूल परिणाम कुल से ज़्यादा नहीं हो सकते और ऋणात्मक भी नहीं, इसलिए प्रायिकता 0 से 1 के बीच रहती है।` }; },
+  (r) => { const a = ri(r, 2, 12), b = ri(r, 2, 12);
+    return { topicId: "ch15-enr", answer: `${a * b}/${(a + b) * (a + b - 1)} के क्रम की सोच`,
+      textHi: `[उन्नत/Enrichment] थैले में ${a} लाल और ${b} नीली गेंदें हैं। बिना वापस रखे दो गेंदें निकाली जाएँ तो पहली लाल और दूसरी नीली होने की प्रायिकता निकालिए। क्रम बदलने (पहली नीली, दूसरी लाल) से उत्तर क्यों नहीं बदलता — सोचकर लिखिए।`,
+      textEn: `[Enrichment] ${a} red, ${b} blue, without replacement: P(red then blue)? Order swap?`,
+      solutionHi: `P = ${a}/${a + b} × ${b}/${a + b - 1} = ${a * b}/${(a + b) * (a + b - 1)}। उल्टा क्रम ${b}/${a + b} × ${a}/${a + b - 1} भी वही देता है, गुणनफल क्रम से नहीं बदलता।` }; },
+  (r) => { const n = ri(r, 4, 20);
+    return { topicId: "ch15-enr", answer: `1/${n}`,
+      textHi: `[उन्नत/Enrichment] ${n} पर्चियों पर 1 से ${n} तक संख्याएँ लिखी हैं। एक पर्ची उठाने पर ठीक वही संख्या आने की प्रायिकता जो आपने पहले से सोच रखी है — कितनी है? सोचिए — ${n} बढ़ने पर यह प्रायिकता क्यों घटती है?`,
+      textEn: `[Enrichment] Slips 1..${n}: P(exactly the number you guessed)? Why does it shrink as n grows?`,
+      solutionHi: `अनुकूल परिणाम सिर्फ़ 1, कुल ${n}, इसलिए प्रायिकता 1/${n}। कुल परिणाम बढ़ने से हर बढ़ता है, प्रायिकता घटती है।` }; },
+);
 // Enrichment templates (labelled separately, never mixed silently)
 TEMPLATES["enrichment"] = [
   (r, d) => { const n = ri(r, 5, 12 + d * 2), sum = (n * (n + 1)) / 2;
@@ -1291,10 +1671,29 @@ export function generateQuestions(args: {
   chapterIds: string[]; topicIds?: string[]; config: DppConfig;
   bank: Question[]; seed?: number; allowNonCommonCore?: boolean;
 }): GenerateResult {
-  const { config, bank } = args;
+  const bank = Array.isArray(args.bank) ? args.bank : [];
   const r = rng(args.seed ?? Date.now() % 2147483647);
-  const chapters = (args.chapterIds.length ? args.chapterIds : CHAPTERS.map((c) => c.id))
+  // Sanitize config: a typed count of 0 / blank / 1000 or a broken
+  // distribution must never crash or hang generation (free-hand UI).
+  const rawCount = Number(args.config?.count);
+  const count = Number.isFinite(rawCount) ? Math.min(60, Math.max(1, Math.round(rawCount))) : 30;
+  const rawDist = args.config?.distribution ?? ({} as DppConfig["distribution"]);
+  const distVals = ([1, 2, 3, 4, 5] as Difficulty[]).map((d) => {
+    const v = Number(rawDist[d]); return Number.isFinite(v) && v > 0 ? v : 0;
+  });
+  const distSum = distVals.reduce((a, b) => a + b, 0);
+  const distribution = Object.fromEntries(([1, 2, 3, 4, 5] as Difficulty[]).map((d, i) =>
+    [d, distSum > 0 ? (distVals[i] / distSum) * 100 : d === 3 ? 100 : 0])) as DppConfig["distribution"];
+  const config: DppConfig = {
+    count, distribution,
+    includeMcq: Boolean(args.config?.includeMcq),
+    layer: args.config?.layer === "enrichment" ? "enrichment" : "bihar_board",
+  };
+  // Invalid/empty chapter selection falls back to all DPP chapters instead
+  // of crashing on an undefined chapter.
+  let chapters = (Array.isArray(args.chapterIds) ? args.chapterIds : [])
     .map(chapterById).filter(Boolean) as NonNullable<ReturnType<typeof chapterById>>[];
+  if (!chapters.length) chapters = DPP_CHAPTERS;
   // Stale/foreign topic guard ("other topic" confusion): a topic id left over
   // from another chapter must never silently starve generation to zero.
   // Keep only topics that belong to the selected chapters; if none remain,
@@ -1304,41 +1703,64 @@ export function generateQuestions(args: {
   const topicIds = validTopicIds.length ? validTopicIds : undefined;
   // Difficulty slots from distribution (percent -> counts, largest remainder)
   const slots: Difficulty[] = [];
+  const remainders: { d: Difficulty; frac: number }[] = [];
   ([1, 2, 3, 4, 5] as Difficulty[]).forEach((d) => {
-    const n = Math.round((config.distribution[d] / 100) * config.count);
+    const exact = (distribution[d] / 100) * count;
+    const n = Math.floor(exact);
+    remainders.push({ d, frac: exact - n });
     for (let i = 0; i < n; i++) slots.push(d);
   });
-  while (slots.length < config.count) slots.push(3);
+  remainders.sort((a, b) => b.frac - a.frac);
+  let ri2 = 0;
+  while (slots.length < count) slots.push(remainders[ri2++ % remainders.length].d);
   const out: Question[] = [];
   const workingBank = [...bank];
   let attempts = 0;
-  for (const difficulty of slots.slice(0, config.count)) {
+  // Pre-build each chapter's eligible pools once (not per attempt):
+  //  - explicit topic choice: only that topic, ANY topic works (Bihar-only
+  //    and Enrichment included — teacher's free hand, explicitly chosen).
+  //  - whole chapter: common-core (NCERT) topics only, nothing mixes silently;
+  //    a chapter with no common-core topic (Constructions) uses its own
+  //    topics because choosing that chapter is itself explicit.
+  //  - enrichment layer: only labelled enrichment topics.
+  const pools = new Map<string, { base: Template[]; think: Template[] }>();
+  for (const chapter of chapters) {
+    const chapterHasCore = chapter.topics.some((t) => t.commonCore);
+    const eligible = (pool: Template[]) => pool.filter((tpl) => {
+      const tid = templateTopicId(tpl);
+      const topic = chapter.topics.find((t) => t.id === tid);
+      if (!topic) return false;
+      if (topicIds) return topicIds.includes(tid);
+      if (config.layer === "enrichment") return topic.layer === "enrichment";
+      return topic.commonCore || !chapterHasCore;
+    });
+    pools.set(chapter.id, {
+      base: eligible(TEMPLATES[chapter.id] ?? []),
+      think: eligible(THINKING_TEMPLATES[chapter.id] ?? []),
+    });
+  }
+  const usableChapters = chapters.filter((c) => {
+    const p = pools.get(c.id); return p && (p.base.length + p.think.length > 0);
+  });
+  for (const difficulty of slots.slice(0, count)) {
     let placed = false;
     let slotAttempts = 0;
-    while (!placed && slotAttempts < 1500) {
+    while (!placed && slotAttempts < 1500 && usableChapters.length) {
       attempts++; slotAttempts++;
-      const useEnrichment = config.layer === "enrichment";
-      const chapter = pick(r, chapters);
-      // Topic DPP: pre-filter the pool to the chosen topic instead of
-      // randomly picking then rejecting — with 1-2 templates for a topic,
-      // pick-then-reject wasted the whole attempt budget and the DPP
-      // "did not generate" (Coordinate Geometry Advance feedback).
-      const byTopic = (pool: Template[]) => topicIds
-        ? pool.filter((t) => topicIds.includes(t(rng(999), difficulty).topicId))
-        : pool;
-      const basePool = byTopic(TEMPLATES[chapter.id] ?? []);
-      const thinkPool = byTopic(THINKING_TEMPLATES[chapter.id] ?? []);
+      const chapter = pick(r, usableChapters);
+      const { base: basePool, think: thinkPool } = pools.get(chapter.id)!;
       // Medium/Advance/Mixed: about half the questions force thinking.
-      const pool = useEnrichment ? TEMPLATES["enrichment"]
-        : difficulty >= 3 && thinkPool.length && r() < 0.5 ? thinkPool
+      const pool = difficulty >= 3 && thinkPool.length && r() < 0.5 ? thinkPool
         : [...basePool, ...thinkPool];
-      if (!pool.length) break;
+      if (!pool.length) continue;
       const draft = pick(r, pool)(r, difficulty);
       if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
+      const topic = chapter.topics.find((t) => t.id === draft.topicId);
+      if (!topic) continue;
       const isMcq = config.includeMcq && r() < 0.3 && /^-?\d+(\.\d+)?$/.test(draft.answer);
       const base: Omit<Question, "validation" | "status"> = {
         id: `Q-${Date.now().toString(36)}-${++counter}`,
-        chapterId: chapter.id, topicId: draft.topicId, layer: config.layer,
+        chapterId: chapter.id, topicId: draft.topicId, layer: topic.layer,
         type: isMcq ? "mcq" : "solve", difficulty,
         textHi: draft.textHi, textEn: draft.textEn, answer: draft.answer,
         solutionHi: draft.solutionHi, source: "template",
@@ -1346,21 +1768,39 @@ export function generateQuestions(args: {
         createdAt: new Date().toISOString(), usedInDppIds: [],
         ...(isMcq ? { options: shuffle(r, [draft.answer, ...distractors(Number(draft.answer))]) } : {}),
       };
-      const validation = validateQuestion(base, workingBank, { allowNonCommonCore: args.allowNonCommonCore });
+      const explicitTopic = Boolean(topicIds?.includes(draft.topicId));
+      const noCoreChapter = !chapter.topics.some((t) => t.commonCore);
+      const validation = validateQuestion(base, workingBank, {
+        allowNonCommonCore: Boolean(args.allowNonCommonCore || explicitTopic || noCoreChapter),
+      });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
       if (validation.passed) { out.push(q); workingBank.push(q); placed = true; }
       else if (out.filter((x) => x.status === 'quarantined').length < 5 && attempts % 23 === 0) { out.push(q); } // few quarantined visible; do not pollute bank checks
     }
   }
   const approved = out.filter((q) => q.status === "approved").length;
-  const insufficient = approved < config.count;
+  const insufficient = approved < count;
   return { questions: out, insufficient,
     message: insufficient
-      ? `Not enough new (non-repeating) questions: needed ${config.count}, ready ${approved}. Old questions were NOT repeated silently — pick a new chapter/topic or add new patterns.`
+      ? `Not enough new (non-repeating) questions: needed ${count}, ready ${approved}. Old questions were NOT repeated silently — pick a new chapter/topic or add new patterns.`
       : `${approved} questions ready — all checks passed (syllabus, answer, solution, duplicate).` };
 }
+// Template -> topicId probe, cached: every template's topicId is fixed, so
+// probe once with a dummy rng instead of re-running templates per attempt.
+const templateTopicCache = new Map<Template, string>();
+function templateTopicId(tpl: Template): string {
+  let hit = templateTopicCache.get(tpl);
+  if (!hit) { hit = tpl(rng(999), 3).topicId; templateTopicCache.set(tpl, hit); }
+  return hit;
+}
 function distractors(n: number): string[] {
-  return [String(n + 1), String(Math.max(0, n - 1)), String(n * 2)].filter((v, i, a) => a.indexOf(v) === i).slice(0, 3);
+  const out: string[] = [];
+  for (const v of [n + 1, n - 1, n * 2, n + 2, n - 2, n + 10, Math.abs(n) + 3]) {
+    const s = String(v);
+    if (s !== String(n) && !out.includes(s)) out.push(s);
+    if (out.length === 3) break;
+  }
+  return out;
 }
 function shuffle<T>(r: R, arr: T[]): T[] {
   const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a;

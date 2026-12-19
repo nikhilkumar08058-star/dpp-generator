@@ -89,7 +89,9 @@ export default function Home() {
         if (sess) {
           setShowAuth(false);
           setRole(sess.role);
-          if (sess.role === "student") setTab("practice");
+          // Landing is ALWAYS Home (Get DPP PDF first); practice is
+          // secondary — the user goes wherever they want from Home.
+          setTab("home");
           setState(await loadRemoteState(sess));
           if (sess.teacherPending)
             setMsg(L("Your account is ready. Teacher approval is still pending — you will show as a student until then.","Account ban gaya hai. Teacher approval abhi baki hai — tab tak student dikhoge."));
@@ -149,14 +151,12 @@ export default function Home() {
   }, [justGeneratedId, tab, state.dpps.length]);
 
   async function generate(weekly = false) {
-    // Constructions (ch11) is not in NCERT and has no common-core topic, so
-    // it cannot make a DPP until the teacher confirms it — say so plainly
-    // instead of producing a broken/insufficient DPP.
-    if (!DPP_CHAPTERS.some((c) => c.id === selChapter)) {
-      setMsg(L("Constructions is Bihar Board only (not in NCERT) — DPP is off for it until the teacher confirms. Please choose another chapter.",
-        "Constructions sirf Bihar Board me hai (NCERT me nahi) — teacher confirm karein to chalega, abhi iska DPP band hai. Dusra chapter chuno."));
-      return;
-    }
+    // Every chapter and every topic can make a DPP (teacher free hand):
+    // whole-chapter = NCERT common-core topics; an explicitly chosen topic
+    // (incl. Bihar-book-only / Enrichment / Constructions) always works.
+    const safeCount = Number.isFinite(config.count)
+      ? Math.min(60, Math.max(5, Math.round(config.count))) : 30;
+    if (safeCount !== config.count) setConfig({ ...config, count: safeCount });
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
     const selIdx = CHAPTERS.findIndex((c) => c.id === selChapter);
     const previousChapters = CHAPTERS.slice(0, Math.max(0, selIdx))
@@ -180,12 +180,12 @@ export default function Home() {
     // add other chapters' questions ("other topic" confusion in feedback),
     // so it applies only to whole-chapter DPPs.
     const useRevisionMix = revisionMix && !weekly && dppType === "topic" && selTopic === "all" && previousChapters.length > 0;
-    const revisionCount = useRevisionMix ? Math.round(config.count * 0.2) : 0; // 6 of 30
-    const mainCount = config.count - revisionCount;
+    const revisionCount = useRevisionMix ? Math.round(safeCount * 0.2) : 0; // 6 of 30
+    const mainCount = safeCount - revisionCount;
     try {
       const fetchGen = async (chIds: string[], count: number, bank: Question[], tIds?: string[]) => {
         const res = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chapterIds: chIds, topicIds: tIds, config: { ...config, count }, bank }) });
+          body: JSON.stringify({ chapterIds: chIds, topicIds: tIds, config: { ...config, count: safeCount === count ? count : count }, bank }) });
         return res.json();
       };
       const data = await fetchGen(chapterIds, mainCount, state.bank, topicIds);
@@ -205,10 +205,18 @@ export default function Home() {
           : a.difficulty - b.difficulty);
       fresh = [...approvedSorted, ...fresh.filter((q) => q.status !== "approved")];
       const approved = approvedSorted;
+      // Never present a partial DPP as "ready": if the full count did not
+      // generate, no DPP is created/saved and the teacher stays on the
+      // builder with a clear message (old questions never repeat silently).
+      if (approved.length < safeCount) {
+        setMsg(L(`Only ${approved.length} of ${safeCount} new questions could be made — no DPP was created, and old questions were not repeated. Try another level/topic, or fewer questions.`,
+          `Sirf ${approved.length}/${safeCount} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Dusra level/topic try karo, ya sawal kam rakho.`));
+        setBusy(false); setGenBusy(false); return;
+      }
       if (remote && session) {
         const saved = await saveGeneratedDpp({
           fresh, title: dppTitle,
-          type: weekly ? "revision" : dppType, chapterIds, config, userId: session.user.id });
+          type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], config: { ...config, count: safeCount }, userId: session.user.id });
         update((s) => {
           s.bank.push(...saved.savedQuestions);
           if (saved.dpp) s.dpps.push(saved.dpp);
@@ -229,7 +237,7 @@ export default function Home() {
           const dpp: Dpp = { id: newDppId, title: dppTitle,
             type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], questionIds: approved.map((q) => q.id),
             scheduledFor: new Date().toISOString().slice(0, 10), published: false,
-            createdAt: new Date().toISOString(), config };
+            createdAt: new Date().toISOString(), config: { ...config, count: safeCount } };
           s.dpps.push(dpp);
           // No-repeat: used questions leave the eligible pool forever; history retained.
           s.bank = s.bank.map((q) => approved.some((a) => a.id === q.id)
@@ -249,6 +257,11 @@ export default function Home() {
   async function downloadPdf(answerKey: boolean, dpp = printDpp) {
     const qs = dpp ? dpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
     if (!dpp || !qs.length) return;
+    if (qs.length !== dpp.questionIds.length) {
+      setMsg(L(`This DPP's record is incomplete (${qs.length}/${dpp.questionIds.length} questions found) — PDF was not made, so a partial paper never goes to students.`,
+        `Is DPP ka record adhoora hai (${qs.length}/${dpp.questionIds.length} sawal mile) — PDF nahi bana, taaki aadha paper students tak na jaye.`));
+      return;
+    }
     setPdfBusy(answerKey ? "key" : "dpp"); setMsg("");
     try {
       await downloadDppPdf({
@@ -377,7 +390,7 @@ export default function Home() {
           <div className="flex flex-wrap items-center gap-2">
             {guest && <>
               <button className={role === "teacher" ? "btn-gold" : "btn-ghost"} onClick={() => setRole("teacher")}>{tr(lang, "teacher")}</button>
-              <button className={role === "student" ? "btn-gold" : "btn-ghost"} onClick={() => { setRole("student"); setTab("practice"); }}>{tr(lang, "student")}</button>
+              <button className={role === "student" ? "btn-gold" : "btn-ghost"} onClick={() => { setRole("student"); setTab("home"); }}>{tr(lang, "student")}</button>
               {remote && <button className="btn-ghost" onClick={() => setShowAuth(!showAuth)}>
                 {L("Login (to save your record)","Login (record bachane ke liye)")}</button>}
             </>}
@@ -471,10 +484,10 @@ export default function Home() {
               "Basic, Medium, Advance and Mixed (all levels together). Tap a level, then Generate and download the PDF.",
               "Basic, Medium, Advance aur Mixed (sab level ek saath). Level dabao, phir Generate karke PDF download karo.")}</p>
             <div className="space-y-2">
-              {DPP_CHAPTERS.map((c) => (
+              {CHAPTERS.map((c) => (
                 <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: "#DCE6F5" }}>
                   <span className="font-semibold">{c.biharNo}. {c.nameEn}
-                    <span className="font-normal text-slate-500">{c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.filter((t) => t.commonCore).length} {L("topics","topic")}</span></span>
+                    <span className="font-normal text-slate-500">{c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.length} {L("topics","topic")}{c.ncertNo ? "" : L(" · Bihar Board only"," · sirf Bihar Board")}</span></span>
                   <span className="flex flex-wrap gap-1">
                     {(["basic","medium","advance","mixed"] as const).map((lv) => (
                       <button key={lv} className="btn-ghost px-3 py-1 text-sm"
@@ -488,8 +501,8 @@ export default function Home() {
             </div>
           </div>
           <p className="text-sm text-slate-600">{L(
-            "Note: Constructions (Bihar Ch 11) is not in NCERT, so it is not in the DPP list above — Bihar Board only, it will start only when the teacher confirms it. All chapters above show their NCERT chapter number.",
-            "Note: Constructions (Bihar Ch 11) NCERT me nahi hai, isliye upar DPP list me nahi hai — Bihar Board only hai, teacher confirm karein to chalega. Upar ke sab chapters ke saath unka NCERT chapter number diya hai.")}</p>
+            "Every chapter and every topic can make a DPP — choose any topic, any time. Whole-chapter DPP uses NCERT topics; Bihar-book-only and Enrichment topics are labelled in the Topic list and work when you choose them. Constructions (Bihar Ch 11) is Bihar Board only.",
+            "Har chapter aur har topic ka DPP ban sakta hai — koi bhi topic, kabhi bhi chuno. Pure chapter ka DPP NCERT topics se banta hai; sirf-Bihar-kitab aur Enrichment topic Topic list me label ke saath hain aur chunne par chalte hain. Constructions (Bihar Ch 11) sirf Bihar Board me hai.")}</p>
           {/* Whole-year record: every DPP ever made, download again anytime */}
           <div className="card">
             <h3 className="text-lg font-black text-brand">{L("DPP History — whole-year record","DPP History — pure saal ka record")}</h3>
@@ -626,15 +639,15 @@ export default function Home() {
             <label className="font-semibold">{L("2. Chapter","2. Chapter")}
               <select className="input mt-1" value={selChapter}
                 onChange={(e) => { setSelChapter(e.target.value); setSelChapters([e.target.value]); setSelTopic("all"); setJustGeneratedId(""); }}>
-                {DPP_CHAPTERS.map((c) => (
-                  <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{c.ncertNo ? ` (NCERT Ch ${c.ncertNo})` : ""}</option>
+                {CHAPTERS.map((c) => (
+                  <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{c.ncertNo ? ` (NCERT Ch ${c.ncertNo})` : L(" (Bihar Board only)"," (sirf Bihar Board)")}</option>
                 ))}
               </select></label>
             <label className="font-semibold">{L("3. Topic","3. Topic")}
               <select className="input mt-1" value={selTopic} onChange={(e) => { setSelTopic(e.target.value); setJustGeneratedId(""); }}>
-                <option value="all">{L("Whole chapter (all topics)","Pura chapter (sab topic)")}</option>
-                {(chapterById(selChapter)?.topics ?? []).filter((t) => t.commonCore).map((t) => (
-                  <option key={t.id} value={t.id}>{t.nameEn}</option>
+                <option value="all">{L("Whole chapter (NCERT topics)","Pura chapter (NCERT topic)")}</option>
+                {(chapterById(selChapter)?.topics ?? []).map((t) => (
+                  <option key={t.id} value={t.id}>{t.nameEn}{t.layer === "enrichment" ? " (Enrichment)" : !t.commonCore ? L(" (Bihar book only)"," (sirf Bihar kitab)") : ""}</option>
                 ))}
               </select></label>
             <label className="font-semibold">{L("4. Level","4. Level")}
@@ -648,14 +661,15 @@ export default function Home() {
               </select></label>
             <label className="font-semibold">{L("Number of questions","Sawal ki sankhya")}
               <input type="number" min={5} max={60} className="input mt-1" value={config.count}
-                onChange={(e) => setConfig({ ...config, count: Number(e.target.value) })} />
-              <span className="text-sm font-normal text-slate-500">{L("Default 30, all pen-solve, no MCQ","Default 30, sab pen se solve wale, MCQ nahi")}</span></label>
+                onChange={(e) => setConfig({ ...config, count: Number(e.target.value) })}
+                onBlur={(e) => setConfig({ ...config, count: Number.isFinite(Number(e.target.value)) ? Math.min(60, Math.max(5, Math.round(Number(e.target.value)) || 30)) : 30 })} />
+              <span className="text-sm font-normal text-slate-500">{L("Default 30 (5-60), all pen-solve, no MCQ","Default 30 (5-60), sab pen se solve wale, MCQ nahi")}</span></label>
             <label className="flex items-end gap-2 pb-2">
               <input type="checkbox" checked={revisionMix && selTopic === "all"} disabled={selTopic !== "all"}
                 onChange={(e) => setRevisionMix(e.target.checked)} />
               {selTopic === "all"
-                ? L("Revision mix ON — 24 current chapter + 6 previous chapters (of 30)","Revision mix ON — 24 is chapter ke + 6 pichle chapters ke (30 me se)")
-                : L("One topic chosen — all 30 questions from this topic only, no other chapter","Ek topic chuna hai — saare 30 sawal sirf isi topic ke, dusra chapter nahi")}</label>
+                ? L(`Revision mix ON — ${Math.max(5, Math.min(60, config.count || 30)) - Math.round(Math.max(5, Math.min(60, config.count || 30)) * 0.2)} current chapter + ${Math.round(Math.max(5, Math.min(60, config.count || 30)) * 0.2)} previous chapters`,`Revision mix ON — is chapter ke zyada + pichle chapters ke kuch sawal`)
+                : L("One topic chosen — all questions from this topic only, no other chapter","Ek topic chuna hai — saare sawal sirf isi topic ke, dusra chapter nahi")}</label>
             <label className="flex items-end gap-2 pb-2">
               <input type="checkbox" checked={config.includeMcq}
                 onChange={(e) => setConfig({ ...config, includeMcq: e.target.checked })} />

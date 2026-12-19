@@ -44,6 +44,7 @@ export async function downloadDppPdf(args: {
   filename: string;
 }): Promise<void> {
   const { title, questions, filename } = args;
+  if (!questions.length) throw new Error("No questions in this DPP — PDF not made.");
   const answerKey = Boolean(args.answerKey);
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
     import("html2canvas"),
@@ -90,10 +91,14 @@ export async function downloadDppPdf(args: {
     stage.removeChild(measure);
 
     const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    let pdfPage = 0;
     for (let p = 0; p < pages.length; p++) {
       const page = document.createElement("div");
+      // Height auto (min one A4 page): a single very long question/answer
+      // grows the page instead of being cut off by overflow:hidden; the
+      // canvas is then sliced into A4 pages below, so nothing truncates.
       page.style.cssText =
-        `width:${PAGE_W}px;height:${PAGE_H}px;padding:${PAD}px;box-sizing:border-box;background:#fff;overflow:hidden;`;
+        `width:${PAGE_W}px;min-height:${PAGE_H}px;padding:${PAD}px;box-sizing:border-box;background:#fff;`;
       page.innerHTML =
         (p === 0 ? headerHtml(title, answerKey) : "") +
         pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey)).join("");
@@ -102,8 +107,20 @@ export async function downloadDppPdf(args: {
         scale: 2, backgroundColor: "#ffffff", logging: false,
       });
       stage.removeChild(page);
-      if (p > 0) pdf.addPage();
-      pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
+      const chunkH = Math.floor(canvas.width * (297 / 210));
+      for (let y = 0; y < canvas.height; y += chunkH) {
+        const slice = document.createElement("canvas");
+        slice.width = canvas.width;
+        slice.height = Math.min(chunkH, canvas.height - y);
+        const ctx = slice.getContext("2d");
+        if (!ctx) throw new Error("PDF canvas could not be created.");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, slice.width, slice.height);
+        ctx.drawImage(canvas, 0, y, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
+        if (pdfPage > 0) pdf.addPage();
+        pdf.addImage(slice.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
+        pdfPage++;
+      }
     }
     pdf.save(filename);
   } finally {

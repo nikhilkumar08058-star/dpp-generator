@@ -4,8 +4,14 @@ import { validateQuestion } from "@/lib/validation";
 // If SYMPY_SERVICE_URL is set, also asks the SymPy service to verify the answer.
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
-  if (!body.question) return NextResponse.json({ error: "question required" }, { status: 400 });
-  const report = validateQuestion(body.question, body.bank ?? []);
+  const q = body.question;
+  if (!q || typeof q.textHi !== "string" || typeof q.answer !== "string"
+      || typeof q.solutionHi !== "string" || typeof q.topicId !== "string"
+      || typeof q.chapterId !== "string")
+    return NextResponse.json({ error: "question with textHi, answer, solutionHi, topicId, chapterId required" }, { status: 400 });
+  const report = validateQuestion(
+    { layer: "bihar_board", type: "solve", ...q },
+    Array.isArray(body.bank) ? body.bank : []);
   let sympy: unknown = null;
   if (process.env.SYMPY_SERVICE_URL && body.expression) {
     try {

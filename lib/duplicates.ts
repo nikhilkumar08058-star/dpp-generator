@@ -53,19 +53,31 @@ export function checkDuplicate(
     numsCache.set(s, v);
     return v;
   };
+  const na = nums(candidate.textHi);
   for (const q of bank) {
     if (q.fingerprint === fp) return { level: "exact", matchId: q.id, score: 1 };
     // Same shape AND same numbers = structural duplicate. Same shape, different
     // numbers/context = practice variant; semantic score below decides borderline.
-    if (q.structuralKey === sk && nums(q.textHi) === nums(candidate.textHi)) return { level: "structural", matchId: q.id, score: 0.97 };
-    let s = semanticSimilarity(candidate.textHi, q.textHi);
+    if (q.structuralKey === sk && nums(q.textHi) === na) return { level: "structural", matchId: q.id, score: 0.97 };
+  }
+  // Semantic scan with early exit: any score >= 0.90 already fails validation
+  // (semantic/borderline both quarantine), so scanning the whole year bank
+  // for a "best" score only made generation slower as the bank grew.
+  const va = tokenVector(candidate.textHi);
+  let normA = 0; va.forEach((v) => { normA += v * v; });
+  for (const q of bank) {
+    const vb = tokenVector(q.textHi);
+    let dot = 0, normB = 0;
+    vb.forEach((v) => { normB += v * v; });
+    va.forEach((v, k) => { dot += v * (vb.get(k) ?? 0); });
+    let s = normA && normB ? dot / Math.sqrt(normA * normB) : 0;
     // Same template, different numbers = practice variant, not a duplicate.
     // Exact/structural checks above already catch same-number repeats.
-    const na = nums(candidate.textHi), nb = nums(q.textHi);
+    const nb = nums(q.textHi);
     if (na && nb && na !== nb) s *= 0.85;
-    if (s >= 0.96 && best.level !== "structural") best = { level: "semantic", matchId: q.id, score: s };
-    else if (s >= 0.90 && best.level === "none") best = { level: "borderline", matchId: q.id, score: s };
-    else if (s > best.score && best.level === "none") best = { level: "none", matchId: q.id, score: s };
+    if (s >= 0.96) return { level: "semantic", matchId: q.id, score: s };
+    if (s >= 0.90) return { level: "borderline", matchId: q.id, score: s };
+    if (s > best.score) best = { level: "none", matchId: q.id, score: s };
   }
   return best;
 }

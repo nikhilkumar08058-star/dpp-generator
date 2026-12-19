@@ -197,7 +197,7 @@ export async function setQuestionStatus(questionId: string, status: QuestionStat
  */
 export async function saveGeneratedDpp(args: {
   fresh: Question[]; title: string; type: Dpp["type"]; chapterIds: string[];
-  config: DppConfig; userId: string;
+  topicIds?: string[]; config: DppConfig; userId: string;
 }): Promise<{ dpp: Dpp | null; savedQuestions: Question[]; skippedDuplicates: number }> {
   const sb = db(); if (!sb) throw new Error("Supabase configured nahi hai");
   const approvedLocalIds = new Set(args.fresh.filter((q) => q.status === "approved").map((q) => q.id));
@@ -220,7 +220,7 @@ export async function saveGeneratedDpp(args: {
   if (!approved.length) return { dpp: null, savedQuestions: inserted, skippedDuplicates: skipped };
 
   const { data: dppRow, error: dppErr } = await sb.from("dpps").insert({
-    title: args.title, dtype: args.type, chapter_ids: args.chapterIds, topic_ids: [],
+    title: args.title, dtype: args.type, chapter_ids: args.chapterIds, topic_ids: args.topicIds ?? [],
     config: args.config, scheduled_for: new Date().toISOString().slice(0, 10),
     published: false, created_by: args.userId,
   }).select("*").single();
@@ -237,7 +237,7 @@ export async function saveGeneratedDpp(args: {
 
   const dpp: Dpp = {
     id: dppRow.id, title: dppRow.title, type: dppRow.dtype,
-    chapterIds: dppRow.chapter_ids ?? [], topicIds: [],
+    chapterIds: dppRow.chapter_ids ?? [], topicIds: dppRow.topic_ids ?? args.topicIds ?? [],
     questionIds: approved.map((q) => q.id), scheduledFor: dppRow.scheduled_for,
     published: false, createdAt: dppRow.created_at, config: args.config,
   };
