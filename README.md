@@ -63,6 +63,10 @@ npm run build      # production build जाँच
    और pgvector duplicate जाँच बन जाएगी.)
 5. फिर `supabase/seed.sql` का text paste करके Run कीजिए.
    (15 अध्याय और सारे topic भर जाएँगे.)
+   **पुराने project पर** (जहाँ schema+seed पहले चल चुका है) सिर्फ़
+   `supabase/schema_patch_auth.sql` एक बार Run कीजिए — इससे login पर
+   profile/student record अपने-आप बनेगा और विद्यार्थी के जवाब की जाँच
+   server पर होगी (उत्तर कुंजी विद्यार्थी के phone तक नहीं जाती).
 6. **Project Settings → API** में जाइए. वहाँ से दो चीज़ें मिलेंगी:
    - Project URL
    - `anon` public key
@@ -83,11 +87,14 @@ npm run build      # production build जाँच
 4. Deploy दबाइए. जो link मिलेगा वही website का पता है — वही विद्यार्थियों
    और client को भेजिए.
 
-### कदम 3: शिक्षक account बनाना
-Supabase → Authentication में अपना email/password बनाइए, फिर SQL Editor में
-अपनी profile को teacher बनाइए (table `profiles`, role = 'teacher').
-विद्यार्थियों के account भी वहीं से बनेंगे; हर विद्यार्थी सिर्फ़ अपना
-परिणाम देखेगा (RLS सुरक्षा).
+### कदम 3: शिक्षक और विद्यार्थी account
+Website खोलकर "नया खाता बनाइए" से email/password से खाता बनाइए.
+Founder के email (patch file में लिखे) अपने-आप teacher बन जाते हैं;
+बाकी सब student बनते हैं — किसी और को teacher बनाना हो तो SQL Editor में:
+`update profiles set role='teacher' where id=(select id from auth.users where email='...');`
+विद्यार्थी अपने phone से login करके प्रकाशित DPP हल करते हैं; हर विद्यार्थी
+सिर्फ़ अपना परिणाम देखता है और उत्तर कुंजी उसे कभी नहीं दिखती (RLS सुरक्षा
++ server पर जवाब जाँच).
 
 ### कदम 4 (चाहें तो): Gemini से और सवाल
 Google AI Studio से Gemini API key लेकर Vercel में `GEMINI_API_KEY` डालिए.

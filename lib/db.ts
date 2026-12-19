@@ -1,0 +1,288 @@
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { supabaseBrowser } from "./supabase";
+import type { AppState } from "./store";
+import { emptyState } from "./store";
+import type {
+  Attempt, Difficulty, Dpp, DppConfig, ProgressStatus, Question, QuestionStatus,
+  Role, ScheduleJob, Student,
+} from "./types";
+
+// ---------------------------------------------------------------------------
+// Supabase data layer. Active ONLY when NEXT_PUBLIC_SUPABASE_URL +
+// NEXT_PUBLIC_SUPABASE_ANON_KEY are present AND a user is signed in.
+// Otherwise the app keeps the local demo (localStorage) untouched.
+//
+// Security model (supabase/schema.sql + schema_patch_auth.sql):
+//  - anon key + RLS everywhere; no secret keys in the browser, ever.
+//  - Teacher: full question bank / DPPs / progress / jobs / all attempts.
+//  - Student: published DPPs + student_questions view (NO answer/solution
+//    columns). Answer checking happens server-side in submit_attempt()
+//    (security definer RPC) which returns the verdict + solution only AFTER
+//    the student submits. The answer key is never sent to a student client
+//    before submission.
+//  - No-repeat: questions.fingerprint UNIQUE + dpp_questions.question_id
+//    UNIQUE in the database, on top of the in-app duplicate checks.
+// ---------------------------------------------------------------------------
+
+export interface SessionInfo {
+  user: User;
+  role: Role;
+  displayName: string;
+  /** true when user asked for teacher at signup but profile is still student */
+  teacherPending: boolean;
+}
+
+export const db = (): SupabaseClient | null => supabaseBrowser();
+export const dbConfigured = () => db() !== null;
+
+const err = (e: { message: string } | null) => (e ? new Error(e.message) : null);
+
+// --- Auth -------------------------------------------------------------------
+
+export async function signUp(
+  email: string, password: string, displayName: string, requestedRole: Role,
+): Promise<{ needsEmailConfirm: boolean }> {
+  const sb = db(); if (!sb) throw new Error("Supabase configured nahi hai");
+  const { data, error } = await sb.auth.signUp({
+    email, password,
+    options: { data: { display_name: displayName, requested_role: requestedRole } },
+  });
+  if (error) throw err(error);
+  // Profile row is created by the handle_new_user trigger (schema patch).
+  // Teacher role is granted only to allow-listed founder emails by that
+  // trigger; other teacher requests stay student until an admin promotes.
+  return { needsEmailConfirm: !data.session };
+}
+
+export async function signIn(email: string, password: string): Promise<void> {
+  const sb = db(); if (!sb) throw new Error("Supabase configured nahi hai");
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw err(error);
+}
+
+export async function signOut(): Promise<void> {
+  const sb = db(); if (sb) await sb.auth.signOut();
+}
+
+export async function currentSession(): Promise<SessionInfo | null> {
+  const sb = db(); if (!sb) return null;
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return null;
+  let role: Role = "student";
+  let displayName = (user.user_metadata?.display_name as string) || user.email || "";
+  const { data: profile } = await sb
+    .from("profiles").select("role, display_name").eq("id", user.id).maybeSingle();
+  if (profile) {
+    role = profile.role as Role;
+    if (profile.display_name) displayName = profile.display_name;
+  }
+  // Graceful fallback if the auth patch has not been run yet: profile row may
+  // be missing; role then stays student (safe default, never teacher).
+  const teacherPending =
+    role !== "teacher" && user.user_metadata?.requested_role === "teacher";
+  return { user, role, displayName, teacherPending };
+}
+
+export function onAuthChange(cb: () => void): () => void {
+  const sb = db(); if (!sb) return () => {};
+  const { data } = sb.auth.onAuthStateChange(() => cb());
+  return () => data.subscription.unsubscribe();
+}
+
+// --- Row mapping --------------------------------------------------------------
+
+type Row = Record<string, any>;
+
+const qFromRow = (r: Row, usedIn: string[] = []): Question => ({
+  id: r.id, chapterId: r.chapter_id, topicId: r.topic_id, layer: r.layer,
+  type: r.qtype, difficulty: r.difficulty as Difficulty,
+  textHi: r.text_hi, textEn: r.text_en ?? "",
+  options: Array.isArray(r.options) ? r.options : undefined,
+  answer: r.answer ?? "", solutionHi: r.solution_hi ?? "",
+  status: (r.status ?? "used") as QuestionStatus, source: r.source ?? "template",
+  fingerprint: r.fingerprint ?? "", structuralKey: r.structural_key ?? "",
+  validation: r.validation?.checks ? r.validation : { passed: true, checks: [], checkedAt: r.created_at ?? "" },
+  createdAt: r.created_at ?? new Date().toISOString(), usedInDppIds: usedIn,
+});
+
+const qToRow = (q: Question, userId: string): Row => ({
+  chapter_id: q.chapterId, topic_id: q.topicId, layer: q.layer, qtype: q.type,
+  difficulty: q.difficulty, text_hi: q.textHi, text_en: q.textEn,
+  options: q.options ?? null, answer: q.answer, solution_hi: q.solutionHi,
+  status: q.status, source: q.source, fingerprint: q.fingerprint,
+  structural_key: q.structuralKey, validation: q.validation, created_by: userId,
+});
+
+// --- Load whole app state from Supabase (shape mirrors local demo) -----------
+
+export async function loadRemoteState(session: SessionInfo): Promise<AppState> {
+  const sb = db(); if (!sb) return emptyState;
+  const isTeacher = session.role === "teacher";
+  const state: AppState = structuredClone(emptyState);
+
+  const progress = await sb.from("teaching_progress").select("topic_id, status");
+  if (progress.error) throw err(progress.error);
+  for (const r of progress.data ?? []) state.progress[r.topic_id] = r.status as ProgressStatus;
+
+  const dpps = await sb.from("dpps").select("*").order("created_at", { ascending: true });
+  if (dpps.error) throw err(dpps.error);
+  const links = await sb.from("dpp_questions").select("dpp_id, question_id, position")
+    .order("position", { ascending: true });
+  if (links.error) throw err(links.error);
+  const byDpp = new Map<string, string[]>();
+  const usedIn = new Map<string, string[]>();
+  for (const l of links.data ?? []) {
+    byDpp.set(l.dpp_id, [...(byDpp.get(l.dpp_id) ?? []), l.question_id]);
+    usedIn.set(l.question_id, [...(usedIn.get(l.question_id) ?? []), l.dpp_id]);
+  }
+  state.dpps = (dpps.data ?? []).map((r): Dpp => ({
+    id: r.id, title: r.title, type: r.dtype, chapterIds: r.chapter_ids ?? [],
+    topicIds: r.topic_ids ?? [], questionIds: byDpp.get(r.id) ?? [],
+    scheduledFor: r.scheduled_for, published: r.published,
+    createdAt: r.created_at, config: r.config as DppConfig,
+  }));
+
+  if (isTeacher) {
+    const bank = await sb.from("questions").select("*").order("created_at", { ascending: true });
+    if (bank.error) throw err(bank.error);
+    state.bank = (bank.data ?? []).map((r) => qFromRow(r, usedIn.get(r.id) ?? []));
+    const jobs = await sb.from("schedule_jobs").select("*").order("run_at", { ascending: true });
+    if (!jobs.error) state.jobs = (jobs.data ?? []).map((r): ScheduleJob => ({
+      id: r.id, days: r.days, type: r.dtype, chapterIds: r.chapter_ids ?? [],
+      config: r.config as DppConfig, status: r.status, runAt: r.run_at, note: r.note ?? "",
+    }));
+    const students = await sb.from("students").select("id, name, join_code");
+    if (!students.error) state.students = (students.data ?? []).map(
+      (r): Student => ({ id: r.id, name: r.name, joinCode: r.join_code }));
+  } else {
+    // Student: published questions WITHOUT answers (student_questions view).
+    const qs = await sb.from("student_questions").select("*");
+    if (qs.error) throw err(qs.error);
+    state.bank = (qs.data ?? []).map((r) => qFromRow(r, usedIn.get(r.id) ?? []));
+    const me = await sb.from("students").select("id, name, join_code")
+      .eq("profile_id", session.user.id).maybeSingle();
+    if (me.data) state.students = [{ id: me.data.id, name: me.data.name, joinCode: me.data.join_code }];
+  }
+
+  const attempts = await sb.from("attempts").select("*").order("attempted_at", { ascending: true });
+  if (!attempts.error) state.attempts = (attempts.data ?? []).map((r): Attempt => ({
+    id: r.id, studentId: r.student_id, dppId: r.dpp_id, questionId: r.question_id,
+    givenAnswer: r.given_answer, correct: r.correct, attemptedAt: r.attempted_at,
+  }));
+  return state;
+}
+
+// --- Writes (teacher) ----------------------------------------------------------
+
+export async function setProgress(topicId: string, status: ProgressStatus, userId: string) {
+  const sb = db(); if (!sb) return;
+  const { error } = await sb.from("teaching_progress").upsert(
+    { topic_id: topicId, status, updated_by: userId, updated_at: new Date().toISOString() },
+    { onConflict: "topic_id" });
+  if (error) throw err(error);
+}
+
+export async function setQuestionStatus(questionId: string, status: QuestionStatus) {
+  const sb = db(); if (!sb) return;
+  const { error } = await sb.from("questions").update({ status }).eq("id", questionId);
+  if (error) throw err(error);
+}
+
+/**
+ * Save a freshly generated DPP + its questions.
+ * Questions whose fingerprint already exists are skipped (DB-level exact
+ * duplicate guard) and excluded from the DPP — never silently reused.
+ * Returns the saved DPP (with real DB ids) and the saved questions, or
+ * dpp=null when no approved question could be saved (insufficient inventory).
+ */
+export async function saveGeneratedDpp(args: {
+  fresh: Question[]; title: string; type: Dpp["type"]; chapterIds: string[];
+  config: DppConfig; userId: string;
+}): Promise<{ dpp: Dpp | null; savedQuestions: Question[]; skippedDuplicates: number }> {
+  const sb = db(); if (!sb) throw new Error("Supabase configured nahi hai");
+  const approvedLocalIds = new Set(args.fresh.filter((q) => q.status === "approved").map((q) => q.id));
+
+  // Insert all fresh questions (approved + quarantined) into the permanent bank.
+  const inserted: Question[] = [];
+  let skipped = 0;
+  for (const q of args.fresh) {
+    const { data, error } = await sb.from("questions")
+      .insert(qToRow(q, args.userId)).select("*").single();
+    if (error) {
+      if ((error as any).code === "23505") { skipped++; continue; } // fingerprint duplicate
+      throw err(error);
+    }
+    inserted.push({ ...qFromRow(data), validation: q.validation });
+    // Remember which local approved questions survived, by fingerprint.
+    if (approvedLocalIds.has(q.id)) (inserted[inserted.length - 1] as any)._approved = true;
+  }
+  const approved = inserted.filter((q) => (q as any)._approved);
+  if (!approved.length) return { dpp: null, savedQuestions: inserted, skippedDuplicates: skipped };
+
+  const { data: dppRow, error: dppErr } = await sb.from("dpps").insert({
+    title: args.title, dtype: args.type, chapter_ids: args.chapterIds, topic_ids: [],
+    config: args.config, scheduled_for: new Date().toISOString().slice(0, 10),
+    published: false, created_by: args.userId,
+  }).select("*").single();
+  if (dppErr) throw err(dppErr);
+
+  const linkRows = approved.map((q, i) => ({ dpp_id: dppRow.id, question_id: q.id, position: i + 1 }));
+  const { error: linkErr } = await sb.from("dpp_questions").insert(linkRows);
+  if (linkErr) throw err(linkErr); // question_id UNIQUE = no-repeat, forever
+
+  // Mark used + append-only usage history (never deleted).
+  await sb.from("questions").update({ status: "used" }).in("id", approved.map((q) => q.id));
+  await sb.from("question_usage").insert(
+    approved.map((q) => ({ question_id: q.id, dpp_id: dppRow.id, event: "used_in_dpp" })));
+
+  const dpp: Dpp = {
+    id: dppRow.id, title: dppRow.title, type: dppRow.dtype,
+    chapterIds: dppRow.chapter_ids ?? [], topicIds: [],
+    questionIds: approved.map((q) => q.id), scheduledFor: dppRow.scheduled_for,
+    published: false, createdAt: dppRow.created_at, config: args.config,
+  };
+  const savedQuestions = inserted.map((q) => approved.some((a) => a.id === q.id)
+    ? { ...q, status: "used" as QuestionStatus, usedInDppIds: [dpp.id] } : q);
+  return { dpp, savedQuestions, skippedDuplicates: skipped };
+}
+
+export async function setDppPublished(dppId: string, published: boolean) {
+  const sb = db(); if (!sb) return;
+  const { error } = await sb.from("dpps").update({ published }).eq("id", dppId);
+  if (error) throw err(error);
+}
+
+export async function saveScheduleJobs(jobs: ScheduleJob[]) {
+  const sb = db(); if (!sb) return;
+  const { error } = await sb.from("schedule_jobs").insert(jobs.map((j) => ({
+    days: j.days, dtype: j.type, chapter_ids: j.chapterIds, config: j.config,
+    status: j.status, run_at: j.runAt, note: j.note,
+  })));
+  if (error) throw err(error);
+}
+
+// --- Student practice (server-side checking) -----------------------------------
+
+export interface CheckResult { correct: boolean; answer: string; solutionHi: string }
+
+/**
+ * Submit one answer. The submit_attempt RPC (schema patch) checks it against
+ * the real answer inside the database, records the attempt, and only then
+ * returns verdict + answer + solution. If the patch RPC is missing, this
+ * throws a clear Hindi message instead of leaking answers to the client.
+ */
+export async function submitAttempt(
+  dppId: string, questionId: string, givenAnswer: string,
+): Promise<CheckResult> {
+  const sb = db(); if (!sb) throw new Error("Supabase configured nahi hai");
+  const { data, error } = await sb.rpc("submit_attempt", {
+    p_dpp_id: dppId, p_question_id: questionId, p_given: givenAnswer,
+  });
+  if (error) {
+    if (/submit_attempt|function/i.test(error.message))
+      throw new Error("जवाब जाँच वाला हिस्सा (submit_attempt) database में अभी नहीं जुड़ा है — schema_patch_auth.sql चलाना बाकी है।");
+    throw err(error);
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  return { correct: Boolean(row?.correct), answer: row?.answer ?? "", solutionHi: row?.solution_hi ?? "" };
+}

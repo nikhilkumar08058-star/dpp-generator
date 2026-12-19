@@ -5,6 +5,11 @@ import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, ty
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
+import {
+  currentSession, dbConfigured, loadRemoteState, onAuthChange, saveGeneratedDpp,
+  saveScheduleJobs, setDppPublished, setProgress, setQuestionStatus, signIn, signOut,
+  signUp, submitAttempt, type SessionInfo,
+} from "@/lib/db";
 
 type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print";
 const STATUS_COLOR: Record<QuestionStatus, string> = {
@@ -32,9 +37,54 @@ export default function Home() {
   const [studentName, setStudentName] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [revealed, setRevealed] = useState<Record<string, { answer: string; solutionHi: string }>>({});
+  // Supabase mode (env present): real login + permanent DB. Else local demo.
+  const remote = dbConfigured();
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [authReady, setAuthReady] = useState(!remote);
+  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPass, setAuthPass] = useState("");
+  const [authName, setAuthName] = useState("");
+  const [authRole, setAuthRole] = useState<Role>("student");
 
-  useEffect(() => { setState(loadState()); setReady(true); }, []);
-  useEffect(() => { if (ready) saveState(state); }, [state, ready]);
+  useEffect(() => {
+    if (!remote) { setState(loadState()); setReady(true); return; }
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const sess = await currentSession();
+        if (!alive) return;
+        setSession(sess);
+        if (sess) {
+          setRole(sess.role);
+          if (sess.role === "student") setTab("practice");
+          setState(await loadRemoteState(sess));
+          if (sess.teacherPending)
+            setMsg("आपका खाता बन गया है। शिक्षक (teacher) अनुमति अभी बाकी है — तब तक विद्यार्थी के रूप में दिखेगा।");
+        } else setState(emptyState);
+      } catch (e) { if (alive) setMsg(`Database से जुड़ने में गलती: ${String(e)}`); }
+      if (alive) { setReady(true); setAuthReady(true); }
+    };
+    refresh();
+    const off = onAuthChange(refresh);
+    return () => { alive = false; off(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { if (ready && !remote) saveState(state); }, [state, ready, remote]);
+
+  async function doAuth() {
+    setBusy(true); setMsg("");
+    try {
+      if (authMode === "signup") {
+        const r = await signUp(authEmail.trim(), authPass, authName.trim(), authRole);
+        setMsg(r.needsEmailConfirm
+          ? "खाता बन गया — email पर पुष्टि (confirm) का link गया है, उसे खोलकर फिर login कीजिए।"
+          : "खाता बन गया, login हो रहा है…");
+      } else await signIn(authEmail.trim(), authPass);
+    } catch (e) { setMsg(`Login नहीं हुआ: ${e instanceof Error ? e.message : String(e)}`); }
+    setBusy(false);
+  }
   const update = (fn: (s: AppState) => AppState) => setState((s) => fn(structuredClone(s)));
 
   const completedChapters = useMemo(() => CHAPTERS.filter((c) =>
@@ -55,6 +105,22 @@ export default function Home() {
       const data = await res.json();
       const fresh: Question[] = data.questions ?? [];
       const approved = fresh.filter((q) => q.status === "approved");
+      if (remote && session) {
+        const saved = await saveGeneratedDpp({
+          fresh, title: chapterIds.map((id) => chapterById(id)?.nameHi).join(", "),
+          type: dppType, chapterIds, config, userId: session.user.id });
+        update((s) => {
+          s.bank.push(...saved.savedQuestions);
+          if (saved.dpp) s.dpps.push(saved.dpp);
+          return s;
+        });
+        setMsg((saved.dpp ? data.message
+          : "सवाल कम पड़ गए — नया DPP नहीं बना, पुराना सवाल repeat नहीं किया गया।")
+          + (saved.skippedDuplicates ? ` ${saved.skippedDuplicates} duplicate सवाल बैंक में पहले से थे, छोड़ दिए गए।` : "")
+          + (fresh.some((q) => q.status === "quarantined")
+            ? " कुछ सवाल जाँच में रुके (quarantine) — सवाल बैंक में देखकर शिक्षक फैसला करें।" : ""));
+        setTab("print"); setBusy(false); return;
+      }
       update((s) => {
         s.bank.push(...fresh);
         if (approved.length) {
@@ -76,7 +142,19 @@ export default function Home() {
     setBusy(false);
   }
 
-  function planSchedule() {
+  async function planSchedule() {
+    if (remote && session) {
+      const jobs = Array.from({ length: schedDays }, (_, i) => {
+        const date = new Date(Date.now() + i * 86400000);
+        return { id: uid("job"), days: schedDays, type: (i % 7 === 6 ? "revision" : "topic") as DppType,
+          chapterIds: selChapters, config, status: "planned" as const,
+          runAt: date.toISOString(), note: `${date.toISOString().slice(0, 10)} का DPP` };
+      });
+      try { await saveScheduleJobs(jobs); update((s) => { s.jobs.push(...jobs); return s; }); }
+      catch (e) { setMsg(`कार्यक्रम save नहीं हुआ: ${String(e)}`); return; }
+      setMsg(`${schedDays} दिन का कार्यक्रम database में save हो गया।`);
+      return;
+    }
     update((s) => {
       for (let i = 0; i < schedDays; i++) {
         const date = new Date(Date.now() + i * 86400000);
@@ -89,7 +167,24 @@ export default function Home() {
     setMsg(`${schedDays} दिन का कार्यक्रम बन गया। "अभी तैयार करें" दबाने पर आगे के DPP पहले से बनकर buffer में रहेंगे।`);
   }
 
-  function submitPractice(dpp: Dpp) {
+  async function submitPractice(dpp: Dpp) {
+    if (remote && session) {
+      // Server-side checking: answers never reach the student browser before
+      // submission; submit_attempt RPC returns verdict + solution afterwards.
+      const results: Record<string, boolean> = {};
+      const rev: Record<string, { answer: string; solutionHi: string }> = {};
+      try {
+        for (const qid of dpp.questionIds) {
+          const r = await submitAttempt(dpp.id, qid, (answers[qid] ?? "").trim());
+          results[qid] = r.correct; rev[qid] = { answer: r.answer, solutionHi: r.solutionHi };
+        }
+      } catch (e) { setMsg(`जवाब save नहीं हुआ: ${e instanceof Error ? e.message : String(e)}`); return; }
+      setChecked(results); setRevealed(rev);
+      const score = Object.values(results).filter(Boolean).length;
+      setMsg(`परिणाम: ${score} / ${dpp.questionIds.length} सही। नीचे हर सवाल का सही जवाब और हल दिख रहा है।`);
+      try { setState(await loadRemoteState(session)); } catch { /* results already shown */ }
+      return;
+    }
     const name = studentName.trim() || "विद्यार्थी";
     let student = state.students.find((s) => s.name === name);
     const sid = student?.id ?? uid("stu");
@@ -140,23 +235,62 @@ export default function Home() {
             <h1 className="mt-3 text-lg font-bold text-white sm:text-xl">{tr(lang, "title")}</h1>
             <p className="text-sm text-blue-100">{tr(lang, "subtitle")}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button className={role === "teacher" ? "btn-gold" : "btn-ghost"} onClick={() => setRole("teacher")}>{tr(lang, "teacher")}</button>
-            <button className={role === "student" ? "btn-gold" : "btn-ghost"} onClick={() => { setRole("student"); setTab("practice"); }}>{tr(lang, "student")}</button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!remote && <>
+              <button className={role === "teacher" ? "btn-gold" : "btn-ghost"} onClick={() => setRole("teacher")}>{tr(lang, "teacher")}</button>
+              <button className={role === "student" ? "btn-gold" : "btn-ghost"} onClick={() => { setRole("student"); setTab("practice"); }}>{tr(lang, "student")}</button>
+            </>}
+            {remote && session && <>
+              <span className="badge bg-white/20 text-white">{role === "teacher" ? tr(lang, "teacher") : tr(lang, "student")} · {session.displayName}</span>
+              <button className="btn-ghost" onClick={() => signOut()}>{lang === "hi" ? "बाहर निकलें (Logout)" : "Logout"}</button>
+            </>}
             <button className="btn-ghost" onClick={() => setLang(lang === "hi" ? "en" : "hi")}>{lang === "hi" ? "English" : "हिंदी"}</button>
           </div>
         </div>
       </header>
-      <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">{tr(lang, "demoNote")}</p>
+      {!remote && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">{tr(lang, "demoNote")}</p>}
+      {remote && session && <p className="mb-3 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
+        {lang === "hi" ? "Database जुड़ा है — आपका data हमेशा के लिए सुरक्षित रहेगा।" : "Database connected — your data is saved permanently."}</p>}
+      {remote && !authReady && <p className="card">Login जाँच हो रही है…</p>}
+      {remote && authReady && !session && (
+        <section className="card mx-auto max-w-md space-y-3">
+          <h2 className="text-xl font-bold text-brand">{authMode === "login"
+            ? (lang === "hi" ? "Login कीजिए" : "Login")
+            : (lang === "hi" ? "नया खाता बनाइए" : "Create account")}</h2>
+          {authMode === "signup" && <>
+            <label className="block">{lang === "hi" ? "आपका नाम" : "Your name"}
+              <input className="input" value={authName} onChange={(e) => setAuthName(e.target.value)} /></label>
+            <div className="flex gap-2">
+              <button className={authRole === "student" ? "btn-primary" : "btn-ghost"} onClick={() => setAuthRole("student")}>{tr(lang, "student")}</button>
+              <button className={authRole === "teacher" ? "btn-primary" : "btn-ghost"} onClick={() => setAuthRole("teacher")}>{tr(lang, "teacher")}</button>
+            </div>
+          </>}
+          <label className="block">Email
+            <input className="input" type="email" autoComplete="email" value={authEmail}
+              onChange={(e) => setAuthEmail(e.target.value)} placeholder="name@example.com" /></label>
+          <label className="block">Password
+            <input className="input" type="password" autoComplete={authMode === "login" ? "current-password" : "new-password"}
+              value={authPass} onChange={(e) => setAuthPass(e.target.value)} /></label>
+          <button className="btn-gold w-full py-3 text-lg" disabled={busy || !authEmail || !authPass} onClick={doAuth}>
+            {busy ? "…" : authMode === "login" ? "Login" : (lang === "hi" ? "खाता बनाइए" : "Sign up")}</button>
+          <button className="btn-ghost w-full" onClick={() => setAuthMode(authMode === "login" ? "signup" : "login")}>
+            {authMode === "login"
+              ? (lang === "hi" ? "खाता नहीं है? नया बनाइए" : "No account? Sign up")
+              : (lang === "hi" ? "खाता है? Login कीजिए" : "Have an account? Login")}</button>
+          <p className="text-sm text-slate-600">{lang === "hi"
+            ? "विद्यार्थी अपने phone से login करके DPP हल कर सकते हैं। उत्तर कुंजी विद्यार्थियों को नहीं दिखती।"
+            : "Students log in from their own phone. The answer key is never shown to students."}</p>
+        </section>
+      )}
       {msg && <p className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {/* Phone / tablet top chips (desktop uses sidebar) */}
-      <nav className="mb-4 flex flex-wrap gap-2 lg:hidden">
+      {(!remote || session) && <nav className="mb-4 flex flex-wrap gap-2 lg:hidden">
         {tabs.filter((t) => role === "teacher" || !t.teacherOnly).map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "btn-primary" : "btn-ghost"}><span aria-hidden>{t.icon}</span> {t.label}</button>
         ))}
-      </nav>
+      </nav>}
 
-      {tab === "home" && (
+      {(!remote || session) && tab === "home" && (
         <section className="space-y-4">
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {[
@@ -202,7 +336,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "progress" && (
+      {(!remote || session) && tab === "progress" && (
         <section className="space-y-3">
           <p className="text-sm text-slate-600">सिर्फ़ शिक्षक "पढ़ाकर ख़त्म" कर सकते हैं। तारीख़ बीतने से topic अपने-आप पूरा नहीं माना जाएगा। NCERT अध्याय संख्या साथ में दी है; <strong>उन्नत (Enrichment)</strong> अलग से लिखा है, official syllabus में चुपचाप नहीं मिलता।</p>
           {CHAPTERS.map((c) => (
@@ -215,7 +349,14 @@ export default function Home() {
                       {!t.commonCore && t.layer !== "enrichment" && <span className="badge bg-amber-200">सिर्फ़ बिहार किताब — पुष्टि बाकी</span>}</span>
                     <select className="input w-auto" disabled={role !== "teacher"}
                       value={state.progress[t.id] ?? "not_started"}
-                      onChange={(e) => update((s) => { s.progress[t.id] = e.target.value as ProgressStatus; return s; })}>
+                      onChange={async (e) => {
+                        const v = e.target.value as ProgressStatus;
+                        update((s) => { s.progress[t.id] = v; return s; });
+                        if (remote && session) {
+                          try { await setProgress(t.id, v, session.user.id); }
+                          catch (err) { setMsg(`प्रगति save नहीं हुई: ${String(err)}`); }
+                        }
+                      }}>
                       {(Object.keys(PROGRESS_LABELS) as ProgressStatus[]).map((k) =>
                         <option key={k} value={k}>{PROGRESS_LABELS[k][lang]}</option>)}
                     </select>
@@ -227,7 +368,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "builder" && role === "teacher" && (
+      {(!remote || session) && tab === "builder" && role === "teacher" && (
         <section className="card space-y-4">
           <div className="flex flex-wrap gap-2">
             {(["topic", "revision", "mixed"] as DppType[]).map((t) => (
@@ -278,7 +419,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "bank" && role === "teacher" && (
+      {(!remote || session) && tab === "bank" && role === "teacher" && (
         <section className="space-y-3">
           <select className="input w-auto" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
             <option value="all">सभी ({state.bank.length})</option>
@@ -304,7 +445,13 @@ export default function Home() {
               <div className="mt-2 flex flex-wrap gap-2">
                 {(["approved", "rejected", "quarantined", "archived"] as QuestionStatus[]).map((s) => (
                   <button key={s} className="btn-ghost px-2 py-1 text-sm"
-                    onClick={() => update((st) => { st.bank = st.bank.map((x) => x.id === q.id ? { ...x, status: s } : x); return st; })}>{s}</button>
+                    onClick={async () => {
+                      update((st) => { st.bank = st.bank.map((x) => x.id === q.id ? { ...x, status: s } : x); return st; });
+                      if (remote && session) {
+                        try { await setQuestionStatus(q.id, s); }
+                        catch (err) { setMsg(`स्थिति save नहीं हुई: ${String(err)}`); }
+                      }
+                    }}>{s}</button>
                 ))}
               </div>
             </div>
@@ -313,7 +460,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "schedule" && role === "teacher" && (
+      {(!remote || session) && tab === "schedule" && role === "teacher" && (
         <section className="card space-y-3">
           <div className="flex flex-wrap items-end gap-3">
             <label>कितने दिन का कार्यक्रम?
@@ -335,10 +482,10 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "practice" && (
+      {(!remote || session) && tab === "practice" && (
         <section className="space-y-3">
-          <label className="block max-w-sm">विद्यार्थी का नाम
-            <input className="input" value={studentName} onChange={(e) => setStudentName(e.target.value)} placeholder="अपना नाम लिखिए" /></label>
+          {!remote && <label className="block max-w-sm">विद्यार्थी का नाम
+            <input className="input" value={studentName} onChange={(e) => setStudentName(e.target.value)} placeholder="अपना नाम लिखिए" /></label>}
           {!published.length && <p>अभी कोई DPP प्रकाशित नहीं है। शिक्षक DPP बनाकर "प्रकाशित करें" दबाएँगे, तब यहाँ दिखेगा।</p>}
           {published.map((dpp) => (
             <div key={dpp.id} className="card space-y-3">
@@ -358,7 +505,7 @@ export default function Home() {
                         value={answers[qid] ?? ""} onChange={(e) => setAnswers({ ...answers, [qid]: e.target.value })} />
                     )}
                     {done && <p className={`mt-1 font-semibold ${checked[qid] ? "text-green-700" : "text-red-700"}`}>
-                      {checked[qid] ? "✓ सही" : `✗ सही जवाब: ${q.answer}`} — {q.solutionHi}</p>}
+                      {checked[qid] ? "✓ सही" : `✗ सही जवाब: ${revealed[qid]?.answer ?? q.answer}`} — {revealed[qid]?.solutionHi ?? q.solutionHi}</p>}
                   </div>
                 );
               })}
@@ -368,7 +515,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "results" && (
+      {(!remote || session) && tab === "results" && (
         <section className="card space-y-2">
           <h3 className="font-bold text-brand">{tr(lang, "results")}</h3>
           {!chapterStats.length && <p>अभी कोई अभ्यास नहीं हुआ है।</p>}
@@ -384,7 +531,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "print" && role === "teacher" && (
+      {(!remote || session) && tab === "print" && role === "teacher" && (
         <section className="space-y-3">
           <div className="card flex flex-wrap items-end gap-3">
             <label>कौन-सा DPP?
@@ -393,8 +540,14 @@ export default function Home() {
               </select></label>
             <button className="btn-ghost" onClick={() => setShowKey(!showKey)}>{showKey ? "पेपर दिखाइए" : tr(lang, "answerKey")}</button>
             <button className="btn-primary" onClick={() => window.print()}>छापिए / PDF बनाइए</button>
-            {printDpp && <button className="btn-ghost" onClick={() => update((s) => {
-              s.dpps = s.dpps.map((d) => d.id === printDpp.id ? { ...d, published: !d.published } : d); return s; })}>
+            {printDpp && <button className="btn-ghost" onClick={async () => {
+              const next = !printDpp.published;
+              update((s) => { s.dpps = s.dpps.map((d) => d.id === printDpp.id ? { ...d, published: next } : d); return s; });
+              if (remote && session) {
+                try { await setDppPublished(printDpp.id, next); }
+                catch (err) { setMsg(`प्रकाशन save नहीं हुआ: ${String(err)}`); }
+              }
+            }}>
               {printDpp.published ? "प्रकाशन हटाइए" : "विद्यार्थियों के लिए प्रकाशित करें"}</button>}
           </div>
           {printDpp
@@ -407,7 +560,7 @@ export default function Home() {
       </footer>
       </main>
       {/* Desktop sidebar */}
-      <aside className="order-first sticky top-4 hidden h-fit w-64 shrink-0 lg:block">
+      {(!remote || session) && <aside className="order-first sticky top-4 hidden h-fit w-64 shrink-0 lg:block">
         <div className="card space-y-1 p-3">
           {tabs.filter((t) => role === "teacher" || !t.teacherOnly).map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)} className={`nav-item ${tab === t.id ? "active" : ""}`}>
@@ -417,15 +570,15 @@ export default function Home() {
           <div className="gold-rule mt-3" />
           <p className="px-2 pt-2 text-xs text-slate-500">बिहार बोर्ड + NCERT · हिंदी माध्यम<br/>हर सवाल जाँच के बाद, दोहराव कभी नहीं</p>
         </div>
-      </aside>
+      </aside>}
       {/* Phone bottom navigation */}
-      <nav className="bottom-nav" aria-label="मुख्य">
+      {(!remote || session) && <nav className="bottom-nav" aria-label="मुख्य">
         {tabs.filter((t) => role === "teacher" || !t.teacherOnly).slice(0, 5).map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "active" : ""}>
             <span aria-hidden className="text-lg leading-none">{t.icon}</span>{t.label.split(" ")[0]}
           </button>
         ))}
-      </nav>
+      </nav>}
     </div>
   );
 }
