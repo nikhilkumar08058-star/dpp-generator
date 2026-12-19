@@ -105,8 +105,8 @@ const TEMPLATES: Record<string, Template[]> = {
         textHi: `त्रिभुज ABC में DE ∥ BC है, AD/DB = 3/2 और BC = ${bc} सेमी है। DE की लंबाई निकालिए और लिखिए कि कौन-सा प्रमेय लगा और क्यों।`,
         textEn: `DE∥BC, AD/DB=3/2, BC=${bc}. Find DE with theorem name.`,
         solutionHi: `△ADE ~ △ABC (BPT का विलोम/समरूपता), AD/AB = 3/5, इसलिए DE = 3/5 × ${bc} = ${de} सेमी।` }; },
-    (r, d) => { const a = pick(r, [3, 5, 6, 8]), b = pick(r, [4, 12, 8, 15]), c = Math.round(Math.sqrt(a * a + b * b));
-      return { topicId: "ch06-criteria", answer: `${c} सेमी`,
+    (r, d) => { const [a, b, c] = pick(r, [[3, 4, 5], [5, 12, 13], [6, 8, 10], [8, 15, 17], [7, 24, 25]] as const);
+      return { topicId: "ch06-criteria", answer: `${c} मीटर`,
         textHi: `एक सीढ़ी दीवार से ${a} मीटर दूर रखी है और दीवार पर ${b} मीटर ऊँचाई तक पहुँचती है। सीढ़ी की लंबाई निकालिए। यह भी बताइए कि बना त्रिभुज किस प्रकार का है।`,
         textEn: `Ladder ${a} m from wall, reaches ${b} m. Length?`,
         solutionHi: `समकोण त्रिभुज में कर्ण² = ${a}² + ${b}² = ${a * a + b * b}, कर्ण = ${c} मीटर।` }; },
@@ -182,7 +182,7 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `आयतन = πr²h = (22/7)×${rad}²×${h} = ${vol} सेमी³ = ${round2(vol / 1000)} लीटर।` }; },
     (r) => { const rad = pick(r, [3, 6, 7, 14]);
       const vol = round2((4 / 3) * (22 / 7) * rad ** 3);
-      return { topicId: "ch13-conversion", answer: `${vol} सेमी³`,
+      return { topicId: "ch13-conversion", answer: `${round2((4 * rad) / 3)} सेमी`,
         textHi: `त्रिज्या ${rad} सेमी के गोले को पिघलाकर उतनी ही त्रिज्या का बेलन बनाया जाए तो बेलन की ऊँचाई कितनी होगी? आयतन संरक्षण से हल कीजिए।`,
         textEn: `Sphere r=${rad} melted into cylinder same radius: height?`,
         solutionHi: `गोले का आयतन = (4/3)πr³ = ${vol} सेमी³। πr²h = वही ⇒ h = 4r/3 = ${round2((4 * rad) / 3)} सेमी।` }; },
@@ -293,7 +293,7 @@ const THINKING_TEMPLATES: Record<string, Template[]> = {
   ],
   ch12: [
     (r) => { const rad = pick(r, [7, 14]);
-      return { topicId: "ch12-sector", answer: "दोगुना",
+      return { topicId: "ch12-sector", answer: "कोण दोगुना → क्षेत्रफल दोगुना; त्रिज्या दोगुनी → क्षेत्रफल चार गुना",
         textHi: `सोच वाला सवाल: त्रिज्या ${rad} सेमी वाले वृत्त में त्रिज्यखंड का कोण दोगुना कर दें तो क्षेत्रफल कितना गुना होगा? और त्रिज्या दोगुनी कर दें तो? दोनों में अंतर क्यों है — कारण लिखिए।`,
         textEn: `Sector: angle doubled vs radius doubled — area change and why.`,
         solutionHi: `कोण दोगुना → क्षेत्रफल दोगुना (रैखिक)। त्रिज्या दोगुनी → क्षेत्रफल चार गुना, क्योंकि सूत्र में r² आता है।` }; },
@@ -321,6 +321,772 @@ const THINKING_TEMPLATES: Record<string, Template[]> = {
         solutionHi: `हर में कुल गेंदें (${red+blue}) आती हैं, सिर्फ़ नीली नहीं। सही प्रायिकता ${red}/${red+blue} है; अनुकूल ≤ कुल, इसलिए प्रायिकता ≤ 1।` }; },
   ],
 };
+
+// ---------------------------------------------------------------------------
+// Expanded template bank (Dec 2026 QA fix).
+// Why: the first bank had only 1-3 templates in Triangles / Trigonometry /
+// Circles / Areas / Surface-Volumes, with tiny number ranges, so a 30-question
+// DPP ran out of non-repeating questions (QA sweep: 28/60 chapter-levels
+// failed). Every template below computes its answer in code from the printed
+// numbers, uses wide honest number ranges, and mixes reverse / galti-pakdo /
+// pattern / real-life / why-proof / two-concept thinking. Duplicate and
+// validation checks are untouched — variants pass because the numbers and
+// contexts genuinely differ, never because a check was weakened.
+// Topics used are common-core only (see lib/syllabus.ts); Constructions (ch11)
+// is deliberately NOT expanded here — it is not in NCERT and stays gated.
+// ---------------------------------------------------------------------------
+const TRIPLES: [number, number, number][] = [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25], [20, 21, 29], [9, 40, 41], [12, 35, 37], [6, 8, 10]];
+const frac = (n: number, d: number) => { const g = gcd(Math.abs(n), Math.abs(d)) || 1; return `${n / g}/${d / g}`; };
+
+TEMPLATES.ch06.push(
+  // BPT reverse: AE diya hai, EC nikaalna hai
+  (r) => { const p = ri(r, 2, 11), q = ri(r, 2, 11), k = ri(r, 2, 7), ae = p * k, ec = q * k;
+    return { topicId: "ch06-bpt", answer: `${ec} सेमी`,
+      textHi: `त्रिभुज ABC में DE ∥ BC है। AD = ${p} सेमी, DB = ${q} सेमी और AE = ${ae} सेमी है। EC की लंबाई निकालिए। पहले सोचिए — अनुपात AD/DB किसके बराबर होगा और क्यों?`,
+      textEn: `DE∥BC, AD=${p}, DB=${q}, AE=${ae}. Find EC (BPT).`,
+      solutionHi: `BPT से AD/DB = AE/EC, अर्थात ${p}/${q} = ${ae}/EC, इसलिए EC = ${q} × ${ae} / ${p} = ${ec} सेमी।` }; },
+  // BPT galti-pakdo: denominator DB nahi, AB hota hai
+  (r) => { const a = ri(r, 2, 10), b = ri(r, 2, 10), m = ri(r, 2, 8), bc = (a + b) * m, de = a * m, n = pick(r, NAMES);
+    return { topicId: "ch06-bpt", answer: `${de} सेमी`,
+      textHi: `गलती पकड़ो: त्रिभुज ABC में DE ∥ BC, AD = ${a} सेमी, DB = ${b} सेमी, BC = ${bc} सेमी है। ${n} ने DE/BC = AD/DB लिखकर हल किया। उसकी गलती कहाँ है? सही DE निकालकर कारण लिखिए।`,
+      textEn: `Find the mistake: DE/BC = AD/DB with AD=${a}, DB=${b}, BC=${bc}. Correct DE?`,
+      solutionHi: `समरूपता में अनुपात पूरी भुजा से बनता है: DE/BC = AD/AB = ${a}/${a + b}। इसलिए DE = ${bc} × ${a}/${a + b} = ${de} सेमी। DB लेना ही गलती थी।` }; },
+  // Similarity scale: sides + perimeter ratio (two-concept)
+  (r) => { const a = ri(r, 3, 15), b = ri(r, 4, 16), k = ri(r, 2, 6);
+    return { topicId: "ch06-similar", answer: `${b * k} सेमी, परिमाप अनुपात 1:${k}`,
+      textHi: `△ABC ~ △DEF है। AB = ${a} सेमी, DE = ${a * k} सेमी और BC = ${b} सेमी है। EF निकालिए। साथ में बताइए — दोनों त्रिभुजों के परिमापों का अनुपात क्या होगा और वह भुजाओं के अनुपात से क्यों जुड़ा है?`,
+      textEn: `△ABC~△DEF, AB=${a}, DE=${a * k}, BC=${b}. Find EF and perimeter ratio.`,
+      solutionHi: `भुजाओं का अनुपात AB/DE = 1/${k}, इसलिए EF = ${k} × BC = ${b * k} सेमी। परिमाप भी हर भुजा के साथ ${k} गुना बढ़ता है, अनुपात 1:${k}।` }; },
+  // Real-life shadow (similarity in daily life)
+  (r) => { const stick = ri(r, 1, 3), s1 = ri(r, 2, 10), k = ri(r, 2, 6), place = pick(r, PLACES), n = pick(r, NAMES);
+    return { topicId: "ch06-similar", answer: `${stick * k} मीटर`,
+      textHi: `${place} पर ${n} ने ${stick} मीटर की छड़ी खड़ी की, उसकी परछाई ${s1} मीटर बनी। उसी समय पास के पेड़ की परछाई ${s1 * k} मीटर है। पेड़ की ऊँचाई बिना चढ़े कैसे निकालोगे? समरूप त्रिभुज की सोच से हल कीजिए।`,
+      textEn: `Stick ${stick} m, shadow ${s1} m; tree shadow ${s1 * k} m. Tree height?`,
+      solutionHi: `सूर्य की किरणें समांतर हैं, इसलिए दोनों त्रिभुज समरूप हैं: ऊँचाई/${stick} = ${s1 * k}/${s1} = ${k}, ऊँचाई = ${stick * k} मीटर।` }; },
+  // AAA angles: third angle + correspondence
+  (r) => { const a = ri(r, 25, 75), b = ri(r, 25, 75), c = 180 - a - b;
+    return { topicId: "ch06-criteria", answer: `∠R = ${b}°, दोनों समरूप हैं`,
+      textHi: `△ABC में ∠A = ${a}° और ∠B = ${b}° है। △PQR में ∠P = ${a}° और ∠Q = ${c}° है। ∠R निकालिए और बताइए — क्या दोनों त्रिभुज समरूप हैं? कौन-सा प्रतिबंध लगा, कारण सहित लिखिए।`,
+      textEn: `Angles ${a}°, ${b}° vs ${a}°, ${c}°. Find third angle; similar? Which criterion?`,
+      solutionHi: `∠C = 180° − ${a}° − ${b}° = ${c}° और ∠R = 180° − ${a}° − ${c}° = ${b}°। दो कोण बराबर हैं, इसलिए AAA से दोनों समरूप हैं।` }; },
+  // SSS galti: two sides proportional is not enough
+  (r) => { const [x, y, z] = pick(r, TRIPLES), k = ri(r, 2, 5), extra = ri(r, 1, 6);
+    return { topicId: "ch06-criteria", answer: `समरूप नहीं; तीसरी भुजा ${z * k} सेमी होनी चाहिए`,
+      textHi: `गलती पकड़ो: एक त्रिभुज की भुजाएँ ${x}, ${y}, ${z} सेमी हैं, दूसरे की ${x * k}, ${y * k}, ${z * k + extra} सेमी। विद्यार्थी कहता है "दो भुजाएँ समानुपाती हैं, इसलिए समरूप हैं।" सही है या गलत? तीसरी भुजा कितनी होती तो समरूप होते — कारण सहित बताइए।`,
+      textEn: `Sides ${x},${y},${z} vs ${x * k},${y * k},${z * k + extra}: similar? What should third side be?`,
+      solutionHi: `SSS के लिए तीनों भुजाएँ एक ही अनुपात (1:${k}) में होनी चाहिए। तीसरी भुजा ${z * k} सेमी चाहिए थी, ${z * k + extra} है — इसलिए समरूप नहीं हैं।` }; },
+  // SAS similarity with included angle
+  (r) => { const p = ri(r, 3, 12), q = ri(r, 4, 13), k = ri(r, 2, 5), s = ri(r, 5, 15), ang = pick(r, [30, 40, 50, 60, 70, 80]);
+    return { topicId: "ch06-criteria", answer: `${s} सेमी`,
+      textHi: `△ABC और △DEF में ∠A = ∠D = ${ang}°, AB = ${p} सेमी, DE = ${p * k} सेमी, AC = ${q} सेमी, DF = ${q * k} सेमी और EF = ${s * k} सेमी है। BC निकालिए। पहले बताइए — समरूपता का कौन-सा प्रतिबंध यहाँ काम कर रहा है और कोण बीच में होना क्यों ज़रूरी है?`,
+      textEn: `SAS similarity, scale 1:${k}, EF=${s * k}. Find BC; why must the angle be included?`,
+      solutionHi: `कोण के आसपास की भुजाएँ 1:${k} अनुपात में हैं और बीच का कोण बराबर है, इसलिए SAS से समरूप हैं। BC = EF/${k} = ${s} सेमी।` }; },
+  // Midpoint (midline) perimeter
+  (r) => { const a = ri(r, 3, 12), b = ri(r, 3, 12), c = ri(r, 4, 13);
+    return { topicId: "ch06-bpt", answer: `${a + b + c} सेमी`,
+      textHi: `त्रिभुज ABC में D और E क्रमशः AB और AC के मध्य-बिंदु हैं। AB = ${2 * a} सेमी, AC = ${2 * b} सेमी और BC = ${2 * c} सेमी है। त्रिभुज ADE का परिमाप निकालिए और लिखिए कि DE, BC की आधी क्यों होती है।`,
+      textEn: `Midpoints D, E; sides ${2 * a}, ${2 * b}, ${2 * c}. Perimeter of ADE? Why is DE half of BC?`,
+      solutionHi: `AD = ${a}, AE = ${b} और मध्य-बिंदु प्रमेय से DE = BC/2 = ${c} सेमी। परिमाप = ${a} + ${b} + ${c} = ${a + b + c} सेमी।` }; },
+  // Right triangle, honest Pythagorean triples scaled (ladder / kite string)
+  (r) => { const [x, y, z] = pick(r, TRIPLES), k = ri(r, 1, 6), n = pick(r, NAMES), place = pick(r, PLACES);
+    return { topicId: "ch06-criteria", answer: `${z * k} मीटर`,
+      textHi: `${place} पर ${n} की पतंग उड़ रही है। पतंग ठीक सिर के ऊपर नहीं, ${x * k} मीटर आगे है और ज़मीन से ${y * k} मीटर ऊँची है। डोरी की लंबाई निकालिए। बना त्रिभुज किस प्रकार का है — पहचानकर कारण लिखिए।`,
+      textEn: `Kite ${x * k} m ahead, ${y * k} m high. String length? Triangle type?`,
+      solutionHi: `समकोण त्रिभुज है, इसलिए डोरी² = ${x * k}² + ${y * k}² = ${(x * k) ** 2 + (y * k) ** 2}, डोरी = ${z * k} मीटर।` }; },
+  // Pattern: nested similar triangles halving
+  (r) => { const t = ri(r, 2, 5), m = ri(r, 3, 12), start = m * 2 ** t;
+    return { topicId: "ch06-similar", answer: `${m} सेमी`,
+      textHi: `पैटर्न सोचो: ${start} सेमी भुजा वाले त्रिभुज के अंदर मध्य-बिंदु जोड़कर छोटा समरूप त्रिभुज बनाया, फिर उसके अंदर भी, ऐसे कुल ${t} बार किया गया। सबसे छोटे त्रिभुज की वही भुजा कितनी रह जाएगी? हर बार आधी क्यों होती है — सोचकर लिखिए।`,
+      textEn: `Nested midpoint triangles ${t} times from side ${start}. Smallest side?`,
+      solutionHi: `हर बार भुजा आधी होती है: ${start} → ${start / 2} → … ${t} बार आधा करने पर ${start}/2^${t} = ${m} सेमी।` }; },
+  // Two-concept: BPT + perimeter scale
+  (r) => { const p = ri(r, 2, 7), q = ri(r, 2, 7), s = ri(r, 3, 10), perAde = s * p, perAbc = s * (p + q);
+    return { topicId: "ch06-bpt", answer: `${perAbc} सेमी`,
+      textHi: `त्रिभुज ABC में DE ∥ BC है और AD : DB = ${p} : ${q} है। त्रिभुज ADE का परिमाप ${perAde} सेमी है। त्रिभुज ABC का परिमाप निकालिए। सोचिए — परिमाप का अनुपात भुजा के अनुपात से कैसे जुड़ता है?`,
+      textEn: `DE∥BC, AD:DB=${p}:${q}, perimeter ADE=${perAde}. Perimeter ABC?`,
+      solutionHi: `AD/AB = ${p}/${p + q}, इसलिए परिमापों का अनुपात भी ${p}:${p + q} है। परिमाप ABC = ${perAde} × ${p + q}/${p} = ${perAbc} सेमी।` }; },
+  // Reverse similarity: big to small
+  (r) => { const a = ri(r, 4, 16), k = ri(r, 2, 7), per = ri(r, 2 * a + 3, 3 * a + 12);
+    return { topicId: "ch06-similar", answer: `${a} सेमी, छोटा परिमाप ${per} सेमी`,
+      textHi: `उल्टा सवाल: दो समरूप त्रिभुजों में बड़ी त्रिभुज की एक भुजा ${a * k} सेमी और उसका परिमाप ${per * k} सेमी है। भुजाओं का अनुपात (छोटा : बड़ा) 1 : ${k} है। छोटी त्रिभुज की संगत भुजा और उसका परिमाप निकालिए।`,
+      textEn: `Reverse scale 1:${k}: big side ${a * k}, big perimeter ${per * k}. Small side/perimeter?`,
+      solutionHi: `छोटी भुजा = ${a * k}/${k} = ${a} सेमी और छोटा परिमाप = ${per * k}/${k} = ${per} सेमी, क्योंकि हर लंबाई उसी अनुपात में घटती है।` }; },
+);
+THINKING_TEMPLATES.ch06.push(
+  (r) => { const k = ri(r, 2, 12);
+    return { topicId: "ch06-similar", answer: `भुजाओं का अनुपात 1:${k}`,
+      textHi: `उल्टा सोचो: दो समरूप त्रिभुजों के क्षेत्रफलों का अनुपात 1 : ${k * k} है। भुजाओं का अनुपात क्या होगा? विद्यार्थी 1 : ${k * k} ही लिख देता है — वह कहाँ चूकता है, कारण सहित समझाइए।`,
+      textEn: `Areas ratio 1:${k * k}; side ratio? Where does the student slip?`,
+      solutionHi: `क्षेत्रफल भुजा के वर्ग के अनुपात में होता है, इसलिए भुजाओं का अनुपात √1 : √${k * k} = 1 : ${k} है, 1 : ${k * k} नहीं।` }; },
+  (r) => { const p = ri(r, 2, 9), q = ri(r, 2, 9);
+    return { topicId: "ch06-bpt", answer: "हाँ, DE ∥ BC होगा",
+      textHi: `"क्यों" वाला सवाल: त्रिभुज ABC में AD/DB = ${p}/${q} और AE/EC = ${p}/${q} है। क्या DE ∥ BC होगा? अगर दोनों अनुपात अलग-अलग होते तो क्या होता — BPT के विलोम की सोच से कारण लिखिए।`,
+      textEn: `AD/DB = AE/EC = ${p}/${q}: is DE∥BC? What if ratios differed?`,
+      solutionHi: `हाँ — BPT का विलोम कहता है कि बराबर अनुपात में बाँटने वाली रेखा तीसरी भुजा के समांतर होती है। अनुपात अलग होते तो रेखा तिरछी पड़ती, समांतर नहीं रहती।` }; },
+  (r) => { const a = ri(r, 5, 12), b = ri(r, 5, 13), c = ri(r, Math.abs(a - b) + 2, a + b - 2), k = ri(r, 2, 6);
+    return { topicId: "ch06-similar", answer: "समरूप हैं, सर्वांगसम नहीं",
+      textHi: `सोचकर बताओ: एक त्रिभुज की भुजाएँ ${a}, ${b}, ${c} सेमी और दूसरे की ${a * k}, ${b * k}, ${c * k} सेमी हैं। क्या दोनों सर्वांगसम हैं या सिर्फ़ समरूप? दोनों शब्दों का अंतर इसी उदाहरण से समझाइए।`,
+      textEn: `Sides ${a},${b},${c} vs ${a * k},${b * k},${c * k}: congruent or only similar?`,
+      solutionHi: `आकार एक है पर आकार (size) ${k} गुना अलग है, इसलिए समरूप हैं, सर्वांगसम नहीं — सर्वांगसम में भुजाएँ बिल्कुल बराबर होती हैं।` }; },
+);
+
+TEMPLATES.ch08.push(
+  // tan diya hai, sin-cos nikaalo (irrational hypotenuse, honest exact form)
+  (r) => { const a = ri(r, 2, 15), b = ri(r, 2, 15), h2 = a * a + b * b;
+    return { topicId: "ch08-ratios", answer: `sinθ = ${a}/√${h2}, cosθ = ${b}/√${h2}`,
+      textHi: `किसी न्यून कोण θ के लिए tanθ = ${a}/${b} है। समकोण त्रिभुज की कल्पना करके sinθ और cosθ निकालिए। कर्ण पूर्णांक न आए तो घबराइए मत — √ के रूप में सही उत्तर लिखिए और कारण बताइए।`,
+      textEn: `tanθ=${a}/${b}; find sinθ, cosθ in exact form.`,
+      solutionHi: `लंब = ${a}, आधार = ${b} मानने पर कर्ण = √(${a}² + ${b}²) = √${h2}। इसलिए sinθ = ${a}/√${h2}, cosθ = ${b}/√${h2}।` }; },
+  // cos diya hai, sin aur tan
+  (r) => { const a = ri(r, 2, 20), c = a + ri(r, 1, 15), rest = c * c - a * a;
+    return { topicId: "ch08-ratios", answer: `sinθ = √${rest}/${c}, tanθ = √${rest}/${a}`,
+      textHi: `अगर cosθ = ${a}/${c} हो, तो sinθ और tanθ निकालिए। पहले सोचिए — आधार और कर्ण में से कौन-सी भुजा ${a} है और कौन-सी ${c}, और लंब कैसे मिलेगा?`,
+      textEn: `cosθ=${a}/${c}; find sinθ and tanθ.`,
+      solutionHi: `आधार = ${a}, कर्ण = ${c}, इसलिए लंब = √(${c}² − ${a}²) = √${rest}। sinθ = √${rest}/${c}, tanθ = √${rest}/${a}।` }; },
+  // Identity with coefficient (galti-proof: answer is the coefficient)
+  (r) => { const a = ri(r, 2, 40), kind = pick(r, ["sin²θ + cos²θ", "sec²θ − tan²θ", "cosec²θ − cot²θ"] as const);
+    return { topicId: "ch08-identities", answer: String(a),
+      textHi: `बिना θ का मान जाने ${a}(${kind}) का मान निकालिए। सोचिए — कोण कुछ भी हो, उत्तर ${a} ही क्यों आता है? सर्वसमिका का नाम लिखकर कारण दीजिए।`,
+      textEn: `Evaluate ${a}(${kind}) without knowing θ; why?`,
+      solutionHi: `सर्वसमिका से ${kind} = 1 हर कोण के लिए, इसलिए ${a} × 1 = ${a}।` }; },
+  // Standard angles expression
+  (r) => { const a = ri(r, 2, 30), b = ri(r, 2, 30), val = (a + b) / 2;
+    return { topicId: "ch08-standard", answer: String(val),
+      textHi: `${a} sin30° + ${b} cos60° का मान निकालिए। sin30° और cos60° बराबर क्यों होते हैं — पूरक कोण की सोच से एक पंक्ति में कारण भी लिखिए।`,
+      textEn: `Evaluate ${a} sin30° + ${b} cos60°; why are they equal?`,
+      solutionHi: `sin30° = cos60° = 1/2 (30° और 60° पूरक कोण हैं), इसलिए मान = ${a}/2 + ${b}/2 = ${val}।` }; },
+  (r) => { const a = ri(r, 2, 24), b = ri(r, 2, 24), val = round2((3 * a + b) / 4);
+    return { topicId: "ch08-standard", answer: String(val),
+      textHi: `${a} cos²30° + ${b} sin²30° का मान निकालिए। हर मान कहाँ से आया, मानक कोणों की तालिका की सोच से कदम-दर-कदम लिखिए।`,
+      textEn: `Evaluate ${a} cos²30° + ${b} sin²30°.`,
+      solutionHi: `cos30° = √3/2, इसलिए cos²30° = 3/4; sin²30° = 1/4। मान = ${a}×3/4 + ${b}×1/4 = ${val}।` }; },
+  // Complementary angle reverse
+  (r) => { const a = ri(r, 12, 78), x = 90 - a, flip = r() < 0.5;
+    return { topicId: "ch08-ratios", answer: `${x}°`,
+      textHi: flip
+        ? `अगर sin x = cos ${a}° हो और x न्यून कोण हो, तो x निकालिए। सोचिए — sin और cos कब एक-दूसरे के बराबर होते हैं?`
+        : `अगर cos x = sin ${a}° हो और x न्यून कोण हो, तो x निकालिए। पूरक कोण वाले संबंध से कारण सहित हल कीजिए।`,
+      textEn: `Find acute x with ${flip ? `sin x = cos ${a}°` : `cos x = sin ${a}°`}.`,
+      solutionHi: `sin(90° − θ) = cosθ होता है, इसलिए x = 90° − ${a}° = ${x}°।` }; },
+  // Galti: sin ulta likh diya, 1 se bada aa gaya
+  (r) => { const [p, b, h] = pick(r, TRIPLES), k = ri(r, 1, 3), n = pick(r, NAMES);
+    return { topicId: "ch08-ratios", answer: `sinθ = ${frac(p, h)}`,
+      textHi: `गलती पकड़ो: समकोण त्रिभुज में लंब ${p * k} सेमी और कर्ण ${h * k} सेमी है। ${n} ने sinθ = ${h * k}/${p * k} लिखा। यह उत्तर देखते ही गलत क्यों लगना चाहिए? सही sinθ निकालकर कारण लिखिए।`,
+      textEn: `Perpendicular ${p * k}, hypotenuse ${h * k}; student wrote sinθ=${h * k}/${p * k}. Mistake?`,
+      solutionHi: `sinθ = लंब/कर्ण = ${p * k}/${h * k} = ${frac(p, h)}। कर्ण सबसे लंबी भुजा है, इसलिए sinθ कभी 1 से बड़ा नहीं हो सकता — ${h * k}/${p * k} > 1 ही गलती की पहचान है।` }; },
+  // Two-concept: (sin+cos)/(sin-cos) from tan
+  (r) => { const a = ri(r, 5, 18), b = ri(r, 2, a - 1);
+    return { topicId: "ch08-identities", answer: frac(a + b, a - b),
+      textHi: `अगर tanθ = ${a}/${b} हो, तो (sinθ + cosθ)/(sinθ − cosθ) का मान निकालिए। तरकीब सोचिए — अंश और हर दोनों को cosθ से भाग देने पर क्या बनता है?`,
+      textEn: `tanθ=${a}/${b}; find (sinθ+cosθ)/(sinθ−cosθ).`,
+      solutionHi: `अंश-हर को cosθ से भाग देने पर (tanθ + 1)/(tanθ − 1) = (${a}/${b} + 1)/(${a}/${b} − 1) = ${a + b}/${a - b} = ${frac(a + b, a - b)}।` }; },
+  // 1 - sin^2 from cos
+  (r) => { const a = ri(r, 2, 18), c = a + ri(r, 1, 14);
+    return { topicId: "ch08-identities", answer: frac(a * a, c * c),
+      textHi: `अगर cosθ = ${a}/${c} हो, तो 1 − sin²θ का मान निकालिए। पहले सोचिए — 1 − sin²θ किसके बराबर होता है और क्यों?`,
+      textEn: `cosθ=${a}/${c}; find 1 − sin²θ and say why.`,
+      solutionHi: `सर्वसमिका sin²θ + cos²θ = 1 से 1 − sin²θ = cos²θ = (${a}/${c})² = ${frac(a * a, c * c)}।` }; },
+  // sec se tan
+  (r) => { const [p, b, h] = pick(r, TRIPLES), k = ri(r, 1, 3);
+    return { topicId: "ch08-ratios", answer: `tanθ = ${frac(p, b)}, cosθ = ${frac(b, h)}`,
+      textHi: `किसी कोण θ के लिए secθ = ${h * k}/${b * k} है। cosθ और tanθ निकालिए। सोचिए — secθ किसका उल्टा होता है और त्रिभुज की भुजाएँ कैसे मिलेंगी?`,
+      textEn: `secθ=${h * k}/${b * k}; find cosθ and tanθ.`,
+      solutionHi: `cosθ = 1/secθ = ${frac(b, h)}। आधार ${b}, कर्ण ${h} मानने पर लंब = ${p}, इसलिए tanθ = ${frac(p, b)}।` }; },
+  // Real-life ratio: ramp slope
+  (r) => { const rise = ri(r, 2, 12), run = ri(r, 5, 30), place = pick(r, PLACES);
+    return { topicId: "ch08-ratios", answer: `tanθ = ${frac(rise, run)}`,
+      textHi: `${place} पर बनी ढलान ${run} मीटर आगे जाने पर ${rise} मीटर ऊँची उठती है। ढलान का कोण θ हो तो tanθ निकालिए। सोचिए — ढलान ज़्यादा खड़ी होने पर tanθ बढ़ेगा या घटेगा, क्यों?`,
+      textEn: `Ramp rises ${rise} m over ${run} m. tanθ? Steeper means?`,
+      solutionHi: `tanθ = लंब/आधार = ${rise}/${run} = ${frac(rise, run)}। ऊँचाई का अनुपात बढ़ने से ढलान खड़ी होती है और tanθ बढ़ता है।` }; },
+  // Standard angle reverse with coefficient
+  (r) => { const a = ri(r, 3, 25);
+    return { topicId: "ch08-standard", answer: "45°",
+      textHi: `उल्टा सवाल: ${a} tanθ = ${a} है और θ न्यून कोण है। θ निकालिए। सोचिए — tanθ = 1 किस मानक कोण पर होता है और उस त्रिभुज की भुजाएँ कैसी होती हैं?`,
+      textEn: `${a} tanθ = ${a}, θ acute. Find θ; what does the triangle look like?`,
+      solutionHi: `tanθ = 1, इसलिए θ = 45°। इस कोण पर लंब = आधार होता है, त्रिभुज समद्विबाहु समकोण बनता है।` }; },
+);
+THINKING_TEMPLATES.ch08.push(
+  (r) => { const a = ri(r, 10, 80);
+    return { topicId: "ch08-ratios", answer: `sin${a}° = cos${90 - a}°`,
+      textHi: `"क्यों" सोचो: sin${a}° और cos${90 - a}° बराबर क्यों होते हैं? एक ही समकोण त्रिभुज के दो न्यून कोणों की सोच से कारण लिखिए, तालिका देखकर नहीं।`,
+      textEn: `Why is sin${a}° = cos${90 - a}°? Explain from one triangle.`,
+      solutionHi: `एक न्यून कोण का लंब दूसरे न्यून कोण का आधार बन जाता है, और दोनों कोणों का योग 90° है — इसलिए sin${a}° = cos${90 - a}°।` }; },
+  (r) => { const a = ri(r, 2, 16), b = ri(r, 2, 16), n = pick(r, NAMES);
+    return { topicId: "ch08-ratios", answer: `tanθ = ${frac(a, b)}`,
+      textHi: `गलती पकड़ो: समकोण त्रिभुज में लंब ${a} सेमी, आधार ${b} सेमी है। ${n} ने tanθ = ${b}/${a} लिखा (θ आधार के साथ का कोण है)। उसने क्या उल्टा किया? सही tanθ और cotθ दोनों लिखिए।`,
+      textEn: `Perpendicular ${a}, base ${b}; student wrote tanθ=${b}/${a}. Correct tanθ, cotθ?`,
+      solutionHi: `tanθ = लंब/आधार = ${frac(a, b)} होता है; ${b}/${a} तो cotθ है। विद्यार्थी ने tan और cot आपस में बदल दिए।` }; },
+  (r) => { const h = ri(r, 6, 40), p = ri(r, 2, h - 1);
+    return { topicId: "ch08-ratios", answer: `sinθ = ${frac(p, h)}, 1 से छोटा`,
+      textHi: `सोचकर बताओ: कर्ण ${h} सेमी और लंब ${p} सेमी वाले समकोण त्रिभुज में sinθ कितना होगा? क्या sinθ कभी 1 से बड़ा हो सकता है — कर्ण की खासियत से कारण दीजिए।`,
+      textEn: `Hypotenuse ${h}, perpendicular ${p}: sinθ? Can sinθ exceed 1?`,
+      solutionHi: `sinθ = ${p}/${h} = ${frac(p, h)}। कर्ण सबसे लंबी भुजा है, लंब उससे छोटा रहता है, इसलिए sinθ हमेशा 1 से छोटा (या बराबर) रहता है।` }; },
+  (r) => { const a = ri(r, 2, 20);
+    return { topicId: "ch08-identities", answer: `${a} (वही रहता है)`,
+      textHi: `पैटर्न सोचो: θ = 30° पर ${a}(sin²θ + cos²θ) = ${a} आता है। θ = 60° कर दें तो मान बदलेगा या वही रहेगा? हिसाब से पहले सोचकर कारण लिखिए, फिर जाँच कीजिए।`,
+      textEn: `${a}(sin²θ+cos²θ) at 30° is ${a}; at 60°? Predict, then check.`,
+      solutionHi: `sin²θ + cos²θ हर कोण पर 1 रहता है, इसलिए मान ${a} ही रहेगा — कोण बदलने से सर्वसमिका नहीं बदलती।` }; },
+);
+
+TEMPLATES.ch09.push(
+  (r) => { const d = ri(r, 8, 80), obj = pick(r, ["मीनार", "पेड़", "मकान", "खंभे"] as const), n = pick(r, NAMES);
+    return { topicId: "ch09-height-distance", answer: `${d} मीटर`,
+      textHi: `${n} ने ${obj} के पाद से ${d} मीटर दूर खड़े होकर शिखर का उन्नयन कोण 45° मापा है। ${obj} की ऊँचाई निकालिए। आकृति शब्दों में बनाकर बताइए कि tan45° यहाँ क्यों काम आया।`,
+      textEn: `Elevation 45° from ${d} m: height of the ${obj}?`,
+      solutionHi: `tan45° = ऊँचाई/${d} = 1, इसलिए ऊँचाई = ${d} मीटर।` }; },
+  (r) => { const d = ri(r, 5, 60), obj = pick(r, ["मीनार", "चिमनी", "पेड़", "मंदिर"] as const);
+    return { topicId: "ch09-height-distance", answer: `${d}√3 मीटर`,
+      textHi: `${obj} के पाद से ${d} मीटर दूर बिंदु से शिखर का उन्नयन कोण 60° है। ऊँचाई √3 के रूप में निकालिए और सोचिए — कोण 45° से बड़ा होने पर ऊँचाई दूरी से ज़्यादा क्यों आई?`,
+      textEn: `Elevation 60° from ${d} m: height in √3 form; why more than distance?`,
+      solutionHi: `tan60° = ऊँचाई/${d} = √3, इसलिए ऊँचाई = ${d}√3 मीटर, जो ${d} से ज़्यादा है क्योंकि tan60° > 1।` }; },
+  (r) => { const h = ri(r, 5, 60), obj = pick(r, ["खंभे", "मीनार", "मकान", "पेड़"] as const);
+    return { topicId: "ch09-height-distance", answer: `${h}√3 मीटर`,
+      textHi: `${h} मीटर ऊँचे ${obj} के शिखर का उन्नयन कोण किसी बिंदु से 30° है। वह बिंदु पाद से कितनी दूर है? √3 के रूप में उत्तर दीजिए और कारण लिखिए कि दूरी ऊँचाई से ज़्यादा क्यों है।`,
+      textEn: `Height ${h} m, elevation 30°: distance? Why more than height?`,
+      solutionHi: `tan30° = ${h}/दूरी = 1/√3, इसलिए दूरी = ${h}√3 मीटर — tan30° < 1 होने से दूरी ऊँचाई से ज़्यादा है।` }; },
+  // Shadow change (two angles, same pole)
+  (r) => { const h = ri(r, 4, 40);
+    return { topicId: "ch09-height-distance", answer: `${h}(√3 − 1) मीटर`,
+      textHi: `${h} मीटर ऊँचे खंभे की परछाई सुबह सूर्य के 30° उन्नयन पर लंबी थी, दोपहर को 45° पर छोटी हो गई। दोनों परछाइयों की लंबाई का अंतर निकालिए। सोचिए — सूर्य ऊपर उठने पर परछाई छोटी क्यों होती है?`,
+      textEn: `Pole ${h} m; shadow difference between 30° and 45° sun.`,
+      solutionHi: `30° पर परछाई = ${h}√3 मीटर, 45° पर = ${h} मीटर। अंतर = ${h}(√3 − 1) मीटर।` }; },
+  // Two points same side
+  (r) => { const h = ri(r, 6, 50), n = pick(r, NAMES);
+    return { topicId: "ch09-height-distance", answer: `${h}(√3 − 1) मीटर`,
+      textHi: `${n} मीनार की ओर सीधा चलता है। एक जगह शिखर का उन्नयन कोण 30° था, आगे बढ़ने पर 45° हो गया। मीनार ${h} मीटर ऊँची है। दोनों जगहों के बीच की दूरी निकालिए — पहले दोनों दूरियाँ अलग-अलग सोचिए।`,
+      textEn: `Tower ${h} m; elevation changes 30° to 45° walking towards it. Distance walked?`,
+      solutionHi: `45° वाली जगह पाद से ${h} मीटर, 30° वाली ${h}√3 मीटर दूर है। चली गई दूरी = ${h}√3 − ${h} = ${h}(√3 − 1) मीटर।` }; },
+  // Opposite sides
+  (r) => { const h = ri(r, 6, 45);
+    return { topicId: "ch09-height-distance", answer: `${h} + ${h}/√3 मीटर`,
+      textHi: `मीनार के दोनों ओर आमने-सामने दो विद्यार्थी खड़े हैं। एक ओर से शिखर का उन्नयन कोण 45° और दूसरी ओर से 60° है। मीनार ${h} मीटर ऊँची है। दोनों विद्यार्थियों के बीच की कुल दूरी निकालिए।`,
+      textEn: `Tower ${h} m, elevations 45° and 60° from opposite sides. Distance between observers?`,
+      solutionHi: `45° वाली दूरी = ${h} मीटर, 60° वाली = ${h}/√3 मीटर। कुल दूरी = ${h} + ${h}/√3 मीटर।` }; },
+  // Kite string
+  (r) => { const L = 2 * ri(r, 10, 60), n = pick(r, NAMES);
+    return { topicId: "ch09-height-distance", answer: `${L / 2}√3 मीटर`,
+      textHi: `${n} की पतंग की डोरी ${L} मीटर लंबी है और ज़मीन से 60° का कोण बनाती है (डोरी सीधी मानी जाए)। पतंग ज़मीन से कितनी ऊँची है? सोचिए — यहाँ tan क्यों नहीं, sin क्यों लगेगा?`,
+      textEn: `Kite string ${L} m at 60°: height? Why sin, not tan?`,
+      solutionHi: `डोरी कर्ण है, इसलिए sin60° = ऊँचाई/${L} = √3/2, ऊँचाई = ${L / 2}√3 मीटर।` }; },
+  // Ladder against wall
+  (r) => { const d = ri(r, 3, 15);
+    return { topicId: "ch09-height-distance", answer: `सीढ़ी ${2 * d} मीटर, ऊँचाई ${d}√3 मीटर`,
+      textHi: `सीढ़ी का निचला सिरा दीवार से ${d} मीटर दूर है और सीढ़ी ज़मीन से 60° का कोण बनाती है। सीढ़ी की लंबाई और वह दीवार पर कितनी ऊँचाई तक पहुँचेगी — दोनों निकालिए।`,
+      textEn: `Ladder foot ${d} m from wall, angle 60°: ladder length and reach height?`,
+      solutionHi: `cos60° = ${d}/सीढ़ी = 1/2, सीढ़ी = ${2 * d} मीटर। ऊँचाई = ${d} × tan60° = ${d}√3 मीटर।` }; },
+  // Depression from cliff
+  (r) => { const h = ri(r, 10, 70);
+    return { topicId: "ch09-height-distance", answer: `${h}√3 मीटर`,
+      textHi: `${h} मीटर ऊँची चट्टान के शिखर से नदी में खड़ी नाव का अवनमन कोण 30° है। नाव चट्टान के पाद से कितनी दूर है? अवनमन कोण और उन्नयन कोण बराबर क्यों माने जाते हैं — कारण भी लिखिए।`,
+      textEn: `Cliff ${h} m, depression to boat 30°: distance? Why depression = elevation?`,
+      solutionHi: `समांतर रेखाओं के एकांतर कोण बराबर होते हैं, इसलिए नाव से उन्नयन भी 30° है। tan30° = ${h}/दूरी, दूरी = ${h}√3 मीटर।` }; },
+  // Eye/platform height added
+  (r) => { const p = ri(r, 2, 12), d = ri(r, 10, 60), n = pick(r, NAMES);
+    return { topicId: "ch09-height-distance", answer: `${p + d} मीटर`,
+      textHi: `${n} ${p} मीटर ऊँचे चबूतरे पर खड़ा होकर सामने के मकान के शिखर का उन्नयन कोण 45° मापता है। चबूतरे से मकान की दूरी ${d} मीटर है। मकान की कुल ऊँचाई निकालिए — चबूतरे की ऊँचाई जोड़ना क्यों ज़रूरी है, सोचकर लिखिए।`,
+      textEn: `Platform ${p} m, distance ${d} m, elevation 45°: total building height?`,
+      solutionHi: `आँख के स्तर से ऊपर का हिस्सा = ${d} × tan45° = ${d} मीटर। कुल ऊँचाई = ${p} + ${d} = ${p + d} मीटर।` }; },
+  // Two buildings depression
+  (r) => { const small = ri(r, 5, 25), diff = ri(r, 4, 20), big = small + diff;
+    return { topicId: "ch09-height-distance", answer: `${diff} मीटर`,
+      textHi: `दो मकान आमने-सामने हैं — एक ${big} मीटर और दूसरा ${small} मीटर ऊँचा। ऊँचे मकान की छत से छोटे मकान की छत का अवनमन कोण 45° है। दोनों मकानों के बीच की दूरी निकालिए। सोचिए — हिसाब में ऊँचाइयों का अंतर ही क्यों आया?`,
+      textEn: `Buildings ${big} m and ${small} m, depression 45° between roofs: distance apart?`,
+      solutionHi: `छतों के स्तर का अंतर = ${big} − ${small} = ${diff} मीटर। tan45° = ${diff}/दूरी = 1, दूरी = ${diff} मीटर।` }; },
+  // Broken tree
+  (r) => { const d = ri(r, 4, 30);
+    return { topicId: "ch09-height-distance", answer: `${d}√3 मीटर`,
+      textHi: `आँधी में पेड़ टूटकर उसका शिखर ज़मीन को पाद से ${d} मीटर दूर छूता है और ज़मीन से 30° का कोण बनाता है। पेड़ की मूल (टूटने से पहले की) ऊँचाई निकालिए — खड़ा हिस्सा और टूटा हिस्सा अलग-अलग सोचिए।`,
+      textEn: `Broken tree top touches ground ${d} m away at 30°: original height?`,
+      solutionHi: `खड़ा हिस्सा = ${d}/√3 मीटर, टूटा हिस्सा = (2 × ${d})/√3 मीटर। कुल = (3 × ${d})/√3 = ${d}√3 मीटर।` }; },
+  // Reverse: angle from height and distance
+  (r) => { const h = ri(r, 6, 60), flip = r() < 0.5;
+    return { topicId: "ch09-height-distance", answer: flip ? "45°" : "30°",
+      textHi: flip
+        ? `उल्टा सवाल: ${h} मीटर ऊँची मीनार के पाद से ${h} मीटर दूर खड़े विद्यार्थी को शिखर का उन्नयन कोण कितना दिखेगा? tan के मान से कोण पहचानिए।`
+        : `उल्टा सवाल: ${h} मीटर ऊँची मीनार के पाद से ${h}√3 मीटर दूर खड़े विद्यार्थी को शिखर का उन्नयन कोण कितना दिखेगा? tan के मान से कोण पहचानिए।`,
+      textEn: `Reverse: height ${h} m, distance ${flip ? h : `${h}√3`} m — elevation angle?`,
+      solutionHi: flip
+        ? `tan(कोण) = ${h}/${h} = 1, इसलिए कोण = 45°।`
+        : `tan(कोण) = ${h}/(${h}√3) = 1/√3, इसलिए कोण = 30°।` }; },
+);
+THINKING_TEMPLATES.ch09.push(
+  (r) => { const h = ri(r, 8, 60), n = pick(r, NAMES);
+    return { topicId: "ch09-height-distance", answer: "कोण बढ़ेगा",
+      textHi: `असली ज़िंदगी की सोच: ${n} ${h} मीटर ऊँची मीनार की ओर चलते-चलते पाद के बिल्कुल पास पहुँच जाए, तो शिखर का उन्नयन कोण किस ओर जाएगा — 90° की ओर या 0° की ओर? tan की सोच से कारण लिखिए।`,
+      textEn: `Walking right up to a ${h} m tower: elevation angle towards 90° or 0°? Why?`,
+      solutionHi: `दूरी घटने से tan(कोण) = ${h}/दूरी बढ़ता जाता है, इसलिए कोण 90° की ओर बढ़ेगा — सिर उठाकर सीधा ऊपर देखना पड़ेगा।` }; },
+  (r) => { const d = ri(r, 10, 60), n = pick(r, NAMES);
+    return { topicId: "ch09-height-distance", answer: `${d} मीटर (tan से)`,
+      textHi: `गलती पकड़ो: मीनार के पाद से ${d} मीटर दूर उन्नयन कोण 45° है। ${n} ने ऊँचाई के लिए sin45° = ऊँचाई/${d} लिख दिया। गलती कहाँ है? सही ऊँचाई निकालकर बताइए कि sin कब लगता है और tan कब।`,
+      textEn: `Distance ${d} m, 45°; student used sin instead of tan. Mistake and correct height?`,
+      solutionHi: `${d} मीटर आधार है, कर्ण नहीं — इसलिए tan45° = ऊँचाई/${d} लगेगा, ऊँचाई = ${d} मीटर। sin तब लगता है जब कर्ण दिया हो।` }; },
+  (r) => { const stick = ri(r, 2, 8), s1 = ri(r, 2, 10), k = ri(r, 3, 9), n = pick(r, NAMES);
+    return { topicId: "ch09-height-distance", answer: `${stick * k} मीटर`,
+      textHi: `दो अध्याय एक साथ: ${n} के पास कोण मापने का यंत्र नहीं है। उसने ${stick} मीटर की छड़ी की परछाई ${s1} मीटर और मीनार की परछाई ${s1 * k} मीटर मापी। मीनार की ऊँचाई निकालिए और बताइए — यह तरीका त्रिकोणमिति से कैसे जुड़ता है?`,
+      textEn: `No angle instrument: stick ${stick} m shadow ${s1} m, tower shadow ${s1 * k} m. Height? Link to trig?`,
+      solutionHi: `परछाइयों का अनुपात ऊँचाइयों का अनुपात है (समरूप त्रिभुज / एक ही tan): ऊँचाई = ${stick} × ${s1 * k}/${s1} = ${stick * k} मीटर।` }; },
+  (r) => { const h = ri(r, 10, 50);
+    return { topicId: "ch09-height-distance", answer: "दोपहर को सबसे छोटी",
+      textHi: `सोचो: ${h} मीटर ऊँचे खंभे की परछाई दिन भर में सबसे छोटी कब होगी — सुबह, दोपहर या शाम? सूर्य के उन्नयन कोण और tan के संबंध से कारण लिखिए, हिसाब किए बिना।`,
+      textEn: `When is a ${h} m pole's shadow shortest? Reason with tan, no calculation.`,
+      solutionHi: `दोपहर को सूर्य सबसे ऊपर होता है, उन्नयन कोण सबसे बड़ा, tan सबसे बड़ा — परछाई = ${h}/tan(कोण) सबसे छोटी होगी।` }; },
+);
+
+TEMPLATES.ch10.push(
+  // Tangent length, triples scaled
+  (r) => { const [p, b, h] = pick(r, TRIPLES), k = ri(r, 1, 7), swap = r() < 0.5, rad = (swap ? b : p) * k, tan = (swap ? p : b) * k;
+    return { topicId: "ch10-tangent", answer: `${tan} सेमी`,
+      textHi: `वृत्त की त्रिज्या ${rad} सेमी है। केंद्र से ${h * k} सेमी दूर स्थित बिंदु से स्पर्श रेखा खींची गई है। उसकी लंबाई निकालिए। स्पर्श बिंदु पर त्रिज्या और स्पर्श रेखा के बीच का कोण कितना होता है — हल में उसका उपयोग कहाँ हुआ, लिखिए।`,
+      textEn: `Radius ${rad}, centre distance ${h * k}: tangent length? Where is the right angle used?`,
+      solutionHi: `त्रिज्या स्पर्श रेखा पर लंब (90°) होती है, इसलिए स्पर्श रेखा = √(${h * k}² − ${rad}²) = ${tan} सेमी।` }; },
+  // Reverse: tangent + radius -> distance
+  (r) => { const [p, b, h] = pick(r, TRIPLES), k = ri(r, 1, 7);
+    return { topicId: "ch10-tangent", answer: `${h * k} सेमी`,
+      textHi: `उल्टा सवाल: वृत्त की त्रिज्या ${p * k} सेमी है और बाह्य बिंदु से खींची स्पर्श रेखा ${b * k} सेमी लंबी है। वह बिंदु केंद्र से कितनी दूर है? समकोण त्रिभुज पहचानकर हल कीजिए।`,
+      textEn: `Radius ${p * k}, tangent ${b * k}: distance of point from centre?`,
+      solutionHi: `केंद्र से दूरी कर्ण है: √(${p * k}² + ${b * k}²) = ${h * k} सेमी।` }; },
+  // Angle chase in tangent triangle
+  (r) => { const a = ri(r, 20, 70), rad = ri(r, 3, 15);
+    return { topicId: "ch10-tangent", answer: `${90 - a}°`,
+      textHi: `वृत्त (त्रिज्या ${rad} सेमी) के केंद्र O से बाह्य बिंदु P तक रेखा खींची गई, PA स्पर्श रेखा है। अगर ∠APO = ${a}° हो, तो ∠AOP निकालिए। सोचिए — त्रिभुज OAP में कौन-सा कोण पहले से तय है और क्यों?`,
+      textEn: `Tangent PA, radius ${rad}, angle APO=${a}°. Find angle AOP.`,
+      solutionHi: `∠OAP = 90° (त्रिज्या ⟂ स्पर्श रेखा), इसलिए ∠AOP = 180° − 90° − ${a}° = ${90 - a}°।` }; },
+  // Angle between tangents <-> angle between radii
+  (r) => { const a = 2 * ri(r, 20, 70);
+    return { topicId: "ch10-two-tangents", answer: `${180 - a}°`,
+      textHi: `बाह्य बिंदु से खींची दो स्पर्श रेखाओं के बीच का कोण ${a}° है। दोनों स्पर्श बिंदुओं पर खींची त्रिज्याओं के बीच का कोण निकालिए। चतुर्भुज के कोणों के योग से कारण लिखिए।`,
+      textEn: `Angle between tangents ${a}°: angle between radii? Use quadrilateral angle sum.`,
+      solutionHi: `चतुर्भुज में दो कोण 90°-90° हैं, इसलिए त्रिज्याओं का कोण = 360° − 90° − 90° − ${a}° = ${180 - a}°।` }; },
+  // Perimeter of OAPB
+  (r) => { const rad = ri(r, 3, 18), t = ri(r, 4, 25);
+    return { topicId: "ch10-two-tangents", answer: `${2 * rad + 2 * t} सेमी`,
+      textHi: `वृत्त की त्रिज्या ${rad} सेमी है। बाह्य बिंदु P से दो स्पर्श रेखाएँ PA और PB खींची गईं, PA = ${t} सेमी है। चतुर्भुज OAPB का परिमाप निकालिए। PB अलग से मापे बिना कैसे पता चला — कारण लिखिए।`,
+      textEn: `Radius ${rad}, tangent PA=${t}: perimeter of OAPB? Why is PB known?`,
+      solutionHi: `एक ही बाह्य बिंदु से स्पर्श रेखाएँ बराबर होती हैं, PB = ${t} सेमी। परिमाप = ${rad} + ${t} + ${rad} + ${t} = ${2 * rad + 2 * t} सेमी।` }; },
+  // Circumscribed triangle tangent lengths
+  (r) => { const x = ri(r, 2, 12), y = ri(r, 2, 12), z = ri(r, 2, 12);
+    return { topicId: "ch10-two-tangents", answer: `परिमाप ${2 * (x + y + z)} सेमी`,
+      textHi: `त्रिभुज ABC के अंदर वृत्त तीनों भुजाओं को स्पर्श करता है। शीर्ष A से स्पर्श रेखा की लंबाई ${x} सेमी, B से ${y} सेमी और C से ${z} सेमी है। त्रिभुज का परिमाप निकालिए। हर शीर्ष से दो स्पर्श रेखाएँ बराबर क्यों होती हैं — सोचकर लिखिए।`,
+      textEn: `Incircle tangent lengths ${x}, ${y}, ${z}: triangle perimeter?`,
+      solutionHi: `भुजाएँ ${x + y}, ${y + z}, ${z + x} सेमी बनती हैं, परिमाप = 2(${x} + ${y} + ${z}) = ${2 * (x + y + z)} सेमी।` }; },
+  // Concentric circles: chord tangent to inner circle
+  (r) => { const [p, b, h] = pick(r, TRIPLES), k = ri(r, 1, 6);
+    return { topicId: "ch10-tangent", answer: `${2 * b * k} सेमी`,
+      textHi: `दो संकेंद्रीय वृत्तों की त्रिज्याएँ ${h * k} सेमी और ${p * k} सेमी हैं। बड़े वृत्त की वह जीवा जो छोटे वृत्त को स्पर्श करती है, उसकी लंबाई निकालिए। सोचिए — केंद्र से जीवा पर लंब क्यों आधा बाँटता है?`,
+      textEn: `Concentric radii ${h * k} and ${p * k}: chord of big circle tangent to small?`,
+      solutionHi: `स्पर्श बिंदु पर त्रिज्या जीवा पर लंब है, आधी जीवा = √(${h * k}² − ${p * k}²) = ${b * k} सेमी, पूरी जीवा = ${2 * b * k} सेमी।` }; },
+  // Parallel tangents distance = diameter, plus circumference (two-concept)
+  (r) => { const rad = 7 * ri(r, 1, 6);
+    return { topicId: "ch10-tangent", answer: `दूरी ${2 * rad} सेमी, परिधि ${round2(2 * (22 / 7) * rad)} सेमी`,
+      textHi: `त्रिज्या ${rad} सेमी वाले वृत्त की दो समांतर स्पर्श रेखाओं के बीच की दूरी निकालिए (π = 22/7 लेकर वृत्त की परिधि भी)। सोचिए — समांतर स्पर्श रेखाएँ व्यास के सिरों पर ही क्यों होती हैं?`,
+      textEn: `Radius ${rad}: distance between parallel tangents and circumference (π=22/7)?`,
+      solutionHi: `समांतर स्पर्श रेखाएँ व्यास के दोनों सिरों पर होती हैं, दूरी = ${2 * rad} सेमी। परिधि = 2 × (22/7) × ${rad} = ${round2(2 * (22 / 7) * rad)} सेमी।` }; },
+  // Tangent length non-triple, decimal answer
+  (r) => { const rad = ri(r, 3, 20), dist = rad + ri(r, 2, 25), len = round2(Math.sqrt(dist * dist - rad * rad));
+    return { topicId: "ch10-tangent", answer: `${len} सेमी (लगभग)`,
+      textHi: `वृत्त की त्रिज्या ${rad} सेमी है और बाह्य बिंदु केंद्र से ${dist} सेमी दूर है। स्पर्श रेखा की लंबाई दशमलव में (लगभग) निकालिए। पहले आकृति सोचिए — समकोण कहाँ बनेगा और कर्ण कौन-सी भुजा है?`,
+      textEn: `Radius ${rad}, distance ${dist}: tangent length approx? Which side is hypotenuse?`,
+      solutionHi: `स्पर्श रेखा = √(${dist}² − ${rad}²) = √${dist * dist - rad * rad} ≈ ${len} सेमी। केंद्र से दूरी ही कर्ण है।` }; },
+  // Wheel on road: tangent + one revolution distance
+  (r) => { const rad = 7 * ri(r, 2, 5), rev = ri(r, 3, 20), circ = 2 * (22 / 7) * rad;
+    return { topicId: "ch10-tangent", answer: `${round2(circ * rev / 100)} मीटर`,
+      textHi: `साइकिल के पहिए की त्रिज्या ${rad} सेमी है। सड़क पहिए को एक बिंदु पर स्पर्श करती है — वहाँ त्रिज्या सड़क से कितना कोण बनाती है? पहिया ${rev} चक्कर लगाए तो साइकिल कितने मीटर आगे बढ़ेगी (π = 22/7)?`,
+      textEn: `Wheel radius ${rad} cm, ${rev} revolutions: distance? Angle radius-road?`,
+      solutionHi: `स्पर्श बिंदु पर त्रिज्या सड़क पर लंब (90°) होती है। एक चक्कर = परिधि ${round2(circ)} सेमी, ${rev} चक्कर = ${round2(circ * rev / 100)} मीटर।` }; },
+);
+THINKING_TEMPLATES.ch10.push(
+  (r) => { const rad = ri(r, 3, 20), t = ri(r, 4, 30), n = pick(r, NAMES);
+    return { topicId: "ch10-two-tangents", answer: `दोनों ${t} सेमी`,
+      textHi: `गलती पकड़ो: त्रिज्या ${rad} सेमी वाले वृत्त के बाह्य बिंदु P से PA = ${t} सेमी स्पर्श रेखा है। ${n} कहता है "PB दूसरी ओर है, इसलिए वह PA से लंबी होगी।" सही बात क्या है — सर्वांगसम त्रिभुज की सोच से कारण लिखिए।`,
+      textEn: `Radius ${rad}, PA=${t}; student claims PB longer. Correct fact and reason?`,
+      solutionHi: `दोनों समकोण त्रिभुजों में कर्ण OP उभयनिष्ठ और त्रिज्या ${rad} बराबर है, इसलिए त्रिभुज सर्वांगसम हैं और PB = PA = ${t} सेमी।` }; },
+  (r) => { const rad = ri(r, 4, 25);
+    return { topicId: "ch10-tangent", answer: "सिर्फ़ एक स्पर्श रेखा",
+      textHi: `"क्यों" सोचो: त्रिज्या ${rad} सेमी वाले वृत्त के किसी बिंदु पर कितनी स्पर्श रेखाएँ खींची जा सकती हैं — एक या कई? त्रिज्या पर लंब रेखा एक ही क्यों होती है, इस सोच से कारण लिखिए।`,
+      textEn: `How many tangents at one point of a circle (radius ${rad})? Why only one?`,
+      solutionHi: `स्पर्श रेखा त्रिज्या पर लंब होती है और किसी बिंदु से दी गई रेखा पर लंब एक ही खींचा जा सकता है, इसलिए स्पर्श रेखा भी एक ही होगी।` }; },
+  (r) => { const a = ri(r, 30, 150);
+    return { topicId: "ch10-two-tangents", answer: `${180 - a}°`,
+      textHi: `उल्टा सवाल: दो त्रिज्याओं के बीच का कोण ${a}° है (स्पर्श बिंदुओं पर)। बाह्य बिंदु से खींची स्पर्श रेखाओं के बीच का कोण निकालिए। दोनों कोणों का योग हमेशा 180° क्यों रहता है — कारण लिखिए।`,
+      textEn: `Angle between radii ${a}°: angle between tangents? Why sum 180°?`,
+      solutionHi: `चतुर्भुज के बाकी दो कोण 90°-90° हैं, इसलिए स्पर्श रेखाओं का कोण = 180° − ${a}° = ${180 - a}°।` }; },
+  (r) => { const rad = ri(r, 3, 18), extra = ri(r, 2, 20);
+    return { topicId: "ch10-tangent", answer: "स्पर्श रेखा लंबी होगी",
+      textHi: `सोचकर बताओ: त्रिज्या ${rad} सेमी वाले वृत्त से बाह्य बिंदु को और ${extra} सेमी दूर ले जाएँ तो स्पर्श रेखा की लंबाई बढ़ेगी या घटेगी? पाइथागोरस की सोच से बिना हिसाब किए कारण लिखिए।`,
+      textEn: `Point moved ${extra} cm farther from circle radius ${rad}: tangent longer or shorter?`,
+      solutionHi: `स्पर्श रेखा² = (केंद्र-दूरी)² − ${rad}²। दूरी बढ़ने से दायाँ पक्ष बढ़ता है, इसलिए स्पर्श रेखा लंबी होगी।` }; },
+);
+
+TEMPLATES.ch12.push(
+  // Arc length
+  (r) => { const rad = 7 * ri(r, 1, 6), ang = pick(r, [30, 45, 60, 90, 120, 135, 150, 180, 210, 240, 270, 300, 330]);
+    const arc = round2((ang / 360) * 2 * (22 / 7) * rad);
+    return { topicId: "ch12-sector", answer: `${arc} सेमी`,
+      textHi: `त्रिज्या ${rad} सेमी वाले वृत्त के ${ang}° कोण वाले त्रिज्यखंड के चाप की लंबाई निकालिए (π = 22/7)। सोचिए — चाप पूरी परिधि का कौन-सा भाग है?`,
+      textEn: `Arc length: r=${rad}, θ=${ang}° (π=22/7).`,
+      solutionHi: `चाप = (${ang}/360) × 2 × (22/7) × ${rad} = ${arc} सेमी — परिधि का ${ang}/360 भाग।` }; },
+  // Sector area, wide radius (π=3.14)
+  (r) => { const rad = ri(r, 3, 28), ang = pick(r, [30, 45, 60, 90, 120, 150, 180, 240, 270, 300]);
+    const area = round2((ang / 360) * 3.14 * rad * rad), n = pick(r, NAMES);
+    return { topicId: "ch12-sector", answer: `${area} सेमी²`,
+      textHi: `${n} त्रिज्या ${rad} सेमी वाले गोल कागज़ से ${ang}° का त्रिज्यखंड (पंखे जैसा टुकड़ा) काटता है। उस टुकड़े का क्षेत्रफल निकालिए (π = 3.14)। सूत्र में ${ang}/360 क्यों आया — एक पंक्ति में समझाइए।`,
+      textEn: `Sector area r=${rad}, θ=${ang}° (π=3.14); why θ/360?`,
+      solutionHi: `क्षेत्रफल = (${ang}/360) × 3.14 × ${rad}² = ${area} सेमी²। पूरा वृत्त 360° का होता है, टुकड़ा उसका ${ang}/360 भाग है।` }; },
+  // Segment area 60/90/120
+  (r) => { const rad = ri(r, 4, 30), ang = pick(r, [60, 90, 120]);
+    const sector = (ang / 360) * 3.14 * rad * rad;
+    const tri = ang === 90 ? (rad * rad) / 2 : (1.732 / 4) * rad * rad;
+    const seg = round2(sector - tri);
+    return { topicId: "ch12-segment", answer: `${seg} सेमी² (लगभग)`,
+      textHi: `त्रिज्या ${rad} सेमी वाले वृत्त में ${ang}° कोण वाले वृत्तखंड (segment) का क्षेत्रफल निकालिए (π = 3.14, √3 ≈ 1.732)। सोचिए — वृत्तखंड त्रिज्यखंड से छोटा क्यों होता है, बीच में क्या घटता है?`,
+      textEn: `Segment area r=${rad}, θ=${ang}°; why smaller than sector?`,
+      solutionHi: `वृत्तखंड = त्रिज्यखंड − त्रिभुज = ${round2(sector)} − ${round2(tri)} ≈ ${seg} सेमी²। त्रिज्याओं और जीवा से बना त्रिभुज घट जाता है।` }; },
+  // Annulus (ring)
+  (r) => { const inner = ri(r, 3, 20), outer = inner + ri(r, 2, 15);
+    const area = round2(3.14 * (outer * outer - inner * inner)), place = pick(r, PLACES);
+    return { topicId: "ch12-combination", answer: `${area} सेमी²`,
+      textHi: `${place} पर गोल घेरे (ring) की बाहरी त्रिज्या ${outer} सेमी और अंदर की खाली जगह की त्रिज्या ${inner} सेमी है। घेरे के पदार्थ का क्षेत्रफल निकालिए (π = 3.14)। सोचिए — बड़े वृत्त में से क्या घटाना पड़ेगा?`,
+      textEn: `Ring outer ${outer}, inner ${inner}: area (π=3.14)?`,
+      solutionHi: `क्षेत्रफल = π(${outer}² − ${inner}²) = 3.14 × ${outer * outer - inner * inner} = ${area} सेमी²।` }; },
+  // Square minus circle (shaded)
+  (r) => { const rad = ri(r, 3, 25), side = 2 * rad;
+    const shaded = round2(side * side - 3.14 * rad * rad);
+    return { topicId: "ch12-combination", answer: `${shaded} सेमी²`,
+      textHi: `${side} सेमी भुजा वाले वर्ग के अंदर ठीक फिट बैठता वृत्त बना है (चारों भुजाओं को छूता है)। वृत्त के बाहर पर वर्ग के अंदर बचे कोनों का कुल क्षेत्रफल निकालिए (π = 3.14)। वृत्त की त्रिज्या भुजा की आधी क्यों है — सोचकर लिखिए।`,
+      textEn: `Square side ${side}, inscribed circle: corner area left (π=3.14)?`,
+      solutionHi: `त्रिज्या = ${side}/2 = ${rad} सेमी। बचा क्षेत्रफल = ${side}² − 3.14 × ${rad}² = ${shaded} सेमी²।` }; },
+  // Wheel revolutions
+  (r) => { const rad = 7 * ri(r, 2, 7), rev = ri(r, 20, 200), circ = 2 * (22 / 7) * rad, dist = round2(circ * rev / 100);
+    return { topicId: "ch12-sector", answer: `${rev} चक्कर`,
+      textHi: `पहिए की त्रिज्या ${rad} सेमी है। वह ${dist} मीटर दूरी तय करता है। पहिए ने कितने चक्कर लगाए (π = 22/7)? सोचिए — एक चक्कर में पहिया कितनी दूरी तय करता है?`,
+      textEn: `Wheel radius ${rad} cm covers ${dist} m: revolutions (π=22/7)?`,
+      solutionHi: `एक चक्कर = परिधि = 2 × (22/7) × ${rad} = ${round2(circ)} सेमी। चक्कर = ${dist * 100}/${round2(circ)} = ${rev}।` }; },
+  // Minute hand sweep
+  (r) => { const rad = ri(r, 4, 20), mins = 5 * ri(r, 1, 11), ang = 6 * mins;
+    const area = round2((ang / 360) * 3.14 * rad * rad);
+    return { topicId: "ch12-sector", answer: `${area} सेमी²`,
+      textHi: `घड़ी की मिनट वाली सुई ${rad} सेमी लंबी है। ${mins} मिनट में सुई कितना क्षेत्रफल बुहारती (sweep करती) है (π = 3.14)? पहले सोचिए — ${mins} मिनट में सुई कितने डिग्री घूमेगी?`,
+      textEn: `Minute hand ${rad} cm, ${mins} minutes: swept area (π=3.14)?`,
+      solutionHi: `मिनट सुई 1 मिनट में 6° घूमती है, ${mins} मिनट में ${ang}°। क्षेत्रफल = (${ang}/360) × 3.14 × ${rad}² = ${area} सेमी²।` }; },
+  // Sector perimeter
+  (r) => { const rad = 7 * ri(r, 1, 5), ang = pick(r, [60, 90, 120, 180, 270]);
+    const arc = round2((ang / 360) * 2 * (22 / 7) * rad);
+    return { topicId: "ch12-sector", answer: `${round2(arc + 2 * rad)} सेमी`,
+      textHi: `त्रिज्या ${rad} सेमी और कोण ${ang}° वाले त्रिज्यखंड का परिमाप निकालिए (π = 22/7)। सोचिए — परिमाप में चाप के अलावा और कौन-सी दो भुजाएँ जुड़ती हैं?`,
+      textEn: `Sector perimeter r=${rad}, θ=${ang}° (π=22/7)?`,
+      solutionHi: `चाप = ${arc} सेमी, दो त्रिज्याएँ = ${2 * rad} सेमी। परिमाप = ${arc} + ${2 * rad} = ${round2(arc + 2 * rad)} सेमी।` }; },
+  // Grazing cow at corner (quarter circle)
+  (r) => { const rope = ri(r, 5, 35), area = round2(0.25 * 3.14 * rope * rope), n = pick(r, NAMES);
+    return { topicId: "ch12-sector", answer: `${area} मी²`,
+      textHi: `${n} की गाय खेत के कोने पर ${rope} मीटर लंबी रस्सी से बँधी है और खेत के अंदर ही घूम सकती है। गाय कितने क्षेत्रफल की घास खा सकती है (π = 3.14)? कोने पर बँधने से वृत्त का कौन-सा भाग बनता है — सोचकर लिखिए।`,
+      textEn: `Cow tied at field corner, rope ${rope} m: grazing area (π=3.14)?`,
+      solutionHi: `कोने पर चौथाई वृत्त बनता है: क्षेत्रफल = (90/360) × 3.14 × ${rope}² = ${area} मी²।` }; },
+  // Area ratio vs radius ratio
+  (r) => { const rad = ri(r, 3, 15), k = ri(r, 2, 6);
+    return { topicId: "ch12-combination", answer: `क्षेत्रफल अनुपात 1:${k * k}, परिधि अनुपात 1:${k}`,
+      textHi: `दो वृत्तों की त्रिज्याएँ ${rad} सेमी और ${rad * k} सेमी हैं। उनके क्षेत्रफलों का अनुपात और परिधियों का अनुपात निकालिए। दोनों अनुपात अलग क्यों आए — सूत्रों में r और r² की सोच से कारण लिखिए।`,
+      textEn: `Radii ${rad} and ${rad * k}: area ratio vs circumference ratio; why different?`,
+      solutionHi: `परिधि r के अनुपात में (1:${k}), क्षेत्रफल r² के अनुपात में (1:${k * k}) बढ़ता है।` }; },
+  // Reverse: circumference to radius/area
+  (r) => { const rad = 7 * ri(r, 1, 8), circ = round2(2 * (22 / 7) * rad), area = round2((22 / 7) * rad * rad);
+    return { topicId: "ch12-sector", answer: `त्रिज्या ${rad} सेमी, क्षेत्रफल ${area} सेमी²`,
+      textHi: `उल्टा सवाल: किसी वृत्त की परिधि ${circ} सेमी है (π = 22/7)। उसकी त्रिज्या और क्षेत्रफल निकालिए। पहले त्रिज्या क्यों निकालनी पड़ी — सोचकर क्रम लिखिए।`,
+      textEn: `Reverse: circumference ${circ} cm (π=22/7); radius and area?`,
+      solutionHi: `2 × (22/7) × r = ${circ} से r = ${rad} सेमी। क्षेत्रफल = (22/7) × ${rad}² = ${area} सेमी²।` }; },
+);
+THINKING_TEMPLATES.ch12.push(
+  (r) => { const rad = ri(r, 4, 24), ang = pick(r, [60, 90, 120, 180]), n = pick(r, NAMES);
+    const correct = round2((ang / 360) * 3.14 * rad * rad);
+    return { topicId: "ch12-sector", answer: `${correct} सेमी²`,
+      textHi: `गलती पकड़ो: त्रिज्या ${rad} सेमी, कोण ${ang}° वाले त्रिज्यखंड के लिए ${n} ने सूत्र में r की जगह व्यास ${2 * rad} रख दिया। उत्तर कितना गुना बड़ा आया होगा? सही क्षेत्रफल निकालिए (π = 3.14) और गलती का असर समझाइए।`,
+      textEn: `Student used diameter ${2 * rad} instead of radius ${rad} in sector (θ=${ang}°). Correct area? How many times too big?`,
+      solutionHi: `सही क्षेत्रफल = (${ang}/360) × 3.14 × ${rad}² = ${correct} सेमी²। व्यास रखने से r² चार गुना हो जाता है, उत्तर 4 गुना बड़ा आता है।` }; },
+  (r) => { const rad = ri(r, 5, 30);
+    return { topicId: "ch12-segment", answer: "वृत्तखंड छोटा होगा",
+      textHi: `सोचो: त्रिज्या ${rad} सेमी वाले वृत्त में एक ही कोण के लिए त्रिज्यखंड और वृत्तखंड में से कौन छोटा होगा और क्यों? आकृति मन में बनाकर अंतर का कारण लिखिए।`,
+      textEn: `Same angle, radius ${rad}: sector vs segment, which is smaller and why?`,
+      solutionHi: `वृत्तखंड = त्रिज्यखंड − त्रिभुज, इसलिए वृत्तखंड हमेशा छोटा होगा — जीवा और त्रिज्याओं के बीच का त्रिभुज उसमें नहीं आता।` }; },
+  (r) => { const rad = ri(r, 3, 20), k = ri(r, 2, 5);
+    return { topicId: "ch12-sector", answer: `${k * k} गुना`,
+      textHi: `पैटर्न सोचो: त्रिज्या ${rad} सेमी वाले वृत्त की त्रिज्या ${k} गुनी कर दी जाए तो क्षेत्रफल कितना गुना होगा? परिधि कितनी गुनी होगी? दोनों में अंतर क्यों है — कारण लिखिए।`,
+      textEn: `Radius ${rad} multiplied by ${k}: area and circumference multipliers; why different?`,
+      solutionHi: `क्षेत्रफल में r² आता है, इसलिए ${k * k} गुना; परिधि में सिर्फ़ r, इसलिए ${k} गुना।` }; },
+  (r) => { const rad = ri(r, 5, 16);
+    return { topicId: "ch12-sector", answer: `${round2(0.5 * 3.14 * rad * rad)} सेमी²`,
+      textHi: `असली सोच: ${rad} सेमी त्रिज्या की गोल रोटी को ठीक बीच से काटकर दो बराबर अर्धवृत्त बनाए गए। एक अर्धवृत्त का क्षेत्रफल निकालिए (π = 3.14)। सोचिए — काटने से कुल क्षेत्रफल बदला या वही रहा?`,
+      textEn: `Round roti radius ${rad} cut in half: area of one semicircle (π=3.14)? Did total area change?`,
+      solutionHi: `एक अर्धवृत्त = (1/2) × 3.14 × ${rad}² = ${round2(0.5 * 3.14 * rad * rad)} सेमी²। काटने से कुल क्षेत्रफल वही रहता है, सिर्फ़ आकार बँटता है।` }; },
+);
+
+TEMPLATES.ch13.push(
+  // Cuboid volume / TSA
+  (r) => { const l = ri(r, 4, 25), b = ri(r, 3, 20), h = ri(r, 3, 18), askVol = r() < 0.5;
+    return { topicId: "ch13-combination", answer: askVol ? `${l * b * h} सेमी³` : `${2 * (l * b + b * h + h * l)} सेमी²`,
+      textHi: askVol
+        ? `${l} सेमी × ${b} सेमी × ${h} सेमी के घनाभाकार डिब्बे में कितनी जगह (आयतन) है? लीटर में भी बदलिए (1000 सेमी³ = 1 लीटर) और सोचिए — आयतन में तीनों भुजाएँ गुणा क्यों होती हैं?`
+        : `${l} सेमी × ${b} सेमी × ${h} सेमी के घनाभाकार डिब्बे को बाहर से कागज़ से लपेटना है। कितना कागज़ लगेगा (कुल पृष्ठीय क्षेत्रफल)? फलकों के जोड़ों की सोच से हल कीजिए।`,
+      textEn: askVol ? `Cuboid ${l}×${b}×${h}: volume, also litres?` : `Cuboid ${l}×${b}×${h}: total surface area for wrapping?`,
+      solutionHi: askVol
+        ? `आयतन = ${l} × ${b} × ${h} = ${l * b * h} सेमी³ = ${round2(l * b * h / 1000)} लीटर।`
+        : `कुल पृष्ठ = 2(lb + bh + hl) = 2(${l * b} + ${b * h} + ${h * l}) = ${2 * (l * b + b * h + h * l)} सेमी²।` }; },
+  // Cylinder CSA/TSA/volume wide
+  (r) => { const rad = ri(r, 3, 21), h = ri(r, 4, 30), kind = pick(r, ["csa", "tsa", "vol"] as const);
+    const val = kind === "csa" ? round2(2 * 3.14 * rad * h) : kind === "tsa" ? round2(2 * 3.14 * rad * (rad + h)) : round2(3.14 * rad * rad * h);
+    const ask = kind === "csa" ? "वक्र पृष्ठीय क्षेत्रफल (सिर्फ़ घुमावदार सतह)" : kind === "tsa" ? "कुल पृष्ठीय क्षेत्रफल (ढक्कन समेत)" : "आयतन";
+    return { topicId: "ch13-combination", answer: `${val} ${kind === "vol" ? "सेमी³" : "सेमी²"}`,
+      textHi: `त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाले बेलन का ${ask} निकालिए (π = 3.14)। सोचिए — ${kind === "vol" ? "आधार का क्षेत्रफल ऊँचाई से गुणा क्यों होता है" : "कौन-सी सतहें गिनी जा रही हैं और कौन-सी नहीं"}, कारण सहित लिखिए।`,
+      textEn: `Cylinder r=${rad}, h=${h}: ${kind} (π=3.14)?`,
+      solutionHi: kind === "csa" ? `वक्र पृष्ठ = 2πrh = 2 × 3.14 × ${rad} × ${h} = ${val} सेमी²।`
+        : kind === "tsa" ? `कुल पृष्ठ = 2πr(r + h) = 2 × 3.14 × ${rad} × ${rad + h} = ${val} सेमी²।`
+        : `आयतन = πr²h = 3.14 × ${rad}² × ${h} = ${val} सेमी³।` }; },
+  // Cone volume / CSA with slant height triple
+  (r) => { const [p, b, hyp] = pick(r, TRIPLES), k = ri(r, 1, 4), rad = p * k, h = b * k, slant = hyp * k, askVol = r() < 0.5;
+    const val = askVol ? round2((1 / 3) * 3.14 * rad * rad * h) : round2(3.14 * rad * slant);
+    return { topicId: "ch13-combination", answer: `${val} ${askVol ? "सेमी³" : "सेमी²"}`,
+      textHi: askVol
+        ? `शंकु की त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी है। उसका आयतन निकालिए (π = 3.14)। सोचिए — उसी त्रिज्या-ऊँचाई के बेलन से शंकु का आयतन कितना भाग होता है और क्यों याद रखना आसान है?`
+        : `शंकु की त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी है। तिर्यक ऊँचाई निकालकर वक्र पृष्ठीय क्षेत्रफल ज्ञात कीजिए (π = 3.14)। तिर्यक ऊँचाई में पाइथागोरस कहाँ लगा — लिखिए।`,
+      textEn: askVol ? `Cone r=${rad}, h=${h}: volume (π=3.14)? Relation to cylinder?` : `Cone r=${rad}, h=${h}: slant height and CSA (π=3.14)?`,
+      solutionHi: askVol
+        ? `आयतन = (1/3)πr²h = (1/3) × 3.14 × ${rad}² × ${h} = ${val} सेमी³ — बेलन का एक-तिहाई।`
+        : `तिर्यक ऊँचाई = √(${rad}² + ${h}²) = ${slant} सेमी। वक्र पृष्ठ = πrl = 3.14 × ${rad} × ${slant} = ${val} सेमी²।` }; },
+  // Sphere / hemisphere
+  (r) => { const rad = ri(r, 3, 21), kind = pick(r, ["sphereVol", "sphereArea", "hemiVol", "hemiTsa"] as const);
+    const val = kind === "sphereVol" ? round2((4 / 3) * 3.14 * rad ** 3)
+      : kind === "sphereArea" ? round2(4 * 3.14 * rad * rad)
+      : kind === "hemiVol" ? round2((2 / 3) * 3.14 * rad ** 3) : round2(3 * 3.14 * rad * rad);
+    const ask = { sphereVol: `त्रिज्या ${rad} सेमी के गोले का आयतन`, sphereArea: `त्रिज्या ${rad} सेमी के गोले का पृष्ठीय क्षेत्रफल`,
+      hemiVol: `त्रिज्या ${rad} सेमी के अर्धगोले (कटोरे) का आयतन`, hemiTsa: `त्रिज्या ${rad} सेमी के ठोस अर्धगोले का कुल पृष्ठीय क्षेत्रफल` }[kind];
+    return { topicId: "ch13-combination", answer: `${val} ${kind.endsWith("Vol") ? "सेमी³" : "सेमी²"}`,
+      textHi: `${ask} निकालिए (π = 3.14)। सूत्र याद करने की तरकीब सोचिए — गोले के सूत्र में 4/3 या 4 कहाँ से जुड़ा है, और अर्धगोले में क्या बदलता है?`,
+      textEn: `${kind} for radius ${rad} (π=3.14)?`,
+      solutionHi: kind === "sphereVol" ? `आयतन = (4/3)πr³ = (4/3) × 3.14 × ${rad}³ = ${val} सेमी³।`
+        : kind === "sphereArea" ? `पृष्ठ = 4πr² = 4 × 3.14 × ${rad}² = ${val} सेमी²।`
+        : kind === "hemiVol" ? `आयतन = (2/3)πr³ = (2/3) × 3.14 × ${rad}³ = ${val} सेमी³ (गोले का आधा)।`
+        : `कुल पृष्ठ = 3πr² = 3 × 3.14 × ${rad}² = ${val} सेमी² (वक्र भाग 2πr² + आधार πr²)।` }; },
+  // Capsule: cylinder + two hemispheres volume
+  (r) => { const rad = ri(r, 3, 14), h = ri(r, 6, 30);
+    const vol = round2(3.14 * rad * rad * h + (4 / 3) * 3.14 * rad ** 3);
+    return { topicId: "ch13-combination", answer: `${vol} सेमी³ (लगभग)`,
+      textHi: `कैप्सूल जैसी आकृति बेलन के दोनों सिरों पर अर्धगोले जोड़कर बनी है। त्रिज्या ${rad} सेमी और बेलन वाले भाग की लंबाई ${h} सेमी है। कुल आयतन निकालिए (π = 3.14)। सोचिए — दो अर्धगोले मिलकर क्या बन जाते हैं?`,
+      textEn: `Capsule r=${rad}, cylinder length ${h}: total volume (π=3.14)?`,
+      solutionHi: `दो अर्धगोले = एक गोला। आयतन = πr²h + (4/3)πr³ = 3.14 × ${rad}² × ${h} + (4/3) × 3.14 × ${rad}³ ≈ ${vol} सेमी³।` }; },
+  // Tent: cylinder + cone canvas (CSA)
+  (r) => { const [p, b, hyp] = pick(r, [[3, 4, 5], [5, 12, 13], [6, 8, 10]] as [number, number, number][]), k = ri(r, 1, 2), rad = p * k, coneH = b * k, slant = hyp * k, cylH = ri(r, 3, 12);
+    const canvas = round2(3.14 * rad * slant + 2 * 3.14 * rad * cylH);
+    return { topicId: "ch13-combination", answer: `${canvas} मी² (लगभग)`,
+      textHi: `तंबू नीचे बेलन (त्रिज्या ${rad} मीटर, ऊँचाई ${cylH} मीटर) और ऊपर शंकु (ऊँचाई ${coneH} मीटर) से बना है। ज़मीन छोड़कर तंबू में कितना कपड़ा लगेगा (π = 3.14)? सोचिए — कौन-सी सतहें कपड़े में गिनी जाएँगी और आधार क्यों नहीं?`,
+      textEn: `Tent cylinder r=${rad}, h=${cylH} + cone h=${coneH}: canvas area (π=3.14)?`,
+      solutionHi: `शंकु की तिर्यक ऊँचाई = √(${rad}² + ${coneH}²) = ${slant} मीटर। कपड़ा = πrl + 2πrh = 3.14 × ${rad} × ${slant} + 2 × 3.14 × ${rad} × ${cylH} ≈ ${canvas} मी²।` }; },
+  // Conversion: sphere melted to cylinder, wide radius
+  (r) => { const rad = ri(r, 3, 24), n = pick(r, NAMES);
+    return { topicId: "ch13-conversion", answer: `${round2((4 * rad) / 3)} सेमी`,
+      textHi: `${n} ने त्रिज्या ${rad} सेमी के गोले को पिघलाकर उतनी ही त्रिज्या का बेलन बनाया है। बेलन की ऊँचाई निकालिए। सोचिए — आयतन बराबर रखने से ऊँचाई त्रिज्या से जुड़ी क्यों आई?`,
+      textEn: `Sphere r=${rad} melted into cylinder same radius: height?`,
+      solutionHi: `(4/3)πr³ = πr²h से h = 4r/3 = ${round2((4 * rad) / 3)} सेमी।` }; },
+  // Small spheres into big sphere
+  (r) => { const small = ri(r, 2, 9), k = ri(r, 2, 6), big = small * k;
+    return { topicId: "ch13-conversion", answer: `${k ** 3} गोले`,
+      textHi: `त्रिज्या ${small} सेमी के कितने छोटे गोले पिघलाने से त्रिज्या ${big} सेमी का एक बड़ा गोला बनेगा? सोचिए — त्रिज्या ${k} गुनी होने पर आयतन ${k} गुना क्यों नहीं, ${k ** 3} गुना होता है?`,
+      textEn: `How many spheres r=${small} melt into one r=${big}? Why cube?`,
+      solutionHi: `संख्या = बड़े का आयतन / छोटे का आयतन = (${big}/${small})³ = ${k}³ = ${k ** 3}। आयतन में r³ आता है, इसलिए घन लगता है।` }; },
+  // Painting cost (cuboid room walls)
+  (r) => { const l = ri(r, 4, 15), b = ri(r, 3, 12), h = ri(r, 3, 6), rate = pick(r, [20, 25, 30, 40, 50]);
+    const area = 2 * h * (l + b);
+    return { topicId: "ch13-combination", answer: `₹${area * rate}`,
+      textHi: `${l} मीटर × ${b} मीटर के कमरे की दीवारों की ऊँचाई ${h} मीटर है। चारों दीवारों पर ₹${rate} प्रति मी² की दर से रंग कराने का खर्च निकालिए। सोचिए — फर्श और छत इसमें क्यों नहीं गिने गए?`,
+      textEn: `Room ${l}×${b}, wall height ${h}, painting ₹${rate}/m²: cost?`,
+      solutionHi: `दीवारों का क्षेत्रफल = 2h(l + b) = 2 × ${h} × ${l + b} = ${area} मी²। खर्च = ${area} × ${rate} = ₹${area * rate}।` }; },
+  // Reverse cube
+  (r) => { const a = ri(r, 3, 20);
+    return { topicId: "ch13-conversion", answer: `भुजा ${a} सेमी, कुल पृष्ठ ${6 * a * a} सेमी²`,
+      textHi: `उल्टा सवाल: किसी घन का आयतन ${a ** 3} सेमी³ है। उसकी भुजा और कुल पृष्ठीय क्षेत्रफल निकालिए। सोचिए — आयतन से भुजा निकालने में घनमूल क्यों लेना पड़ा?`,
+      textEn: `Reverse: cube volume ${a ** 3}: edge and total surface area?`,
+      solutionHi: `भुजा = ∛${a ** 3} = ${a} सेमी। कुल पृष्ठ = 6 × ${a}² = ${6 * a * a} सेमी²।` }; },
+  // Open-top cylinder (galti-proof surface)
+  (r) => { const rad = ri(r, 3, 18), h = ri(r, 5, 28);
+    const area = round2(2 * 3.14 * rad * h + 3.14 * rad * rad), n = pick(r, NAMES);
+    return { topicId: "ch13-combination", answer: `${area} सेमी² (लगभग)`,
+      textHi: `${n} ने ऊपर से खुला बेलनाकार डिब्बा बनाया है — त्रिज्या ${rad} सेमी, ऊँचाई ${h} सेमी। कितनी चादर लगेगी (π = 3.14)? सोचिए — बंद डिब्बे के सूत्र से यह कितना और क्यों अलग है?`,
+      textEn: `Open-top cylinder r=${rad}, h=${h}: sheet needed (π=3.14)? Difference from closed?`,
+      solutionHi: `चादर = वक्र पृष्ठ + एक आधार = 2πrh + πr² = 2 × 3.14 × ${rad} × ${h} + 3.14 × ${rad}² ≈ ${area} सेमी²। ऊपर का ढक्कन नहीं है।` }; },
+  // Ice-cream: cone + hemisphere
+  (r) => { const rad = ri(r, 3, 10), h = ri(r, 6, 18);
+    const vol = round2((1 / 3) * 3.14 * rad * rad * h + (2 / 3) * 3.14 * rad ** 3);
+    return { topicId: "ch13-combination", answer: `${vol} सेमी³ (लगभग)`,
+      textHi: `आइसक्रीम शंकु (त्रिज्या ${rad} सेमी, ऊँचाई ${h} सेमी) के ऊपर अर्धगोला बना है। पूरी आइसक्रीम का आयतन निकालिए (π = 3.14)। दोनों भागों के सूत्र अलग-अलग लिखकर जोड़िए।`,
+      textEn: `Ice-cream cone r=${rad}, h=${h} + hemisphere: total volume (π=3.14)?`,
+      solutionHi: `आयतन = (1/3)πr²h + (2/3)πr³ = (1/3) × 3.14 × ${rad}² × ${h} + (2/3) × 3.14 × ${rad}³ ≈ ${vol} सेमी³।` }; },
+);
+THINKING_TEMPLATES.ch13.push(
+  (r) => { const rad = ri(r, 3, 20), h = ri(r, 5, 25), n = pick(r, NAMES);
+    return { topicId: "ch13-combination", answer: "बेलन का आयतन 3 गुना",
+      textHi: `सोचो: त्रिज्या ${rad} सेमी, ऊँचाई ${h} सेमी के शंकु और उतने ही आकार के बेलन में किसका आयतन ज़्यादा होगा और कितना गुना? ${n} का कहना है "दोनों का आधार-ऊँचाई एक है, आयतन भी एक होगा।" उसकी गलती समझाइए।`,
+      textEn: `Cone vs cylinder same r=${rad}, h=${h}: volume comparison? Student's mistake?`,
+      solutionHi: `शंकु का आयतन (1/3)πr²h और बेलन का πr²h होता है — बेलन का आयतन 3 गुना है। आधार-ऊँचाई एक होने से आयतन एक नहीं होता, आकार भी मायने रखता है।` }; },
+  (r) => { const a = ri(r, 3, 15), k = ri(r, 2, 5);
+    return { topicId: "ch13-conversion", answer: `पृष्ठ ${k * k} गुना, आयतन ${k ** 3} गुना`,
+      textHi: `पैटर्न सोचो: ${a} सेमी भुजा वाले घन की भुजा ${k} गुनी कर दी जाए तो कुल पृष्ठ कितना गुना और आयतन कितना गुना होगा? दोनों में अंतर क्यों है — घात की सोच से कारण लिखिए।`,
+      textEn: `Cube edge ${a} multiplied by ${k}: surface and volume multipliers; why different?`,
+      solutionHi: `पृष्ठ में भुजा² आता है, इसलिए ${k * k} गुना; आयतन में भुजा³, इसलिए ${k ** 3} गुना।` }; },
+  (r) => { const rad = ri(r, 4, 20);
+    return { topicId: "ch13-conversion", answer: "आयतन वही, पृष्ठ बदल सकता है",
+      textHi: `असली सोच: त्रिज्या ${rad} सेमी के गोले को पिघलाकर बेलन बनाया गया। क्या पृष्ठीय क्षेत्रफल भी वही रहेगा जो गोले का था? आयतन और पृष्ठ में से कौन-सी चीज़ संरक्षित रहती है — कारण सहित बताइए।`,
+      textEn: `Sphere r=${rad} melted to cylinder: does surface area stay same? What is conserved?`,
+      solutionHi: `पदार्थ वही रहता है इसलिए आयतन संरक्षित है, पर आकार बदलने से पृष्ठीय क्षेत्रफल बदल सकता है — वह संरक्षित नहीं रहता।` }; },
+  (r) => { const l = ri(r, 5, 20), b = ri(r, 4, 15), h = ri(r, 3, 12), n = pick(r, NAMES);
+    return { topicId: "ch13-combination", answer: `${l * b * h} सेमी³ = ${round2(l * b * h / 1000)} लीटर`,
+      textHi: `गलती पकड़ो: ${l} × ${b} × ${h} सेमी के टैंक की धारिता ${n} ने ${l * b * h} लीटर लिख दी। गलती कहाँ है? सही धारिता लीटर में निकालिए और इकाई बदलने का नियम समझाइए।`,
+      textEn: `Tank ${l}×${b}×${h} cm; student wrote ${l * b * h} litres. Mistake? Correct litres?`,
+      solutionHi: `आयतन = ${l * b * h} सेमी³ है, लीटर नहीं। 1000 सेमी³ = 1 लीटर, इसलिए धारिता = ${round2(l * b * h / 1000)} लीटर।` }; },
+);
+
+// Probability (ch15) also expanded: its old bank (~65 variants) could not
+// sustain the 5-day chapter plan (5 × 30) without repeats.
+TEMPLATES.ch15.push(
+  (r) => { const red = ri(r, 2, 18), blue = ri(r, 2, 18), green = ri(r, 2, 18), total = red + blue + green;
+    return { topicId: "ch15-theoretical", answer: frac(green, total),
+      textHi: `थैले में ${red} लाल, ${blue} नीली और ${green} हरी गेंदें हैं। बिना देखे एक गेंद निकालने पर हरी गेंद आने की प्रायिकता निकालिए। सोचिए — हर में सिर्फ़ हरी गेंदें क्यों नहीं आएँगी?`,
+      textEn: `Bag ${red} red, ${blue} blue, ${green} green: P(green)?`,
+      solutionHi: `कुल गेंदें = ${total}, हरी = ${green}, इसलिए प्रायिकता = ${green}/${total} = ${frac(green, total)}।` }; },
+  (r) => { const total = ri(r, 40, 200), bad = ri(r, 2, 25);
+    return { topicId: "ch15-theoretical", answer: frac(total - bad, total),
+      textHi: `${total} बल्बों में ${bad} खराब हैं। बिना देखे एक बल्ब उठाने पर वह सही निकलने की प्रायिकता निकालिए। खराब होने की प्रायिकता से इसका संबंध भी लिखिए।`,
+      textEn: `${bad} defective of ${total} bulbs: P(good)? Relation with P(defective)?`,
+      solutionHi: `सही बल्ब = ${total - bad}, प्रायिकता = ${total - bad}/${total} = ${frac(total - bad, total)}। दोनों प्रायिकताओं का योग 1 होता है।` }; },
+  (r) => { const n = 10 * ri(r, 3, 12), k = pick(r, [3, 4, 5, 6, 7, 9]), fav = Math.floor(n / k);
+    return { topicId: "ch15-theoretical", answer: frac(fav, n),
+      textHi: `1 से ${n} तक की संख्याओं में से एक संख्या बिना देखे चुनी जाती है। वह ${k} का गुणज होने की प्रायिकता निकालिए। अनुकूल संख्याएँ गिनने की तरकीब भी लिखिए — एक-एक गिनना ज़रूरी है क्या?`,
+      textEn: `Number 1..${n} chosen: P(multiple of ${k})? Counting trick?`,
+      solutionHi: `${k} के गुणज = ${n}/${k} का पूर्णांक भाग = ${fav}। प्रायिकता = ${fav}/${n} = ${frac(fav, n)}।` }; },
+  (r) => { const total = ri(r, 6, 24), fav = ri(r, 1, total - 1), n = pick(r, NAMES);
+    return { topicId: "ch15-theoretical", answer: frac(fav, total),
+      textHi: `${n} के घूमने वाले पहिए (spinner) में कुल ${total} बराबर खाने हैं, जिनमें ${fav} खाने लाल हैं। पहिया घुमाने पर सुई लाल खाने पर रुकने की प्रायिकता निकालिए। खाने बराबर होना क्यों ज़रूरी है — सोचकर लिखिए।`,
+      textEn: `Spinner ${total} equal sectors, ${fav} red: P(red)? Why equal sectors matter?`,
+      solutionHi: `प्रायिकता = ${fav}/${total} = ${frac(fav, total)}। खाने बराबर हैं तभी हर खाने की संभावना एक जैसी है।` }; },
+  (r) => { const coins = ri(r, 2, 8);
+    return { topicId: "ch15-theoretical", answer: `1/${2 ** coins}`,
+      textHi: `${coins} सिक्के एक साथ उछाले जाते हैं। सभी पर चित (head) आने की प्रायिकता निकालिए। सोचिए — सिक्के बढ़ने पर यह प्रायिकता छोटी क्यों होती जाती है?`,
+      textEn: `${coins} coins tossed: P(all heads)? Why does it shrink?`,
+      solutionHi: `कुल परिणाम 2^${coins} = ${2 ** coins}, अनुकूल सिर्फ़ 1, प्रायिकता = 1/${2 ** coins}।` }; },
+  (r) => { const s = ri(r, 2, 12), fav = 6 - Math.abs(s - 7);
+    return { topicId: "ch15-theoretical", answer: frac(fav, 36),
+      textHi: `दो पासे एक साथ फेंके जाते हैं। दोनों पर आए अंकों का योग ${s} होने की प्रायिकता निकालिए। अनुकूल जोड़ियाँ गिनकर दिखाइए और बताइए कुल परिणाम 36 क्यों होते हैं।`,
+      textEn: `Two dice: P(sum = ${s})? List favourable pairs; why 36 total?`,
+      solutionHi: `कुल परिणाम 6 × 6 = 36, योग ${s} वाली जोड़ियाँ ${fav} हैं, प्रायिकता = ${fav}/36 = ${frac(fav, 36)}।` }; },
+  (r) => { const removed = ri(r, 1, 20), redLeft = 26 - Math.min(removed, 26);
+    return { topicId: "ch15-theoretical", answer: frac(redLeft, 52 - removed),
+      textHi: `ताश की गड्डी (52 पत्ते) से ${removed} लाल पत्ते निकालकर अलग रख दिए गए। अब बची गड्डी से एक पत्ता निकालने पर लाल पत्ता आने की प्रायिकता निकालिए। सोचिए — कुल पत्ते और लाल पत्ते दोनों में क्या बदला?`,
+      textEn: `${removed} red cards removed from 52: P(red) now?`,
+      solutionHi: `बचे पत्ते = ${52 - removed}, बचे लाल = ${redLeft}। प्रायिकता = ${redLeft}/${52 - removed} = ${frac(redLeft, 52 - removed)}।` }; },
+);
+THINKING_TEMPLATES.ch15.push(
+  (r) => { const red = ri(r, 2, 15), blue = ri(r, 2, 15);
+    return { topicId: "ch15-theoretical", answer: frac(blue, red + blue),
+      textHi: `उल्टा सोचो: थैले में ${red} लाल और ${blue} नीली गेंदें हैं। लाल न आने की प्रायिकता निकालिए। "नहीं" वाले सवाल में पूरक (1 − P) की तरकीब क्यों आसान पड़ती है — समझाइए।`,
+      textEn: `${red} red, ${blue} blue: P(not red)? Why is complement easier?`,
+      solutionHi: `लाल न आना मतलब नीली आना: प्रायिकता = ${blue}/${red + blue} = ${frac(blue, red + blue)} = 1 − P(लाल)।` }; },
+  (r) => { const fav = ri(r, 1, 5);
+    return { topicId: "ch15-theoretical", answer: `${fav}/6, हर बार वही`,
+      textHi: `सोचो: पासा फेंकने पर ${fav === 1 ? "6" : fav === 2 ? "3 का गुणज" : fav === 3 ? "सम संख्या" : fav === 4 ? "2 से बड़ी संख्या" : "6 से छोटी संख्या"} आने की प्रायिकता निकालिए। अगर पिछले 5 बार वही परिणाम आया हो, तो छठी बार प्रायिकता बदलेगी या वही रहेगी — कारण लिखिए।`,
+      textEn: `Dice probability (${fav} favourable); does past streak change it?`,
+      solutionHi: `प्रायिकता = ${fav}/6। पासे की कोई याददाश्त नहीं होती, हर फेंक स्वतंत्र है — प्रायिकता वही रहती है।` }; },
+);
+
+
+// Polynomials (ch02) and Quadratic Equations (ch04) also expanded after the
+// year-capacity test: they passed a single DPP but ran dry before/at the
+// 5-day chapter plan (ch04: 4 full Medium DPPs, ch02: 5 then 22/30).
+TEMPLATES.ch02.push(
+  (r) => { const a = ri(r, -12, 12) || 4, b = ri(r, -12, 12) || -3, s = a + b, p = a * b;
+    return { topicId: "ch02-zeros-coeff", answer: `${a}, ${b}`,
+      textHi: `द्विघात बहुपद x² − (${s})x + (${p}) के शून्यक गुणनखंड करके निकालिए। फिर जाँचिए — शून्यकों का योग और गुणनफल गुणांकों से कैसे मिलते हैं? चिह्नों पर ध्यान दीजिए।`,
+      textEn: `Zeroes of x² − (${s})x + (${p}) by factorisation; verify sum/product signs.`,
+      solutionHi: `x² − (${s})x + (${p}) = (x − ${a})(x − ${b}), शून्यक ${a} और ${b}। योग = ${s}, गुणनफल = ${p} — गुणांकों से मेल खाता है।` }; },
+  (r) => { const a = ri(r, 2, 9), b = ri(r, -8, 8) || 3, c = ri(r, -10, 10) || 5, x = ri(r, -4, 6) || 2;
+    const val = a * x * x + b * x + c;
+    return { topicId: "ch02-zeros-meaning", answer: String(val),
+      textHi: `बहुपद p(x) = ${a}x² + (${b})x + (${c}) का मान x = ${x} पर निकालिए। सोचिए — अगर यह मान 0 आता तो x = ${x} को बहुपद का क्या कहते और ग्राफ़ पर उसका क्या मतलब होता?`,
+      textEn: `Evaluate p(${x}) for p(x)=${a}x²+(${b})x+(${c}); what if it were 0?`,
+      solutionHi: `p(${x}) = ${a}×${x * x} + (${b})×${x} + (${c}) = ${val}। मान 0 होता तो ${x} शून्यक होता और ग्राफ़ x-अक्ष को वहाँ काटता।` }; },
+  (r) => { const a = ri(r, 2, 11), b = ri(r, 3, 12), s = a + b, p = a * b, n = pick(r, NAMES);
+    return { topicId: "ch02-zeros-coeff", answer: `योग ${s}, गुणनफल ${p}`,
+      textHi: `गलती पकड़ो: बहुपद x² − ${s}x + ${p} के लिए ${n} ने शून्यकों का योग −${s} लिखा। गलती कहाँ है? सही योग और गुणनफल लिखिए और चिह्न का नियम समझाइए।`,
+      textEn: `Polynomial x²−${s}x+${p}; student wrote sum of zeroes −${s}. Mistake?`,
+      solutionHi: `योग = −(x का गुणांक)/(x² का गुणांक) = −(−${s})/1 = ${s}, गुणनफल = ${p}। ऋण चिह्न सूत्र में पहले से है, दोबारा नहीं लगाना था।` }; },
+  (r) => { const a = ri(r, 2, 10), k = ri(r, 3, 14), c = a * a + k * a;
+    return { topicId: "ch02-zeros-meaning", answer: `k = ${-k}`,
+      textHi: `उल्टा सवाल: x = ${a} बहुपद x² + kx − ${c} का शून्यक है। k का मान निकालिए। सोचिए — शून्यक का मतलब बहुपद में x = ${a} रखने पर क्या होना चाहिए?`,
+      textEn: `Reverse: x=${a} is a zero of x²+kx−${c}. Find k.`,
+      solutionHi: `शून्यक पर मान 0 होता है: ${a * a} + ${a}k − ${c} = 0, इसलिए ${a}k = ${c - a * a}, k = ${-k}।` }; },
+  (r) => { const a = ri(r, 2, 9), b = ri(r, 2, 9);
+    return { topicId: "ch02-zeros-meaning", answer: `शून्यक ${a} और ${-b}`,
+      textHi: `बहुपद का ग्राफ़ x-अक्ष को x = ${a} और x = ${-b} पर काटता है। बहुपद के शून्यक लिखिए और एक ऐसा द्विघात बहुपद बनाइए जिसका ग्राफ़ ठीक इन्हीं बिंदुओं पर अक्ष काटे।`,
+      textEn: `Graph cuts x-axis at ${a} and ${-b}: zeroes and a polynomial?`,
+      solutionHi: `शून्यक ${a} और ${-b} हैं। बहुपद (x − ${a})(x + ${b}) = x² + ${b - a}x − ${a * b} का ग्राफ़ इन्हीं बिंदुओं पर काटेगा।` }; },
+);
+THINKING_TEMPLATES.ch02.push(
+  (r) => { const a = ri(r, 2, 12), b = ri(r, 2, 12);
+    return { topicId: "ch02-zeros-coeff", answer: `x² − ${a + b}x + ${a * b}`,
+      textHi: `सोचो: शून्यक ${a} और ${b} वाले बहुपद को ${ri(r, 2, 9)} से गुणा कर दें तो शून्यक बदलेंगे या वही रहेंगे? कारण सहित एक बहुपद बनाकर दिखाइए।`,
+      textEn: `Zeroes ${a}, ${b}; multiply polynomial by a constant — zeroes change?`,
+      solutionHi: `शून्यक वही रहते हैं, क्योंकि गुणा करने से मान 0 वाली जगह नहीं बदलती। उदाहरण: x² − ${a + b}x + ${a * b} और उसका कोई भी गुणज।` }; },
+  (r) => { const a = ri(r, 3, 15);
+    return { topicId: "ch02-zeros-meaning", answer: "ग्राफ़ x-अक्ष को नहीं काटेगा",
+      textHi: `"क्यों" सोचो: बहुपद x² + ${a} का कोई वास्तविक शून्यक क्यों नहीं है? x² हमेशा कैसा होता है, इस सोच से कारण लिखिए और ग्राफ़ की स्थिति बताइए।`,
+      textEn: `Why does x²+${a} have no real zero? Graph position?`,
+      solutionHi: `x² ≥ 0 हमेशा, इसलिए x² + ${a} ≥ ${a} > 0 — मान कभी 0 नहीं होता, ग्राफ़ x-अक्ष को नहीं काटता।` }; },
+);
+TEMPLATES.ch04.push(
+  (r) => { const a = ri(r, 2, 14), b = ri(r, 3, 15), s = a + b, p = a * b;
+    return { topicId: "ch04-factor", answer: `${a}, ${b}`,
+      textHi: `समीकरण x² − ${s}x + ${p} = 0 को गुणनखंड विधि से हल कीजिए। हल के बाद जाँचिए — दोनों मूलों का योग और गुणनफल समीकरण के गुणांकों से कैसे जुड़े हैं?`,
+      textEn: `Solve x²−${s}x+${p}=0 by factorisation; check sum/product.`,
+      solutionHi: `(x − ${a})(x − ${b}) = 0, मूल ${a} और ${b}। योग ${s}, गुणनफल ${p} — गुणांकों से मेल खाता है।` }; },
+  (r) => { const a = ri(r, 3, 16), b = ri(r, 2, 12);
+    return { topicId: "ch04-word", answer: `${a} मी × ${b} मी`,
+      textHi: `आयताकार खेत का परिमाप ${2 * (a + b)} मीटर और क्षेत्रफल ${a * b} मी² है। द्विघात समीकरण बनाकर खेत की लंबाई-चौड़ाई निकालिए। सोचिए — समीकरण के दोनों मूल यहाँ क्या बताते हैं?`,
+      textEn: `Rectangle perimeter ${2 * (a + b)}, area ${a * b}: sides via quadratic?`,
+      solutionHi: `एक भुजा x मानने पर दूसरी ${a + b} − x, x(${a + b} − x) = ${a * b} से x² − ${a + b}x + ${a * b} = 0, मूल ${a} और ${b} — यही लंबाई-चौड़ाई हैं।` }; },
+  (r) => { const a = ri(r, 4, 25), p = a * (a + 1), n = pick(r, NAMES);
+    return { topicId: "ch04-word", answer: `${a} और ${a + 1}`,
+      textHi: `${n} कहता है — दो क्रमागत धनात्मक पूर्णांकों का गुणनफल ${p} है। द्विघात समीकरण बनाकर दोनों संख्याएँ निकालिए। ऋणात्मक मूल क्यों छोड़ना पड़ेगा — कारण भी लिखिए।`,
+      textEn: `Product of two consecutive positive integers is ${p}: find them; why reject negative root?`,
+      solutionHi: `x(x + 1) = ${p} से x² + x − ${p} = 0, (x − ${a})(x + ${a + 1}) = 0। धनात्मक मूल ${a}, संख्याएँ ${a} और ${a + 1}।` }; },
+  (r) => { const a = ri(r, 2, 15);
+    return { topicId: "ch04-discriminant", answer: `k = ${2 * a} या k = ${-2 * a}`,
+      textHi: `उल्टा सवाल: समीकरण x² + kx + ${a * a} = 0 के मूल बराबर हों, तो k के मान निकालिए। सोचिए — बराबर मूलों के लिए विविक्तकर कैसा होना चाहिए?`,
+      textEn: `Reverse: x²+kx+${a * a}=0 has equal roots: find k.`,
+      solutionHi: `बराबर मूलों के लिए D = k² − 4×${a * a} = 0, इसलिए k² = ${4 * a * a}, k = ±${2 * a}।` }; },
+  (r) => { const a = ri(r, 2, 8), b = ri(r, -10, 10) || 4, c = ri(r, -12, 12) || -5, d = b * b - 4 * a * c;
+    const nature = d > 0 ? "दो भिन्न वास्तविक मूल" : d === 0 ? "दो बराबर वास्तविक मूल" : "कोई वास्तविक मूल नहीं";
+    return { topicId: "ch04-discriminant", answer: nature,
+      textHi: `समीकरण ${a}x² + (${b})x + (${c}) = 0 के मूलों की प्रकृति विविक्तकर निकालकर बताइए। मूल निकाले बिना प्रकृति कैसे पता चलती है — D के चिह्न से जोड़कर समझाइए।`,
+      textEn: `Nature of roots of ${a}x²+(${b})x+(${c})=0 via discriminant?`,
+      solutionHi: `D = (${b})² − 4×${a}×(${c}) = ${d}। D ${d > 0 ? "> 0" : d === 0 ? "= 0" : "< 0"} है, इसलिए ${nature}।` }; },
+  (r) => { const son = ri(r, 6, 20), diff = ri(r, 20, 35), father = son + diff, prod = son * father;
+    return { topicId: "ch04-word", answer: `बेटा ${son} वर्ष, पिता ${father} वर्ष`,
+      textHi: `पिता बेटे से ${diff} वर्ष बड़े हैं और दोनों की उम्रों का गुणनफल ${prod} है। द्विघात समीकरण बनाकर दोनों की उम्र निकालिए। ऋणात्मक मूल यहाँ क्यों नहीं चलेगा — कारण भी लिखिए।`,
+      textEn: `Father ${diff} years older than son, product of ages ${prod}: ages via quadratic?`,
+      solutionHi: `बेटा x मानने पर x(x + ${diff}) = ${prod}, अर्थात x² + ${diff}x − ${prod} = 0, (x − ${son})(x + ${father}) = 0। उम्र धनात्मक होती है, इसलिए बेटा ${son} वर्ष, पिता ${father} वर्ष।` }; },
+);
+THINKING_TEMPLATES.ch04.push(
+  (r) => { const a = ri(r, 2, 13), b = ri(r, 3, 14), n = pick(r, NAMES);
+    return { topicId: "ch04-factor", answer: `मूल ${a}, ${b}`,
+      textHi: `गलती पकड़ो: (x − ${a})(x − ${b}) = 0 से ${n} ने मूल −${a} और −${b} लिख दिए। गलती कहाँ है? सही मूल लिखिए और मूल रखकर जाँच भी कीजिए।`,
+      textEn: `From (x−${a})(x−${b})=0 student wrote roots −${a}, −${b}. Mistake?`,
+      solutionHi: `x − ${a} = 0 से x = ${a} आता है, −${a} नहीं। सही मूल ${a} और ${b} हैं; रखने पर दोनों गुणनखंड 0 हो जाते हैं।` }; },
+  (r) => { const a = ri(r, 3, 18);
+    return { topicId: "ch04-discriminant", answer: "कोई वास्तविक मूल नहीं",
+      textHi: `"क्यों" सोचो: समीकरण x² + ${a} = 0 का कोई वास्तविक मूल क्यों नहीं है? विविक्तकर और x² ≥ 0 — दोनों सोचों से कारण लिखिए।`,
+      textEn: `Why does x²+${a}=0 have no real root? Two ways.`,
+      solutionHi: `D = 0 − 4×${a} < 0, इसलिए वास्तविक मूल नहीं। वैसे भी x² ≥ 0 होने से x² + ${a} कभी 0 नहीं हो सकता।` }; },
+  (r) => { const a = ri(r, 2, 12), b = ri(r, 2, 12);
+    return { topicId: "ch04-formula", answer: `योग ${a + b}, गुणनफल ${a * b}`,
+      textHi: `उल्टा सोचो: किसी द्विघात समीकरण के मूल ${a} और ${b} हैं। मूलों का योग-गुणनफल निकालकर समीकरण वापस बनाइए। सोचिए — समीकरण एक ही बनेगा या उसके गुणज भी चलेंगे?`,
+      textEn: `Roots ${a}, ${b}: sum, product, rebuild equation; unique?`,
+      solutionHi: `योग = ${a + b}, गुणनफल = ${a * b}, समीकरण x² − ${a + b}x + ${a * b} = 0। इसका कोई भी अचर गुणज भी वही मूल देगा।` }; },
+);
 
 // Enrichment templates (labelled separately, never mixed silently)
 TEMPLATES["enrichment"] = [

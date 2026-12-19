@@ -17,9 +17,18 @@ export function structuralKey(text: string, topicId: string): string {
   const shape = normalize(text).replace(/\d+/g, "#");
   return `${topicId}::${fingerprint(shape)}`;
 }
+// Cache only: identical vectors/scores, just not recomputed for every pair.
+// Without this, generation slows quadratically as the year bank grows
+// (every candidate re-tokenised every bank question). Checks are unchanged.
+const tokenCache = new Map<string, Map<string, number>>();
+const numsCache = new Map<string, string>();
 function tokenVector(text: string): Map<string, number> {
+  const hit = tokenCache.get(text);
+  if (hit) return hit;
   const m = new Map<string, number>();
   for (const w of normalize(text).replace(/\d+/g, "#").split(" ")) if (w.length > 1) m.set(w, (m.get(w) ?? 0) + 1);
+  if (tokenCache.size > 10000) tokenCache.clear();
+  tokenCache.set(text, m);
   return m;
 }
 export function semanticSimilarity(a: string, b: string): number {
@@ -36,7 +45,14 @@ export function checkDuplicate(
 ): DuplicateVerdict {
   const fp = fingerprint(candidate.textHi), sk = structuralKey(candidate.textHi, candidate.topicId);
   let best: DuplicateVerdict = { level: "none", score: 0 };
-  const nums = (s: string) => (normalize(s).match(/\d+/g) ?? []).join(",");
+  const nums = (s: string) => {
+    const hit = numsCache.get(s);
+    if (hit !== undefined) return hit;
+    const v = (normalize(s).match(/\d+/g) ?? []).join(",");
+    if (numsCache.size > 10000) numsCache.clear();
+    numsCache.set(s, v);
+    return v;
+  };
   for (const q of bank) {
     if (q.fingerprint === fp) return { level: "exact", matchId: q.id, score: 1 };
     // Same shape AND same numbers = structural duplicate. Same shape, different

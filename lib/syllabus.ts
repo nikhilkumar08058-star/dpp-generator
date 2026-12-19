@@ -93,6 +93,13 @@ export const CHAPTERS: Chapter[] = [
     e("ch15-enr", "उन्नत: दो घटनाओं की सोच", "Enrichment: two-event thinking"),
   ]},
 ];
+// Chapters that can actually produce a DPP today: at least one common-core
+// topic. Constructions (ch11, Bihar No. 11) has none — it is not in NCERT
+// (ncertNo null) and Manish said "filhal NCERT ka hi theek hai", so it is
+// kept out of every DPP button/dropdown instead of giving a broken
+// "insufficient questions" experience. It still shows in the syllabus /
+// progress list, labelled Bihar-Board-only, until the teacher confirms it.
+export const DPP_CHAPTERS: Chapter[] = CHAPTERS.filter((c) => c.topics.some((t) => t.commonCore));
 export const chapterById = (id: string) => CHAPTERS.find((c) => c.id === id);
 export const topicById = (id: string) => {
   for (const c of CHAPTERS) { const x = c.topics.find((y) => y.id === id); if (x) return { chapter: c, topic: x }; }

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CHAPTERS, chapterById } from "@/lib/syllabus";
+import { CHAPTERS, DPP_CHAPTERS, chapterById } from "@/lib/syllabus";
 import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, type Dpp, type DppConfig, type DppType, type ProgressStatus, type Question, type QuestionStatus, type Role } from "@/lib/types";
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
@@ -116,7 +116,7 @@ export default function Home() {
   }
   const update = (fn: (s: AppState) => AppState) => setState((s) => fn(structuredClone(s)));
 
-  const completedChapters = useMemo(() => CHAPTERS.filter((c) =>
+  const completedChapters = useMemo(() => DPP_CHAPTERS.filter((c) =>
     c.topics.some((t) => ["completed", "revision"].includes(state.progress[t.id] ?? "not_started"))).map((c) => c.id),
     [state.progress]);
   const published = state.dpps.filter((d) => d.published);
@@ -134,11 +134,20 @@ export default function Home() {
   }, [justGeneratedId, tab, state.dpps.length]);
 
   async function generate(weekly = false) {
+    // Constructions (ch11) is not in NCERT and has no common-core topic, so
+    // it cannot make a DPP until the teacher confirms it — say so plainly
+    // instead of producing a broken/insufficient DPP.
+    if (!DPP_CHAPTERS.some((c) => c.id === selChapter)) {
+      setMsg(L("Constructions is Bihar Board only (not in NCERT) — DPP is off for it until the teacher confirms. Please choose another chapter.",
+        "Constructions sirf Bihar Board me hai (NCERT me nahi) — teacher confirm karein to chalega, abhi iska DPP band hai. Dusra chapter chuno."));
+      return;
+    }
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
     const selIdx = CHAPTERS.findIndex((c) => c.id === selChapter);
-    const previousChapters = CHAPTERS.slice(0, Math.max(0, selIdx)).map((c) => c.id);
+    const previousChapters = CHAPTERS.slice(0, Math.max(0, selIdx))
+      .filter((c) => DPP_CHAPTERS.some((d) => d.id === c.id)).map((c) => c.id);
     const weeklyChapters = completedChapters.length ? completedChapters
-      : CHAPTERS.slice(0, selIdx + 1).map((c) => c.id);
+      : CHAPTERS.slice(0, selIdx + 1).filter((c) => DPP_CHAPTERS.some((d) => d.id === c.id)).map((c) => c.id);
     const chapterIds = weekly ? weeklyChapters
       : dppType === "topic" ? [selChapter]
       : dppType === "revision" ? (completedChapters.length ? completedChapters : [selChapter])
@@ -441,10 +450,10 @@ export default function Home() {
               "Basic, Medium, Advance and Mixed (all levels together). Tap a level, then Generate and download the PDF.",
               "Basic, Medium, Advance aur Mixed (sab level ek saath). Level dabao, phir Generate karke PDF download karo.")}</p>
             <div className="space-y-2">
-              {CHAPTERS.map((c) => (
+              {DPP_CHAPTERS.map((c) => (
                 <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: "#DCE6F5" }}>
                   <span className="font-semibold">{c.biharNo}. {c.nameEn}
-                    <span className="font-normal text-slate-500">{c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.length} {L("topics","topic")}</span></span>
+                    <span className="font-normal text-slate-500">{c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.filter((t) => t.commonCore).length} {L("topics","topic")}</span></span>
                   <span className="flex flex-wrap gap-1">
                     {(["basic","medium","advance","mixed"] as const).map((lv) => (
                       <button key={lv} className="btn-ghost px-3 py-1 text-sm"
@@ -457,6 +466,9 @@ export default function Home() {
               ))}
             </div>
           </div>
+          <p className="text-sm text-slate-600">{L(
+            "Note: Constructions (Bihar Ch 11) is not in NCERT, so it is not in the DPP list above — Bihar Board only, it will start only when the teacher confirms it. All chapters above show their NCERT chapter number.",
+            "Note: Constructions (Bihar Ch 11) NCERT me nahi hai, isliye upar DPP list me nahi hai — Bihar Board only hai, teacher confirm karein to chalega. Upar ke sab chapters ke saath unka NCERT chapter number diya hai.")}</p>
           {/* Whole-year record: every DPP ever made, download again anytime */}
           <div className="card">
             <h3 className="text-lg font-black text-brand">{L("DPP History — whole-year record","DPP History — pure saal ka record")}</h3>
@@ -540,7 +552,7 @@ export default function Home() {
           <p className="text-sm text-slate-600">{L("Only the teacher can mark a topic completed. A topic is never auto-completed by date. NCERT chapter number is shown alongside; Enrichment is labelled separately and never mixed silently into the official syllabus.","Sirf teacher topic ko \"padha diya\" kar sakte hain. Date beetne se topic apne-aap pura nahi mana jayega. NCERT chapter number saath me diya hai; Enrichment alag se likha hai, official syllabus me chupke se nahi milta.")}</p>
           {CHAPTERS.map((c) => (
             <div key={c.id} className="card">
-              <h3 className="font-bold text-brand">{L("Chapter","Chapter")} {c.biharNo}: {c.nameEn} <span className="font-normal text-slate-500">({c.ncertNo ? `NCERT ${c.ncertNo}` : L("Not in NCERT","NCERT me nahi")} · {c.unitMarks} {L("marks","marks")})</span></h3>
+              <h3 className="font-bold text-brand">{L("Chapter","Chapter")} {c.biharNo}: {c.nameEn} <span className="font-normal text-slate-500">({c.ncertNo ? `NCERT ${c.ncertNo}` : L("Bihar Board only — not in NCERT, DPP off until teacher confirms","Bihar Board only — NCERT me nahi, teacher confirm karein to DPP chalega")} · {c.unitMarks} {L("marks","marks")})</span></h3>
               <div className="mt-2 space-y-2">
                 {c.topics.map((t) => (
                   <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
@@ -593,14 +605,14 @@ export default function Home() {
             <label className="font-semibold">{L("2. Chapter","2. Chapter")}
               <select className="input mt-1" value={selChapter}
                 onChange={(e) => { setSelChapter(e.target.value); setSelChapters([e.target.value]); setSelTopic("all"); setJustGeneratedId(""); }}>
-                {CHAPTERS.map((c) => (
+                {DPP_CHAPTERS.map((c) => (
                   <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{c.ncertNo ? ` (NCERT Ch ${c.ncertNo})` : ""}</option>
                 ))}
               </select></label>
             <label className="font-semibold">{L("3. Topic","3. Topic")}
               <select className="input mt-1" value={selTopic} onChange={(e) => { setSelTopic(e.target.value); setJustGeneratedId(""); }}>
                 <option value="all">{L("Whole chapter (all topics)","Pura chapter (sab topic)")}</option>
-                {(chapterById(selChapter)?.topics ?? []).map((t) => (
+                {(chapterById(selChapter)?.topics ?? []).filter((t) => t.commonCore).map((t) => (
                   <option key={t.id} value={t.id}>{t.nameEn}</option>
                 ))}
               </select></label>
