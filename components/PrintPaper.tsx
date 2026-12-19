@@ -1,4 +1,5 @@
 import type { Question } from "@/lib/types";
+import { commonMistake } from "@/lib/mistake";
 // Print-ready DPP paper + separate answer key (founder format, DPP_FORMAT.md).
 export function PrintPaper({ title, questions, answerKey = false }: {
   title: string; questions: Question[]; answerKey?: boolean;
@@ -19,6 +20,7 @@ export function PrintPaper({ title, questions, answerKey = false }: {
             <div className="ml-6 mt-1">
               <p><strong>Answer:</strong> {q.answer}</p>
               <p>{q.solutionHi}</p>
+              <p style={{ color: "#8a5a00" }}>{commonMistake(q)}</p>
             </div>
           )}
         </div>

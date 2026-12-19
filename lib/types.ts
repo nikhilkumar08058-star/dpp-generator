@@ -51,7 +51,7 @@ export interface DppConfig {
 }
 export const DEFAULT_CONFIG: DppConfig = {
   count: 30, includeMcq: false, layer: "bihar_board",
-  distribution: { 1: 10, 2: 35, 3: 35, 4: 15, 5: 5 },
+  distribution: { 1: 30, 2: 0, 3: 50, 4: 20, 5: 0 }, // Medium mix default
 };
 export interface Attempt {
   id: string; studentId: string; dppId: string; questionId: string;

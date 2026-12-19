@@ -1,0 +1,115 @@
+// Real .pdf download (not the browser print dialog).
+// Why render-to-canvas: Devanagari shaping (matras, conjuncts like क्ष/त्र/ज्ञ)
+// must be done by the browser text engine. Embedding a Devanagari font with
+// pdf-lib/fontkit was tested and breaks shaping (misplaced ि, missing Latin),
+// so each A4 page is laid out as HTML, rendered with html2canvas, and placed
+// into a jsPDF file. Works the same on phone and desktop; the downloaded
+// file is a normal PDF that can be shared on WhatsApp / printed anywhere.
+import type { Question } from "./types";
+import { commonMistake } from "./mistake";
+
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const PAGE_W = 794; // A4 at 96dpi
+const PAGE_H = 1123;
+const PAD = 52;
+const CONTENT_H = PAGE_H - PAD * 2;
+
+function headerHtml(title: string, answerKey: boolean): string {
+  return `
+  <div style="text-align:center;">
+    <div style="color:#0A2E6E;font-size:34px;font-weight:900;letter-spacing:2px;line-height:1.1;">STUDY POINT</div>
+    <div style="color:#B8860B;font-size:15px;font-weight:700;letter-spacing:9px;margin-top:4px;">AKBARNAGAR</div>
+    <div style="height:4px;border-radius:2px;background:linear-gradient(to right,#0A2E6E 65%,#FFD93D 65%);margin:12px 0 16px;"></div>
+    <div style="color:#0A2E6E;font-size:20px;font-weight:700;margin-bottom:18px;">${answerKey ? "DPP — Answer Key" : `DPP — ${esc(title)}`}</div>
+  </div>`;
+}
+
+function questionHtml(q: Question, i: number, answerKey: boolean): string {
+  const options = q.type === "mcq" && q.options
+    ? `<div style="margin:4px 0 0 28px;">${q.options.map((o, j) =>
+        `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${esc(o)}</span>`).join("")}</div>`
+    : "";
+  const key = answerKey
+    ? `<div style="margin:4px 0 0 28px;"><div><strong>Answer:</strong> ${esc(q.answer)}</div><div>${esc(q.solutionHi)}</div><div style="color:#8a5a00;">${esc(commonMistake(q))}</div></div>`
+    : "";
+  return `<div style="margin-bottom:18px;"><div><strong>${i + 1}.</strong> ${esc(q.textHi)}</div>${options}${key}</div>`;
+}
+
+export async function downloadDppPdf(args: {
+  title: string;
+  questions: Question[];
+  answerKey?: boolean;
+  filename: string;
+}): Promise<void> {
+  const { title, questions, filename } = args;
+  const answerKey = Boolean(args.answerKey);
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+    import("html2canvas"),
+    import("jspdf"),
+  ]);
+
+  // Off-screen A4-width stage. position:fixed + left:-10000 keeps it out of
+  // view without display:none (which would break height measurement).
+  const stage = document.createElement("div");
+  stage.style.cssText =
+    `position:fixed;left:-10000px;top:0;width:${PAGE_W}px;background:#fff;color:#000;` +
+    `font-family:'Noto Sans Devanagari','Nirmala UI',system-ui,sans-serif;` +
+    `font-size:17px;line-height:1.65;`;
+  document.body.appendChild(stage);
+  try {
+    if (document.fonts?.ready) await document.fonts.ready;
+
+    // Measure header + each question, then pack whole questions into pages
+    // (a question is never cut across two pages).
+    const measure = document.createElement("div");
+    measure.style.cssText = `width:${PAGE_W - PAD * 2}px;`;
+    measure.innerHTML =
+      `<div data-block="header">${headerHtml(title, answerKey)}</div>` +
+      questions.map((q, i) => `<div data-block="q">${questionHtml(q, i, answerKey)}</div>`).join("");
+    stage.appendChild(measure);
+    const blocks = Array.from(measure.children) as HTMLElement[];
+    const heights = blocks.map((b) => b.offsetHeight);
+    const headerH = heights[0] ?? 0;
+
+    const pages: number[][] = []; // question indexes per page
+    let current: number[] = [];
+    let used = headerH; // first page carries the header
+    questions.forEach((_, i) => {
+      const h = heights[i + 1] ?? 60;
+      if (current.length && used + h > CONTENT_H) {
+        pages.push(current);
+        current = [];
+        used = 0;
+      }
+      current.push(i);
+      used += h;
+    });
+    if (current.length || !pages.length) pages.push(current);
+    stage.removeChild(measure);
+
+    const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    for (let p = 0; p < pages.length; p++) {
+      const page = document.createElement("div");
+      page.style.cssText =
+        `width:${PAGE_W}px;height:${PAGE_H}px;padding:${PAD}px;box-sizing:border-box;background:#fff;overflow:hidden;`;
+      page.innerHTML =
+        (p === 0 ? headerHtml(title, answerKey) : "") +
+        pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey)).join("");
+      stage.appendChild(page);
+      const canvas = await html2canvas(page, {
+        scale: 2, backgroundColor: "#ffffff", logging: false,
+      });
+      stage.removeChild(page);
+      if (p > 0) pdf.addPage();
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
+    }
+    pdf.save(filename);
+  } finally {
+    stage.remove();
+  }
+}
+
+export const dppPdfFilename = (title: string, answerKey = false) =>
+  `${answerKey ? "DPP-Answer-Key" : "DPP"}-${title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "Maths"}.pdf`;

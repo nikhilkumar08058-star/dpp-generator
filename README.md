@@ -1,5 +1,19 @@
 # DPP Generator — Study Point Akbarnagar
 
+**Main flow (Get DPP PDF):** Home par bada **"Get DPP PDF"** card hai —
+1. Chapter/topic chuno, 2. Generate dabao, 3. **Download DPP PDF** (asli .pdf
+file, print dialog nahi). Answer Key alag PDF hai (solution + aam galti).
+Har chapter (15 chapter / 52 topic) me 4 DPP: **Basic** (70% basic + 30%
+medium), **Medium** (30/50/20), **Advance** (20% medium + 80% advance),
+**Mixed** (10+10+10, mile-jule). **Revision mix** default ON: 30 me se 24 is
+chapter ke + 6 pichle chapters ke. Sawal aasan se mushkil; Medium/Advance/
+Mixed me 3-5 soch wale sawal (ulta sawal, galti pakdo, pattern/logic, asli
+zindagi, "kyon" saboot). **Weekly Test PDF** button bhi hai. **DPP History**
+me pure saal ka record (chapter, level, date, count) aur purana PDF dobara
+download. Dobara DPP banane par naye sawal, purana repeat kabhi nahi.
+Paper par sirf STUDY POINT + AKBARNAGAR + "DPP — chapter" header hai;
+marks/time/name nahi.
+
 **Language:** Website UI default **English** hai. Upar **"WhatsApp Hindi"** button
 se Roman Hindi (jaise "DPP banao", "Bina login bhi chalega") me badal sakte hain,
 phir "English" button se wapas. DPP ke sawal Hindi-medium hi rehte hain

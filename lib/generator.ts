@@ -209,6 +209,119 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `कुल परिणाम 6, अनुकूल ${fav}, इसलिए प्रायिकता = ${fav}/6।` }; },
   ],
 };
+
+// Thinking-forcing templates: reverse, galti pakdo (find the mistake),
+// pattern/logic, real-life reasoning, two-concept mix and "kyon" (why) proofs.
+// Aim: child's thinking level, not just calculation. Weighted in heavily at
+// Medium/Advance/Mixed (difficulty >= 3 in generateQuestions).
+const THINKING_TEMPLATES: Record<string, Template[]> = {
+  ch01: [
+    (r, d) => { const h = ri(r, 4, 12), a = h * ri(r, 3, 7), b = h * ri(r, 4, 9);
+      return { topicId: "ch01-hcf-lcm", answer: `HCF ${gcd(a,b)}, LCM ${(a*b)/gcd(a,b)}`,
+        textHi: `गलती पकड़ो: एक विद्यार्थी ने HCF(${a}, ${b}) = ${h + 2} लिखा और कहा "दोनों में भाग जाता है, इसलिए यही HCF है।" उसकी सोच में गलती कहाँ है? सही HCF और LCM निकालकर कारण लिखिए।`,
+        textEn: `Find the mistake in HCF claim for ${a}, ${b}; give correct HCF/LCM.`,
+        solutionHi: `सिर्फ़ भाग जाना काफ़ी नहीं, HCF सबसे बड़ा उभयनिष्ठ भाजक होता है। HCF(${a}, ${b}) = ${gcd(a,b)}, LCM = ${(a*b)/gcd(a,b)}।` }; },
+    (r) => { const n = pick(r, [6, 10, 14, 15, 21]);
+      return { topicId: "ch01-fta", answer: `${n} के अभाज्य गुणनखंड अद्वितीय हैं`,
+        textHi: `उल्टा सोचो: अगर किसी संख्या के अभाज्य गुणनखंड दो अलग-अलग तरीकों से मिल सकते, तो HCF-LCM वाले सवालों में क्या गड़बड़ हो जाती? ${n} का उदाहरण लेकर "क्यों" समझाइए।`,
+        textEn: `Why must prime factorisation be unique? Explain with ${n}.`,
+        solutionHi: `अंकगणित की आधारभूत प्रमेय कहती है गुणनखंड (क्रम छोड़कर) एक ही होता है; वरना HCF/LCM के दो अलग उत्तर आते और गणित का नियम टूट जाता।` }; },
+  ],
+  ch02: [
+    (r, d) => { const a = ri(r, 2, 8), b = ri(r, 3, 9);
+      return { topicId: "ch02-zeros-coeff", answer: `x² − ${a+b}x + ${a*b}`,
+        textHi: `उल्टा सवाल: बहुपद के शून्यक ${a} और ${b} हैं, पर बहुपद गायब है। बहुपद वापस बनाइए और सोचकर बताइए — क्या शून्यक वही रहते हुए कोई और बहुपद भी बन सकता है? क्यों?`,
+        textEn: `Reverse: zeroes ${a}, ${b}; rebuild polynomial, is it unique?`,
+        solutionHi: `(x−${a})(x−${b}) = x² − ${a+b}x + ${a*b}। इसका कोई भी अचर गुणज (जैसे 2 गुना) भी वही शून्यक देगा, इसलिए बहुपद अद्वितीय नहीं है।` }; },
+  ],
+  ch03: [
+    (r, d) => { const x = ri(r, 4, 14), y = ri(r, 3, 11);
+      return { topicId: "ch03-word", answer: `x=${x}, y=${y}`,
+        textHi: `सोच वाला सवाल: दो संख्याओं का योग ${x+y} है। अगर बड़ी संख्या छोटी की दोगुनी से ${x-2*y} ${x-2*y>=0?"ज़्यादा":"कम"} हो, तो संख्याएँ निकालिए। पहले सोचिए — उत्तर धनात्मक आएगा या नहीं, कैसे पता चलेगा?`,
+        textEn: `Sum ${x+y}, relation between numbers; solve and predict sign.`,
+        solutionHi: `x + y = ${x+y}, x = 2y + (${x-2*y}) हल करने पर y = ${y}, x = ${x}।` }; },
+  ],
+  ch04: [
+    (r, d) => { const a = ri(r, 2, 9), b = ri(r, 3, 10);
+      return { topicId: "ch04-discriminant", answer: `मूल ${a}, ${b}`,
+        textHi: `गलती पकड़ो: विद्यार्थी ने x² − ${a+b}x + ${a*b} = 0 के मूल ${a+b} और ${a*b} लिख दिए। उसने गुणांक को ही मूल समझ लिया — सही मूल निकालिए और बताइए जाँच कैसे करोगे कि मूल सही हैं।`,
+        textEn: `Find mistake: roots claimed as coefficients; correct roots + check.`,
+        solutionHi: `गुणनखंड (x−${a})(x−${b}) = 0, मूल ${a} और ${b}। जाँच: योग ${a+b}, गुणनफल ${a*b} — दोनों गुणांकों से मिलते हैं।` }; },
+  ],
+  ch05: [
+    (r, d) => { const a = ri(r, 4, 18), dd = ri(r, 3, 9), n = ri(r, 7, 14);
+      const term = a + (n-1)*dd;
+      return { topicId: "ch05-nth", answer: `${n}वाँ पद`,
+        textHi: `पैटर्न सोचो: श्रेढ़ी ${a}, ${a+dd}, ${a+2*dd}, … में ${term} कौन-सा पद है? अब उल्टा सोचो — क्या ${term+1} भी इस श्रेढ़ी का पद हो सकता है? कारण सहित बताइए, सिर्फ़ हिसाब नहीं।`,
+        textEn: `Which term is ${term}; can ${term+1} be a term? Why?`,
+        solutionHi: `${term} = ${a} + (${n}-1)×${dd}, इसलिए ${n}वाँ पद। ${term+1} के लिए (${term+1}-${a})/${dd} पूर्णांक नहीं आता, इसलिए वह पद नहीं हो सकता।` }; },
+  ],
+  ch06: [
+    (r) => { const k = pick(r, [2,3,4]);
+      return { topicId: "ch06-criteria", answer: `क्षेत्रफल ${k*k} गुना`,
+        textHi: `सोचो और कारण दो: दो समरूप त्रिभुजों की भुजाओं का अनुपात 1:${k} है। एक विद्यार्थी कहता है क्षेत्रफल भी 1:${k} होगा। वह कहाँ गलत है? असली अनुपात निकालकर समझाइए।`,
+        textEn: `Similar triangles side ratio 1:${k}; why is area ratio not 1:${k}?`,
+        solutionHi: `क्षेत्रफल भुजा के वर्ग के अनुपात में बढ़ता है, इसलिए अनुपात 1:${k*k} होगा, 1:${k} नहीं।` }; },
+  ],
+  ch07: [
+    (r, d) => { const x = ri(r, 1, 9), y = ri(r, 1, 9);
+      return { topicId: "ch07-section", answer: `(${2*x}, ${2*y}) के आसपास सोच`,
+        textHi: `उल्टा सवाल: रेखाखंड का एक सिरा (0, 0) और मध्य-बिंदु (${x}, ${y}) है। दूसरा सिरा निकालिए। सोचकर बताइए — मध्य-बिंदु से सिरा निकालने में दोगुना क्यों करना पड़ता है?`,
+        textEn: `Reverse midpoint: one end (0,0), midpoint (${x},${y}); other end?`,
+        solutionHi: `मध्य-बिंदु दोनों सिरों का औसत है, इसलिए दूसरा सिरा = (2×${x}−0, 2×${y}−0) = (${2*x}, ${2*y})।` }; },
+  ],
+  ch08: [
+    (r) => { const ang = pick(r, [30, 45, 60]);
+      return { topicId: "ch08-identities", answer: "1",
+        textHi: `"क्यों" वाला सवाल: sin²${ang}° + cos²${ang}° हमेशा 1 ही क्यों आता है, कोण बदलने पर भी? पाइथागोरस प्रमेय से जोड़कर कारण लिखिए, सिर्फ़ मान रखकर नहीं।`,
+        textEn: `Why is sin²θ+cos²θ always 1? Link with Pythagoras.`,
+        solutionHi: `sinθ = लंब/कर्ण, cosθ = आधार/कर्ण; वर्गों का योग = (लंब²+आधार²)/कर्ण² = कर्ण²/कर्ण² = 1 (पाइथागोरस)।` }; },
+  ],
+  ch09: [
+    (r) => { const h = pick(r, [10, 20, 30]);
+      return { topicId: "ch09-height-distance", answer: "कोण बढ़ेगा",
+        textHi: `असली ज़िंदगी की सोच: ${h} मीटर ऊँची मीनार की ओर चलते जाने पर शिखर का उन्नयन कोण बढ़ेगा या घटेगा? बिना हिसाब किए कारण से बताइए, फिर tan से जाँच कीजिए।`,
+        textEn: `Walking towards a ${h} m tower: elevation angle up or down? Why?`,
+        solutionHi: `पास आने पर दूरी घटती है, tan(कोण) = ऊँचाई/दूरी बढ़ता है, इसलिए कोण बढ़ेगा।` }; },
+  ],
+  ch10: [
+    (r) => { const rad = pick(r, [5, 7, 10]);
+      return { topicId: "ch10-two-tangents", answer: "दोनों बराबर",
+        textHi: `"क्यों" सोचो: वृत्त (त्रिज्या ${rad} सेमी) के बाहर के एक ही बिंदु से खींची दो स्पर्श रेखाएँ हमेशा बराबर क्यों होती हैं? सर्वांगसम त्रिभुज की सोच से कारण लिखिए।`,
+        textEn: `Why are two tangents from one external point always equal?`,
+        solutionHi: `दोनों समकोण त्रिभुजों में कर्ण उभयनिष्ठ और त्रिज्या बराबर है, इसलिए त्रिभुज सर्वांगसम हैं और स्पर्श रेखाएँ बराबर हैं।` }; },
+  ],
+  ch12: [
+    (r) => { const rad = pick(r, [7, 14]);
+      return { topicId: "ch12-sector", answer: "दोगुना",
+        textHi: `सोच वाला सवाल: त्रिज्या ${rad} सेमी वाले वृत्त में त्रिज्यखंड का कोण दोगुना कर दें तो क्षेत्रफल कितना गुना होगा? और त्रिज्या दोगुनी कर दें तो? दोनों में अंतर क्यों है — कारण लिखिए।`,
+        textEn: `Sector: angle doubled vs radius doubled — area change and why.`,
+        solutionHi: `कोण दोगुना → क्षेत्रफल दोगुना (रैखिक)। त्रिज्या दोगुनी → क्षेत्रफल चार गुना, क्योंकि सूत्र में r² आता है।` }; },
+  ],
+  ch13: [
+    (r) => { const rad = pick(r, [3, 5, 7]);
+      return { topicId: "ch13-conversion", answer: "आयतन वही रहता है",
+        textHi: `असली सोच: त्रिज्या ${rad} सेमी के गोले को पिघलाकर बेलन बनाया गया। विद्यार्थी कहता है "आकार बदला तो आयतन भी बदलेगा।" वह कहाँ गलत है? आयतन संरक्षण से समझाइए।`,
+        textEn: `Melting a sphere into a cylinder: does volume change? Why not?`,
+        solutionHi: `पिघलाने में पदार्थ वही रहता है, सिर्फ़ आकार बदलता है, इसलिए आयतन बराबर रहता है — इसी बराबरी से नई ऊँचाई निकलती है।` }; },
+  ],
+  ch14: [
+    (r, d) => { const vals = [ri(r,5,12), ri(r,10,18), ri(r,15,25), ri(r,60,90)];
+      const mean = round2(vals.reduce((a,b)=>a+b,0)/4);
+      return { topicId: "ch14-mean", answer: String(mean),
+        textHi: `सोचो: चार विद्यार्थियों के अंक ${vals.join(", ")} हैं, माध्य ${mean} आया। क्या माध्य से कक्षा की असली हालत पता चलती है? एक बहुत बड़े अंक ने माध्य को कैसे खींचा — कारण सहित लिखिए।`,
+        textEn: `Mean of ${vals.join(", ")}: does it reflect the class? Outlier effect.`,
+        solutionHi: `माध्य ${mean} है, पर तीन अंक इससे बहुत नीचे हैं; एक बड़ा अंक (${vals[3]}) माध्य को ऊपर खींच देता है, इसलिए माध्य अकेला हालत नहीं बताता।` }; },
+  ],
+  ch15: [
+    (r) => { const red = ri(r, 2, 6), blue = ri(r, 2, 6);
+      return { topicId: "ch15-theoretical", answer: `${red}/${red+blue}`,
+        textHi: `गलती पकड़ो: थैले में ${red} लाल, ${blue} नीली गेंदें हैं। विद्यार्थी कहता है "लाल की प्रायिकता ${red}/${blue} है।" गलती कहाँ है? सही प्रायिकता निकालिए और बताइए प्रायिकता 1 से बड़ी क्यों नहीं हो सकती।`,
+        textEn: `Find mistake in probability ${red}/${blue}; correct value, why ≤1.`,
+        solutionHi: `हर में कुल गेंदें (${red+blue}) आती हैं, सिर्फ़ नीली नहीं। सही प्रायिकता ${red}/${red+blue} है; अनुकूल ≤ कुल, इसलिए प्रायिकता ≤ 1।` }; },
+  ],
+};
+
 // Enrichment templates (labelled separately, never mixed silently)
 TEMPLATES["enrichment"] = [
   (r, d) => { const n = ri(r, 5, 12 + d * 2), sum = (n * (n + 1)) / 2;
@@ -243,11 +356,17 @@ export function generateQuestions(args: {
   let attempts = 0;
   for (const difficulty of slots.slice(0, config.count)) {
     let placed = false;
-    while (!placed && attempts < config.count * 60) {
-      attempts++;
+    let slotAttempts = 0;
+    while (!placed && slotAttempts < 400) {
+      attempts++; slotAttempts++;
       const useEnrichment = config.layer === "enrichment";
       const chapter = pick(r, chapters);
-      const pool = useEnrichment ? TEMPLATES["enrichment"] : (TEMPLATES[chapter.id] ?? []);
+      const basePool = TEMPLATES[chapter.id] ?? [];
+      const thinkPool = THINKING_TEMPLATES[chapter.id] ?? [];
+      // Medium/Advance/Mixed: about half the questions force thinking.
+      const pool = useEnrichment ? TEMPLATES["enrichment"]
+        : difficulty >= 3 && thinkPool.length && r() < 0.5 ? thinkPool
+        : [...basePool, ...thinkPool];
       if (!pool.length) break;
       const draft = pick(r, pool)(r, difficulty);
       if (args.topicIds?.length && !args.topicIds.includes(draft.topicId)) continue;
