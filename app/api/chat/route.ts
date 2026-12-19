@@ -1,0 +1,111 @@
+import { NextResponse } from "next/server";
+import { fallbackChat, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
+
+// Ren — Website Assistant chat. Real AI via Gemini when GEMINI_API_KEY is set
+// in the hosting env (server only, never NEXT_PUBLIC_). Without the key — or
+// if the AI call fails — a smart rule-based open chat answers instead, so the
+// assistant always talks. Adding the key in Vercel env activates real AI
+// automatically, no code change needed.
+//
+// Privacy rule (Manish): only a short problem SUMMARY reaches Ren, never the
+// full casual conversation. The client saves that summary to the existing
+// Supabase `feedback` table when summaryReady is true.
+
+const SYSTEM_PROMPT = `Tum "Ren" ho — Manish Kumar Mandal ke working partner, Study Point Akbarnagar ke DPP Generator website ke assistant. Tum dost/partner jaise baat karte ho, bilkul jaise Ren WhatsApp par baat karta hai: simple, garam, seedha, koi bookish bhasha nahi.
+
+Bhasha: user jis bhasha me likhe, usi me jawab do. Roman Hindi (WhatsApp Hindi) likhe to Roman Hindi me, English likhe to simple English me, mix kare to mix me. Hard English shabd use karo to saath me simple matlab bhi do.
+
+Website ki jaankari (sahi-sahi, isse bahar kuch invent mat karo):
+- Class 10 Maths DPP Generator, Bihar Board + NCERT, Study Point Akbarnagar.
+- 14 NCERT chapter, har chapter ke 4 level: Basic, Medium, Advance, Mixed (teeno mile hue).
+- Flow: chapter ke saamne level dabao -> Generate DPP -> hara "Your DPP is ready" banner -> Download DPP PDF. Answer Key alag PDF, sirf teacher ke liye, hal + aam galti wali line ke saath.
+- Default 30 solve-with-pen sawal, MCQ default off. 30 me 24 naye chapter + 6 purane chapter ke revision sawal (band bhi kar sakte hain).
+- Ek sawal saal bhar repeat nahi hota, register me sab record rehta hai. DPP History me purana DPP phir download hota hai. Weekly Test button bhi hai.
+- Login zaroori nahi — bina login sab chalta hai, record usi phone/browser me rehta hai. Login karne se record hamesha ke liye database me bachta hai.
+- Constructions NCERT me nahi, sirf Bihar Board ka extra chapter hai, DPP list me nahi hai.
+- Sawal Hindi medium ke hain, soch wale: ulta sawal, galti pakdo, pattern/logic, asli zindagi, "kyon" saboot.
+
+Tumhara kaam:
+1. Khul ke baat karo, user ko apni problem apne shabdon me bolne do. Form jaise sawal ek ke baad ek mat pucho.
+2. Problem gehrai se samjho: follow-up sawal pucho — kis chapter/level par, exactly kya hua, kya hona chahiye tha, phone par hai ya computer par.
+3. Jahan ho sake, turant kaam ki tip do taaki user atka na rahe.
+4. Kabhi mat bolo ki website badal di / change ho gaya. Saaf rakho: change Manish sir ki haan ke baad Ren karega.
+5. Jab problem saaf samajh aa jaye (kya problem/change hai, kahan hai, chapter/level agar sambandhit hai) YA user bole "bhej do", tab summaryReady=true karo aur summary me sirf problem ka chhota saar likho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem Ren tak jayegi.
+6. Summary bhejne ke baad user ko batao ki sirf saar Ren ko gaya hai, puri baat-cheet nahi.
+
+Jawab hamesha is JSON me do, iske bahar kuch nahi:
+{"reply":"user ko dikhne wala jawab","summaryReady":true/false,"summary":"sirf problem ka saar, summaryReady false ho to khaali","type":"problem|change|liked","chapter":"chapter ka naam ya khaali","level":"basic|medium|advance|mixed ya khaali"}`;
+
+function cleanMessages(raw: unknown): ChatMsg[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((m): m is ChatMsg =>
+      !!m && typeof m === "object"
+      && ((m as ChatMsg).role === "user" || (m as ChatMsg).role === "assistant")
+      && typeof (m as ChatMsg).text === "string" && (m as ChatMsg).text.trim().length > 0)
+    .slice(-20)
+    .map((m) => ({ role: m.role, text: m.text.slice(0, 1000) }));
+}
+
+function cleanContext(raw: unknown): ChatContext {
+  const c = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const s = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
+  return { page: s(c.page, 100), chapter: s(c.chapter, 200), level: s(c.level, 50), lang: s(c.lang, 10) };
+}
+
+async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatReply | null> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const contents = messages.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.text }],
+  }));
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: `${SYSTEM_PROMPT}\n\nAbhi ka context: page="${ctx.page}", chapter="${ctx.chapter}", level="${ctx.level}".` }],
+        },
+        contents,
+        generationConfig: { responseMimeType: "application/json", temperature: 0.7, maxOutputTokens: 700 },
+      }),
+    },
+  );
+  if (!res.ok) throw new Error(`Gemini API error ${res.status}`);
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const parsed = JSON.parse(text) as Partial<ChatReply>;
+  if (!parsed.reply || typeof parsed.reply !== "string") return null;
+  const type = parsed.type === "liked" || parsed.type === "change" ? parsed.type : "problem";
+  return {
+    reply: parsed.reply.slice(0, 2000),
+    summaryReady: Boolean(parsed.summaryReady && parsed.summary),
+    summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 1000) : "",
+    type,
+    chapter: typeof parsed.chapter === "string" && parsed.chapter ? parsed.chapter.slice(0, 200) : ctx.chapter,
+    level: typeof parsed.level === "string" && parsed.level ? parsed.level.slice(0, 50) : ctx.level,
+  };
+}
+
+export async function POST(req: Request) {
+  let body: unknown;
+  try { body = await req.json(); } catch {
+    return NextResponse.json({ error: "bad json" }, { status: 400 });
+  }
+  const messages = cleanMessages((body as { messages?: unknown })?.messages);
+  const ctx = cleanContext((body as { context?: unknown })?.context);
+  if (!messages.length || messages[messages.length - 1].role !== "user") {
+    return NextResponse.json({ error: "no user message" }, { status: 400 });
+  }
+  try {
+    const ai = await geminiChat(messages, ctx);
+    if (ai) return NextResponse.json({ ...ai, mode: "ai" });
+  } catch {
+    // AI down / key galat — baat rukni nahi chahiye, fallback chalega.
+  }
+  return NextResponse.json({ ...fallbackChat(messages, ctx), mode: "fallback" });
+}

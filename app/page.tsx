@@ -840,8 +840,8 @@ export default function Home() {
           {feedbackError && <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm">
             {L("Feedback list could not load — feedback.sql may still need to run in Supabase. ","Feedback list nahi khuli — Supabase me feedback.sql chalana baki ho sakta hai. ")}{feedbackError}</p>}
           {!feedbackList.length && !feedbackError && <p className="card text-slate-500">
-            {L("No feedback yet. When someone sends from the Feedback button, it will appear here with date, type and message.",
-                "Abhi koi feedback nahi aaya hai. Koi Feedback button se bhejega to date, type aur baat ke saath yahan dikhega.")}</p>}
+            {L("No feedback yet. When someone reports a problem in the Ren chat, it will appear here with date, type and message.",
+                "Abhi koi feedback nahi aaya hai. Koi Ren chat se problem batayega to date, type aur baat ke saath yahan dikhega.")}</p>}
           {feedbackList.map((f) => (
             <div key={f.id} className="card">
               <div className="flex flex-wrap gap-2 text-xs">

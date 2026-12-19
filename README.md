@@ -14,15 +14,19 @@ download. Dobara DPP banane par naye sawal, purana repeat kabhi nahi.
 Paper par sirf STUDY POINT + AKBARNAGAR + "DPP — chapter" header hai;
 marks/time/name nahi.
 
-**Feedback / Website Assistant:** Neeche **"Feedback / Apni baat batao"**
-button hai. Dabane par Website Assistant baat-cheet karke poochta hai — kahan
-atke, kya kami lagi, kya change chahiye — keyword par turant tip bhi deta hai
-(download, login, sawal mushkil/aasan, repeat, chapter). Puri baat-cheet
-Supabase `feedback` table me save hoti hai; logged-in teacher ko website me
-**"Feedback received"** section me date/type/message ke saath dikhti hai.
-Guest/student dusron ka feedback nahi dekh sakte. Assistant khud website
-nahi badalta — change sirf Manish ki haan ke baad hota hai. Chalane ke liye
-ek baar Supabase SQL Editor me `supabase/feedback.sql` chalana hai.
+**Ren — Website Assistant (chatbot):** Neeche gol **"Ren se baat karo"**
+chat button hai. Dabane par WhatsApp jaisi chat khulti hai — koi form nahi,
+user khul ke apni problem apne shabdon me bolta hai, Ren follow-up puch
+kar gehrai se samajhta hai aur turant tip bhi deta hai. **Sirf problem ka
+chhota saar (summary)** Supabase `feedback` table me save hokar Ren/Manish
+tak jata hai — puri casual baat-cheet kabhi save nahi hoti. Logged-in
+teacher ko **"Feedback received"** section me date/type/summary dikhta hai;
+guest/student dusron ka feedback nahi dekh sakte. Assistant khud website
+nahi badalta — change sirf Manish ki haan ke baad hota hai. Asli AI ke liye
+Vercel env me `GEMINI_API_KEY` (server-only) dalte hi chat Gemini se chalne
+lagta hai, code badalna nahi padta; key na ho to smart rule-based chat wahi
+baat-cheet karta hai. Feedback save ke liye ek baar Supabase SQL Editor me
+`supabase/feedback.sql` chalana hai (live par chal chuka hai).
 
 **Language:** Website UI default **English** hai. Upar **"WhatsApp Hindi"** button
 se Roman Hindi (jaise "DPP banao", "Bina login bhi chalega") me badal sakte hain,

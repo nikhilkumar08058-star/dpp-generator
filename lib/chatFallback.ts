@@ -1,0 +1,151 @@
+// Smart rule-based open chat — used when GEMINI_API_KEY is not set (and as
+// a safety net if the AI call fails). It talks freely like Ren, asks a
+// follow-up to understand the problem deeply, and only when the problem is
+// clear does it produce a short SUMMARY. Only that summary is saved for
+// Ren/Manish — casual baat-cheet is never stored.
+
+import type { FeedbackType } from "./feedback";
+
+export interface ChatMsg { role: "user" | "assistant"; text: string }
+export interface ChatContext { page: string; chapter: string; level: string; lang: string }
+export interface ChatReply {
+  reply: string;
+  summaryReady: boolean;
+  summary: string;
+  type: FeedbackType;
+  chapter: string;
+  level: string;
+}
+
+const CHAPTERS = [
+  "Real Numbers", "Polynomials", "Pair of Linear Equations", "Quadratic Equations",
+  "Arithmetic Progressions", "Triangles", "Coordinate Geometry",
+  "Introduction to Trigonometry", "Applications of Trigonometry", "Circles",
+  "Areas Related to Circles", "Surface Areas and Volumes", "Statistics",
+  "Probability", "Constructions",
+];
+const CHAPTER_HINTS: [RegExp, string][] = [
+  [/real number|vastavik/i, "Real Numbers"],
+  [/polynomial|bahupad/i, "Polynomials"],
+  [/linear|rekhik/i, "Pair of Linear Equations"],
+  [/quadratic|dwighat/i, "Quadratic Equations"],
+  [/arithmetic progression|\bap\b|samantar/i, "Arithmetic Progressions"],
+  [/triangle|tribhuj/i, "Triangles"],
+  [/coordinate|nirdeshank/i, "Coordinate Geometry"],
+  [/trigonometry|trikonmiti|height.*distance|unchai/i, "Introduction to Trigonometry"],
+  [/circles? area|vritt.*kshetra/i, "Areas Related to Circles"],
+  [/circles?|vritt/i, "Circles"],
+  [/surface|volume|aayatan|kshetrafal/i, "Surface Areas and Volumes"],
+  [/statistics|sankhyiki|mean|median|mode/i, "Statistics"],
+  [/probability|prayikta/i, "Probability"],
+  [/construction|rachna/i, "Constructions"],
+];
+
+function isRomanHindi(text: string): boolean {
+  return /\b(hai|nahi|kya|kahan|kaise|mera|mujhe|batao|kar|raha|rahi|chahiye|bhai|boss|theek|achha|bahut|sawal|banao|bhej|ho|gaya|karo|wala|wali|mein|par|se|ko|aur|bhi|toh|matlab|dikha|aaya)\b/i.test(text)
+    || /[\u0900-\u097F]/.test(text);
+}
+
+function detectChapter(text: string, fallback: string): string {
+  for (const [re, name] of CHAPTER_HINTS) if (re.test(text)) return name;
+  const found = CHAPTERS.find((c) => text.toLowerCase().includes(c.toLowerCase()));
+  return found || fallback || "";
+}
+
+function detectLevel(text: string, fallback: string): string {
+  const t = text.toLowerCase();
+  if (/basic/.test(t)) return "basic";
+  if (/advance|advanced/.test(t)) return "advance";
+  if (/mixed|mix/.test(t)) return "mixed";
+  if (/medium|board level/.test(t)) return "medium";
+  return fallback || "";
+}
+
+function detectType(text: string): FeedbackType {
+  const t = text.toLowerCase();
+  if (/achha laga|bahut badhiya|\bgreat\b|excellent|superb|pasand|\blove\b|\bnice\b|\bmast\b|dhanyavaad|thank/.test(t)
+      && !/nahi|problem|kami|change|chahiye|mushkil/.test(t)) return "liked";
+  if (/change chahiye|badal|add karo|jodo|hona chahiye|kar do|feature|suggestion|idea hai|rakho|hatao/.test(t)) return "change";
+  return "problem";
+}
+
+function tipFor(text: string, hi: boolean): string {
+  const t = text.toLowerCase();
+  if (/download|pdf|file/.test(t)) return hi
+    ? "Ek tip abhi ke liye: Generate ke baad hara 'Your DPP is ready' banner aata hai, wahi Download DPP PDF button hai. WhatsApp ke andar download atke to link copy karke Chrome me kholo, wahan pakka chalega."
+    : "Quick tip: after Generate, the green 'Your DPP is ready' banner has the Download DPP PDF button. If download sticks inside WhatsApp, copy the link and open it in Chrome.";
+  if (/login|sign|account|password/.test(t)) return hi
+    ? "Waise login ki zaroorat hi nahi hai — bina login website puri chalti hai, DPP bhi banta hai. Login sirf record hamesha bachane ke liye hai."
+    : "By the way, login is not needed at all — everything works without it. Login only saves your record permanently.";
+  if (/mushkil|hard|tough|kathin|difficult/.test(t)) return hi
+    ? "Sawal zyada mushkil lage to Basic level try karo, board ke hisaab se Medium sahi rehta hai. Advance sabse tough hai, soch wale sawalon ke liye."
+    : "If questions feel too hard, try Basic; Medium is board level. Advance is the toughest, for thinking questions.";
+  if (/aasan|easy|halka|simple/.test(t)) return hi
+    ? "Aur tough chahiye to Advance ya Mixed lo — unme ulta sawal, galti pakdo aur pattern wale soch-sawal zyada hain."
+    : "For tougher practice, take Advance or Mixed — more reverse, find-the-mistake and pattern thinking questions.";
+  if (/repeat|dobara|wahi sawal|same/.test(t)) return hi
+    ? "Register me har sawal likha rehta hai, isliye wahi sawal saal bhar repeat nahi hona chahiye. Agar repeat dikha hai to ye pakadne wali baat hai."
+    : "Every question is recorded in the register, so the same question should never repeat in the year. If you saw one, that is worth fixing.";
+  if (/constructions|rachna|chapter nahi|missing/.test(t)) return hi
+    ? "NCERT ke saare 14 chapter list me hain. Constructions sirf Bihar Board me hai, isliye DPP list me abhi nahi rakha."
+    : "All 14 NCERT chapters are listed. Constructions is Bihar Board only, so it is not in the DPP list yet.";
+  if (/generate|ban nahi|button|kaam nahi|chal nahi|atak/.test(t)) return hi
+    ? "Tareeka ye hai: chapter ke saamne level (Basic/Medium/Advance/Mixed) dabao, phir Generate DPP. Ready banner aur Download button turant neeche aa jata hai."
+    : "The flow is: tap a level (Basic/Medium/Advance/Mixed) beside the chapter, then Generate DPP. The ready banner and Download button appear right below.";
+  if (/answer key|jawab|solution|hal/.test(t)) return hi
+    ? "Answer Key alag PDF me milti hai, teacher ke liye — usme hal ke saath aam galti wali line bhi hai."
+    : "The Answer Key is a separate PDF for the teacher, with solutions and a common-mistake line.";
+  return "";
+}
+
+const isGreetingOnly = (t: string) =>
+  /^((hi|hello|hey|namaste|namaskar|bhai|boss|ren|kaise ho|kya haal|good (morning|evening|afternoon))[\s!.]*){1,3}$/i.test(t.trim());
+
+const wantsSend = (t: string) =>
+  /bhej do|bhej dijiye|send it|send karo|bas itna|itna hi|summary|note kar lo|likh lo|done|ho gaya bas/i.test(t);
+
+/** One open-chat turn. `messages` includes the latest user message last. */
+export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
+  const userMsgs = messages.filter((m) => m.role === "user");
+  const last = userMsgs[userMsgs.length - 1]?.text ?? "";
+  const allUserText = userMsgs.map((m) => m.text).join(" ");
+  const hi = isRomanHindi(allUserText) || ctx.lang === "wa";
+  const chapter = detectChapter(allUserText, ctx.chapter);
+  const level = detectLevel(allUserText, ctx.level);
+  const type = detectType(allUserText);
+  const base = { summary: "", summaryReady: false, type, chapter, level };
+
+  if (isGreetingOnly(last) && userMsgs.length === 1) {
+    return { ...base, reply: hi
+      ? "Namaste boss! Main Ren hoon, website wala. Khul ke batao — DPP banane me kahan atke, kya kami lagi, ya kya change chahiye? Jaise mujhse WhatsApp par baat karte ho, waise hi bolo."
+      : "Hello! I am Ren, from the website side. Talk freely — where did you get stuck making a DPP, what shortcoming did you feel, or what change do you want?" };
+  }
+
+  const substantive = userMsgs.filter((m) => !isGreetingOnly(m.text));
+  const enoughDetail = substantive.length >= 2 || wantsSend(last)
+    || (substantive.length === 1 && last.trim().length >= 140);
+
+  if (!enoughDetail) {
+    const tip = tipFor(last, hi);
+    const followUp = type === "liked"
+      ? (hi ? "Sun kar achha laga! Ek baat aur batao — sabse zyada kya kaam aaya, aur koi ek cheez jo aur behtar ho sakti hai?"
+            : "Glad to hear it! Tell me one more thing — what helped you most, and one thing that could still be better?")
+      : (hi ? `Samajh raha hoon. Thoda aur khul ke batao taaki main sahi pakad sakun — ye kis chapter/level par hua${chapter ? ` (abhi tum ${chapter}${level ? `, ${level}` : ""} par ho, wahi hai kya)` : ""}, aur exactly kya hua ya kya hona chahiye tha?`
+            : `I am getting it. Tell me a little more so I catch it exactly — which chapter/level was it${chapter ? ` (you are on ${chapter}${level ? `, ${level}` : ""} — is that the one)` : ""}, and what exactly happened or what should have happened?`);
+    return { ...base, reply: [tip, followUp].filter(Boolean).join("\n\n") };
+  }
+
+  // Problem is clear — make ONLY a short summary for Ren. Casual baat stays here.
+  const clean = substantive.map((m) => m.text.trim()).join(" ").replace(/\s+/g, " ").slice(0, 600);
+  const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
+  const summary = `[${typeLabel}] ${clean}`
+    + (chapter ? ` | Chapter: ${chapter}` : "")
+    + (level ? ` | Level: ${level}` : "")
+    + (ctx.page ? ` | Page: ${ctx.page}` : "");
+  return {
+    ...base, summaryReady: true, summary,
+    reply: hi
+      ? "Pakad liya boss, baat saaf ho gayi. Maine sirf problem ka saar Ren ko bhej diya hai — hamari puri baat-cheet nahi jayegi. Website main khud nahi badal sakta, change Manish sir ki haan ke baad Ren karega. Aur kuch hai to khul ke bolo, main yahi hoon."
+      : "Got it clearly. I have sent only a short summary of the problem to Ren — our full conversation stays here. I cannot change the website myself; Ren will make the change after Manish sir's approval. Anything else, just say it freely.",
+  };
+}
