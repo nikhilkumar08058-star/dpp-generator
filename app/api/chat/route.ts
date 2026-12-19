@@ -76,10 +76,34 @@ function cleanContext(raw: unknown): ChatContext {
   return { page: s(c.page, 100), chapter: s(c.chapter, 200), level: s(c.level, 50), lang: s(c.lang, 10) };
 }
 
+function parseAiJson(text: string): Partial<ChatReply> | null {
+  // Model kabhi ```json fence me lapet deta hai, kabhi aage-peeche kuch
+  // likh deta hai — fence hatao, pehla {...} hissa pakdo.
+  let t = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const start = t.indexOf("{");
+  const end = t.lastIndexOf("}");
+  if (start >= 0 && end > start) t = t.slice(start, end + 1);
+  try {
+    return JSON.parse(t) as Partial<ChatReply>;
+  } catch {
+    return null;
+  }
+}
+
 async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatReply | null> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) {
+    console.warn("[chat] GEMINI_API_KEY env missing — fallback chalega");
+    return null;
+  }
+  // GEMINI_MODEL env set ho to wahi pehle, warna 2.5 -> 2.0 -> 1.5 kram me.
+  // Ek model fail ho (quota, naam, region) to agla try karo, baat ruke nahi.
+  const models = [...new Set([
+    process.env.GEMINI_MODEL?.trim(),
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+  ].filter(Boolean) as string[])];
   const contents = messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [
@@ -88,34 +112,72 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
       ...(m.image ? [{ inlineData: { mimeType: m.image.mimeType, data: m.image.data } }] : []),
     ],
   }));
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: `${SYSTEM_PROMPT}\n\nAbhi ka context: page="${ctx.page}", chapter="${ctx.chapter}", level="${ctx.level}".` }],
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: `${SYSTEM_PROMPT}\n\nAbhi ka context: page="${ctx.page}", chapter="${ctx.chapter}", level="${ctx.level}".` }],
+            },
+            contents,
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.7,
+              // 700 kam padta tha: 2.5-flash ke thinking token bhi isi
+              // hisse se katte hain, JSON aadha reh kar parse fail hota tha
+              // aur chup-chaap fallback aa jata tha. Ab 1500 + thinking band.
+              maxOutputTokens: 1500,
+              ...(model.startsWith("gemini-2.5")
+                ? { thinkingConfig: { thinkingBudget: 0 } }
+                : {}),
+            },
+          }),
         },
-        contents,
-        generationConfig: { responseMimeType: "application/json", temperature: 0.7, maxOutputTokens: 700 },
-      }),
-    },
-  );
-  if (!res.ok) throw new Error(`Gemini API error ${res.status}`);
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  const parsed = JSON.parse(text) as Partial<ChatReply>;
-  if (!parsed.reply || typeof parsed.reply !== "string") return null;
-  const type = parsed.type === "liked" || parsed.type === "change" ? parsed.type : "problem";
-  return {
-    reply: parsed.reply.slice(0, 2000),
-    summaryReady: Boolean(parsed.summaryReady && parsed.summary),
-    summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 1000) : "",
-    type,
-    chapter: typeof parsed.chapter === "string" && parsed.chapter ? parsed.chapter.slice(0, 200) : ctx.chapter,
-    level: typeof parsed.level === "string" && parsed.level ? parsed.level.slice(0, 50) : ctx.level,
-  };
+      );
+      if (!res.ok) {
+        const errBody = (await res.text().catch(() => "")).slice(0, 500);
+        console.error(`[chat] Gemini ${model} HTTP ${res.status}: ${errBody}`);
+        continue;
+      }
+      const data = await res.json().catch(() => null);
+      const candidate = data?.candidates?.[0];
+      const parts: Array<{ text?: string }> = candidate?.content?.parts ?? [];
+      const text = parts.map((p) => p?.text ?? "").join("");
+      if (!text) {
+        // Blocked / safety / MAX_TOKENS par candidate khaali aa sakta hai.
+        console.error(
+          `[chat] Gemini ${model} empty reply: finishReason=${candidate?.finishReason ?? "?"} ` +
+          `blockReason=${data?.promptFeedback?.blockReason ?? "?"} ` +
+          `usage=${JSON.stringify(data?.usageMetadata ?? {})}`,
+        );
+        continue;
+      }
+      const parsed = parseAiJson(text);
+      if (!parsed?.reply || typeof parsed.reply !== "string") {
+        console.error(
+          `[chat] Gemini ${model} JSON parse fail, finishReason=${candidate?.finishReason ?? "?"}: ` +
+          text.slice(0, 300),
+        );
+        continue;
+      }
+      const type = parsed.type === "liked" || parsed.type === "change" ? parsed.type : "problem";
+      return {
+        reply: parsed.reply.slice(0, 2000),
+        summaryReady: Boolean(parsed.summaryReady && parsed.summary),
+        summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 1000) : "",
+        type,
+        chapter: typeof parsed.chapter === "string" && parsed.chapter ? parsed.chapter.slice(0, 200) : ctx.chapter,
+        level: typeof parsed.level === "string" && parsed.level ? parsed.level.slice(0, 50) : ctx.level,
+      };
+    } catch (err) {
+      console.error(`[chat] Gemini ${model} call fail:`, err instanceof Error ? err.message : String(err));
+    }
+  }
+  return null;
 }
 
 export async function POST(req: Request) {
@@ -131,8 +193,11 @@ export async function POST(req: Request) {
   try {
     const ai = await geminiChat(messages, ctx);
     if (ai) return NextResponse.json({ ...ai, mode: "ai" });
-  } catch {
+    console.warn("[chat] saare Gemini model fail — fallback jawab ja raha hai");
+  } catch (err) {
     // AI down / key galat — baat rukni nahi chahiye, fallback chalega.
+    // Par wajah server log me dikhegi, chup-chaap nahi.
+    console.error("[chat] geminiChat unexpected fail:", err instanceof Error ? err.message : String(err));
   }
   return NextResponse.json({ ...fallbackChat(messages, ctx), mode: "fallback" });
 }
