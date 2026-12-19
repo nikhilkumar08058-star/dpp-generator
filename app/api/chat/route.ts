@@ -100,9 +100,9 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
   // Ek model fail ho (quota, naam, region) to agla try karo, baat ruke nahi.
   const models = [...new Set([
     process.env.GEMINI_MODEL?.trim(),
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
     "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
   ].filter(Boolean) as string[])];
   const contents = messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
