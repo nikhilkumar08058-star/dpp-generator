@@ -280,7 +280,7 @@ export async function submitAttempt(
   });
   if (error) {
     if (/submit_attempt|function/i.test(error.message))
-      throw new Error("जवाब जाँच वाला हिस्सा (submit_attempt) database में अभी नहीं जुड़ा है — schema_patch_auth.sql चलाना बाकी है।");
+      throw new Error("Answer checking is not connected in the database yet — schema_patch_auth.sql still needs to run.");
     throw err(error);
   }
   const row = Array.isArray(data) ? data[0] : data;

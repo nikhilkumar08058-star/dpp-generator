@@ -1,5 +1,10 @@
 # DPP Generator — Study Point Akbarnagar
 
+**Language:** Website UI default **English** hai. Upar **"WhatsApp Hindi"** button
+se Roman Hindi (jaise "DPP banao", "Bina login bhi chalega") me badal sakte hain,
+phir "English" button se wapas. DPP ke sawal Hindi-medium hi rehte hain
+(Class 10 Bihar Board) — sirf website ke label/button ki bhasha badli hai.
+
 Class 10 गणित (Maths) के लिए DPP (रोज़ की practice) बनाने वाली website.
 बिहार बोर्ड + NCERT, हिंदी माध्यम, उन्नत (Enrichment) सवाल अलग label के साथ.
 

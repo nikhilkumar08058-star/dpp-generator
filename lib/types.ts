@@ -7,19 +7,19 @@ export type QuestionType = "solve" | "mcq" | "assertion_reason" | "case_based" |
 export type Difficulty = 1 | 2 | 3 | 4 | 5; // Foundation, Board Standard, Advanced, Olympiad Foundation, IIT Foundation
 export type QuestionStatus = "generated" | "approved" | "used" | "rejected" | "quarantined" | "archived";
 
-export const DIFFICULTY_LABELS: Record<Difficulty, { hi: string; en: string }> = {
-  1: { hi: "नींव (Foundation)", en: "Foundation" },
-  2: { hi: "बोर्ड स्तर (Board Standard)", en: "Board Standard" },
-  3: { hi: "उन्नत (Advanced)", en: "Advanced" },
-  4: { hi: "ओलंपियाड नींव (Olympiad Foundation)", en: "Olympiad Foundation" },
-  5: { hi: "IIT नींव (IIT Foundation)", en: "IIT Foundation" },
+export const DIFFICULTY_LABELS: Record<Difficulty, { wa: string; en: string }> = {
+  1: { wa: "Neenv (Foundation)", en: "Foundation" },
+  2: { wa: "Board Level", en: "Board Standard" },
+  3: { wa: "Advanced", en: "Advanced" },
+  4: { wa: "Olympiad Neenv", en: "Olympiad Foundation" },
+  5: { wa: "IIT Neenv", en: "IIT Foundation" },
 };
-export const PROGRESS_LABELS: Record<ProgressStatus, { hi: string; en: string }> = {
-  not_started: { hi: "शुरू नहीं", en: "Not Started" },
-  in_progress: { hi: "चल रहा है", en: "In Progress" },
-  completed: { hi: "पढ़ाकर ख़त्म", en: "Completed" },
-  revision: { hi: "दोहराव", en: "Revision" },
-  paused: { hi: "रुका हुआ", en: "Paused" },
+export const PROGRESS_LABELS: Record<ProgressStatus, { wa: string; en: string }> = {
+  not_started: { wa: "Shuru nahi", en: "Not Started" },
+  in_progress: { wa: "Chal raha hai", en: "In Progress" },
+  completed: { wa: "Padha diya", en: "Completed" },
+  revision: { wa: "Revision", en: "Revision" },
+  paused: { wa: "Ruka hua", en: "Paused" },
 };
 
 export interface Topic { id: string; nameHi: string; nameEn: string; layer: CurriculumLayer; commonCore: boolean }

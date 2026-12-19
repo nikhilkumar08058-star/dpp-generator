@@ -1,18 +1,18 @@
-// Hindi first, English toggle (founder rule: simple spoken Hindi, hard words explained).
-export type Lang = "hi" | "en";
+// English default; WhatsApp Hindi (Roman Hindi) toggle. UI only — DPP questions stay Hindi-medium.
+export type Lang = "en" | "wa";
 export const STR = {
-  title: { hi: "DPP Generator — कक्षा 10 गणित", en: "DPP Generator — Class 10 Maths" },
-  subtitle: { hi: "Study Point, अकबरनगर · बिहार बोर्ड + NCERT", en: "Study Point, Akbarnagar · Bihar Board + NCERT" },
-  teacher: { hi: "शिक्षक", en: "Teacher" }, student: { hi: "विद्यार्थी", en: "Student" },
-  progress: { hi: "पढ़ाई की प्रगति", en: "Teaching Progress" },
-  builder: { hi: "DPP बनाइए", en: "Build DPP" },
-  bank: { hi: "सवाल बैंक", en: "Question Bank" },
-  schedule: { hi: "आगे का कार्यक्रम", en: "Schedule" },
-  practice: { hi: "ऑनलाइन अभ्यास", en: "Online Practice" },
-  results: { hi: "परिणाम और कमज़ोर अध्याय", en: "Results & Weak Chapters" },
-  print: { hi: "छापने वाला पेपर", en: "Print Paper" },
-  answerKey: { hi: "उत्तर कुंजी (अलग)", en: "Answer Key (separate)" },
-  demoNote: { hi: "अभी demo mode है — data इसी phone/browser में रहता है। Supabase जोड़ने पर data हमेशा के लिए सुरक्षित रहेगा और विद्यार्थी अपने phone से login कर सकेंगे।",
-    en: "Demo mode — data stays in this browser. Connect Supabase for permanent storage and student logins." },
+  title: { en: "DPP Generator — Class 10 Maths", wa: "DPP Generator — Class 10 Maths" },
+  subtitle: { en: "Study Point, Akbarnagar · Bihar Board + NCERT", wa: "Study Point, Akbarnagar · Bihar Board + NCERT" },
+  teacher: { en: "Teacher", wa: "Teacher" }, student: { en: "Student", wa: "Student" },
+  progress: { en: "Teaching Progress", wa: "Padhai ki Progress" },
+  builder: { en: "Build DPP", wa: "DPP Banao" },
+  bank: { en: "Question Bank", wa: "Sawal Bank" },
+  schedule: { en: "Schedule", wa: "Aage ka Plan" },
+  practice: { en: "Online Practice", wa: "Online Practice" },
+  results: { en: "Results & Weak Chapters", wa: "Result aur Kamzor Chapter" },
+  print: { en: "Print Paper", wa: "Print Paper" },
+  answerKey: { en: "Answer Key (separate)", wa: "Answer Key (alag)" },
+  demoNote: { en: "Works fully without login — build, print and practise DPPs. Login only to save your record permanently.",
+    wa: "Bina login bhi pura chalega — DPP banao, print karo, practice karo. Login sirf record hamesha bachane ke liye hai." },
 } as const;
 export const tr = (lang: Lang, k: keyof typeof STR) => STR[k][lang];

@@ -272,8 +272,8 @@ export function generateQuestions(args: {
   const insufficient = approved < config.count;
   return { questions: out, insufficient,
     message: insufficient
-      ? `पर्याप्त नए (बिना दोहराव वाले) सवाल नहीं मिले: ${config.count} चाहिए थे, ${approved} तैयार हुए। पुराना सवाल चुपचाप दोबारा नहीं दिया गया है — नया chapter/topic चुनिए, Gemini key जोड़िए, या शिक्षक से नए pattern जुड़वाइए।`
-      : `${approved} सवाल तैयार हैं — सभी जाँच (syllabus, जवाब, हल, duplicate) पास करके approved हुए हैं।` };
+      ? `Not enough new (non-repeating) questions: needed ${config.count}, ready ${approved}. Old questions were NOT repeated silently — pick a new chapter/topic or add new patterns.`
+      : `${approved} questions ready — all checks passed (syllabus, answer, solution, duplicate).` };
 }
 function distractors(n: number): string[] {
   return [String(n + 1), String(Math.max(0, n - 1)), String(n * 2)].filter((v, i, a) => a.indexOf(v) === i).slice(0, 3);

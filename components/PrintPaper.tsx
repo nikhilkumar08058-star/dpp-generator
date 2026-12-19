@@ -8,16 +8,16 @@ export function PrintPaper({ title, questions, answerKey = false }: {
       <h1>STUDY POINT</h1>
       <h2>AKBARNAGAR</h2>
       <div className="print-rule" />
-      <div className="print-title">{answerKey ? "DPP — उत्तर कुंजी" : `DPP — ${title}`}</div>
+      <div className="print-title">{answerKey ? "DPP — Answer Key" : `DPP — ${title}`}</div>
       {questions.map((q, i) => (
         <div key={q.id} className="print-q">
           <p><strong>{i + 1}.</strong> {q.textHi}</p>
           {q.type === "mcq" && q.options && (
-            <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">{"(कखगघ)"[j] ?? j + 1} {o}</span>)}</p>
+            <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">{"(abcd)"[j] ?? j + 1} {o}</span>)}</p>
           )}
           {answerKey && (
             <div className="ml-6 mt-1">
-              <p><strong>उत्तर:</strong> {q.answer}</p>
+              <p><strong>Answer:</strong> {q.answer}</p>
               <p>{q.solutionHi}</p>
             </div>
           )}
