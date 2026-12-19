@@ -1,5 +1,5 @@
 // Smart rule-based open chat — used when GEMINI_API_KEY is not set (and as
-// a safety net if the AI call fails). It talks freely like Ren, asks a
+// a safety net if the AI call fails). It talks freely like a dost/partner, asks a
 // follow-up to understand the problem deeply, and only when the problem is
 // clear does it produce a short SUMMARY. Only that summary is saved for
 // Ren/Manish — casual baat-cheet is never stored.
@@ -117,8 +117,8 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
 
   if (isGreetingOnly(last) && userMsgs.length === 1) {
     return { ...base, reply: hi
-      ? "Namaste boss! Main Ren hoon, website wala. Khul ke batao — DPP banane me kahan atke, kya kami lagi, ya kya change chahiye? Jaise mujhse WhatsApp par baat karte ho, waise hi bolo."
-      : "Hello! I am Ren, from the website side. Talk freely — where did you get stuck making a DPP, what shortcoming did you feel, or what change do you want?" };
+      ? "Namaste boss! Main Study Dost hoon, website wala. Khul ke batao — DPP banane me kahan atke, kya kami lagi, ya kya change chahiye? Jaise mujhse WhatsApp par baat karte ho, waise hi bolo."
+      : "Hello! I am Study Dost, from the website side. Talk freely — where did you get stuck making a DPP, what shortcoming did you feel, or what change do you want?" };
   }
 
   const substantive = userMsgs.filter((m) => !isGreetingOnly(m.text));

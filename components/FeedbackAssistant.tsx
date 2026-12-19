@@ -6,8 +6,8 @@ import {
 import { fallbackChat, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
 import type { Lang } from "@/lib/i18n";
 
-// Ren — Website Assistant: open chatbot, WhatsApp jaisi baat-cheet. Koi form
-// nahi, koi step nahi — user khul ke apni problem bolta hai, Ren samajhta
+// Study Dost — Website Assistant: open chatbot, WhatsApp jaisi baat-cheet. Koi form
+// nahi, koi step nahi — user khul ke apni problem bolta hai, Study Dost samajhta
 // hai, follow-up puchta hai, tip deta hai. Sirf problem ka SAAR (summary)
 // Ren/Manish tak jata hai (Supabase feedback table) — puri casual baat-cheet
 // kabhi save nahi hoti. Real AI /api/chat se aata hai jab GEMINI_API_KEY
@@ -17,6 +17,30 @@ interface Bubble extends ChatMsg { time: string; note?: boolean }
 
 const nowTime = () =>
   new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+
+/** Study Dost character — dost jaisa teacher chehra, navy/gold. */
+function StudyDostAvatar({ size = 44 }: { size?: number }) {
+  return (
+    <span className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 64 64" width={size} height={size} role="img" aria-label="Study Dost"
+        className="rounded-full" style={{ background: "#FFD93D" }}>
+        <path d="M8 64c2-11 12-16 24-16s22 5 24 16z" fill="#0A2E6E" />
+        <path d="M26 49l6 7 6-7-6-2z" fill="#FFD93D" />
+        <circle cx="32" cy="30" r="17" fill="#F2C49B" />
+        <path d="M15 29c-1-11 7-18 17-18s18 7 17 18c-3-7-8-9-17-9s-14 2-17 9z" fill="#2B2118" />
+        <circle cx="25.5" cy="31" r="2.1" fill="#2B2118" />
+        <circle cx="38.5" cy="31" r="2.1" fill="#2B2118" />
+        <path d="M25 38c2.5 3 11.5 3 14 0" fill="none" stroke="#2B2118" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="20.5" cy="36" r="2.6" fill="#F0A868" opacity="0.75" />
+        <circle cx="43.5" cy="36" r="2.6" fill="#F0A868" opacity="0.75" />
+        <rect x="44" y="46" width="13" height="15" rx="2" fill="#FFFFFF" stroke="#0A2E6E" strokeWidth="2" transform="rotate(8 50 53)" />
+        <path d="M47 51h7M47 55h7" stroke="#0A2E6E" strokeWidth="1.6" strokeLinecap="round" transform="rotate(8 50 53)" />
+      </svg>
+      <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white" style={{ background: "#25D366" }} />
+    </span>
+  );
+}
 
 export function FeedbackAssistant(props: {
   lang: Lang; page: string; chapter: string; level: string;
@@ -33,8 +57,8 @@ export function FeedbackAssistant(props: {
   const greet = (): Bubble => ({
     role: "assistant", time: nowTime(),
     text: L(
-      "Hello boss, I am Ren — the website one. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
-      "Namaste boss, main Ren hoon — website wala. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
+      "Hello boss, I am Study Dost — the website one. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
+      "Namaste boss, main Study Dost hoon — website wala. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
   });
 
   function start() {
@@ -97,7 +121,7 @@ export function FeedbackAssistant(props: {
       // Server tak baat na pahunche to bhi chat rukegi nahi.
       reply = fallbackChat(history, ctx);
     }
-    // Thoda sa typing wala ehsaas, Ren ki tarah soch kar jawab.
+    // Thoda sa typing wala ehsaas, dost ki tarah soch kar jawab.
     await new Promise((r) => setTimeout(r, 450));
     setTyping(false);
     setMsgs((m) => [...m, { role: "assistant", text: reply.reply, time: nowTime() }]);
@@ -113,34 +137,26 @@ export function FeedbackAssistant(props: {
 
   return (
     <>
-      {/* Floating round chat button — Ren avatar ke saath */}
-      <button onClick={start} aria-label={L("Talk to Ren — Website Assistant", "Ren se baat karo — Website Assistant")}
+      {/* Floating round chat button — Study Dost character ke saath */}
+      <button onClick={start} aria-label={L("Talk to Study Dost — Website Assistant", "Study Dost se baat karo — Website Assistant")}
         className="fixed bottom-[150px] right-3 z-50 flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 shadow-card lg:bottom-6 lg:right-6"
         style={{ background: "#0A2E6E" }}>
-        <span className="relative flex h-11 w-11 items-center justify-center rounded-full text-xl font-black"
-          style={{ background: "#FFD93D", color: "#0A2E6E" }}>
-          R
-          <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white" style={{ background: "#25D366" }} />
-        </span>
+        <StudyDostAvatar />
         <span className="text-left leading-tight">
-          <span className="block text-[15px] font-bold text-white">{L("Talk to Ren", "Ren se baat karo")}</span>
+          <span className="block text-[15px] font-bold text-white">{L("Talk to Study Dost", "Study Dost se baat karo")}</span>
           <span className="block text-xs" style={{ color: "#B9D2F5" }}>{L("Website Assistant", "Website Assistant")}</span>
         </span>
       </button>
 
       {open && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center"
-          role="dialog" aria-modal="true" aria-label="Ren — Website Assistant">
+          role="dialog" aria-modal="true" aria-label="Study Dost — Website Assistant">
           <div className="flex h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl shadow-card sm:h-[640px] sm:max-h-[92dvh] sm:rounded-3xl">
-            {/* Chat header — navy/gold, Ren avatar */}
+            {/* Chat header — navy/gold, Study Dost character */}
             <div className="hero flex items-center gap-3 px-4 py-3">
-              <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl font-black"
-                style={{ background: "#FFD93D", color: "#0A2E6E" }}>
-                R
-                <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white" style={{ background: "#25D366" }} />
-              </span>
+              <StudyDostAvatar />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[17px] font-black text-white">Ren — Website Assistant</p>
+                <p className="truncate text-[17px] font-black text-white">Study Dost — Website Assistant</p>
                 <p className="text-[13px]" style={{ color: "#B9D2F5" }}>
                   {typing ? L("typing…", "likh raha hai…") : L("online • replies instantly", "online • turant jawab")}
                 </p>
@@ -173,7 +189,7 @@ export function FeedbackAssistant(props: {
               ))}
               {typing && (
                 <div className="flex justify-start">
-                  <div className="flex items-center gap-1 rounded-xl bg-white px-3 py-2.5 shadow-sm" aria-label={L("Ren is typing", "Ren likh raha hai")}>
+                  <div className="flex items-center gap-1 rounded-xl bg-white px-3 py-2.5 shadow-sm" aria-label={L("Study Dost is typing", "Study Dost likh raha hai")}>
                     {[0, 1, 2].map((d) => (
                       <span key={d} className="h-2 w-2 animate-bounce rounded-full bg-slate-400"
                         style={{ animationDelay: `${d * 0.15}s` }} />
@@ -198,7 +214,7 @@ export function FeedbackAssistant(props: {
             <div className="flex items-end gap-2 px-3 py-2.5" style={{ background: "#F0F0F0" }}>
               <textarea ref={inputRef} rows={1} value={draft}
                 className="max-h-28 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-3 text-[15px] shadow-sm focus:outline-none"
-                placeholder={L("Message Ren…", "Ren ko message karo…")}
+                placeholder={L("Message Study Dost…", "Study Dost ko message karo…")}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(draft); }

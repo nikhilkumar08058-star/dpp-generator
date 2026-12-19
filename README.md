@@ -14,9 +14,9 @@ download. Dobara DPP banane par naye sawal, purana repeat kabhi nahi.
 Paper par sirf STUDY POINT + AKBARNAGAR + "DPP — chapter" header hai;
 marks/time/name nahi.
 
-**Ren — Website Assistant (chatbot):** Neeche gol **"Ren se baat karo"**
+**Study Dost — Website Assistant (chatbot):** Neeche gol **"Study Dost se baat karo"**
 chat button hai. Dabane par WhatsApp jaisi chat khulti hai — koi form nahi,
-user khul ke apni problem apne shabdon me bolta hai, Ren follow-up puch
+user khul ke apni problem apne shabdon me bolta hai, Study Dost follow-up puch
 kar gehrai se samajhta hai aur turant tip bhi deta hai. **Sirf problem ka
 chhota saar (summary)** Supabase `feedback` table me save hokar Ren/Manish
 tak jata hai — puri casual baat-cheet kabhi save nahi hoti. Logged-in
