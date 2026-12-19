@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Brand palette lives in lib/theme.ts (poster navy + gold). */
+body { background: #F4F7FC; color: #12233F; @apply antialiased; }
+.btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-gold; }
+.btn-primary { @apply btn text-white shadow-card; background: linear-gradient(135deg, #0B3D91, #0A2E6E); }
+.btn-primary:hover { background: linear-gradient(135deg, #0A2E6E, #06204E); }
+.btn-gold { @apply btn text-brand-dark shadow-card; background: #FFD93D; }
+.btn-gold:hover { background: #F5C518; }
+.btn-ghost { @apply btn border bg-white hover:bg-brand-light; border-color: #DCE6F5; color: #0A2E6E; }
+.card { @apply rounded-2xl border bg-white p-5 shadow-card; border-color: #DCE6F5; }
+.input { @apply w-full rounded-xl border px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-brand-bright; border-color: #C9D8F2; }
+.badge { @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.hero { background: linear-gradient(135deg, #06204E 0%, #0A2E6E 55%, #0B3D91 100%); }
+.logo-main { color: #fff; font-weight: 900; letter-spacing: .04em; line-height: 1; }
+.logo-sub { color: #FFD93D; font-weight: 700; letter-spacing: .55em; }
+.gold-rule { height: 4px; border-radius: 2px; background: linear-gradient(to right, #FFD93D, #F5C518); }
+
+/* Print paper — header only, bigger font, normal typed look, brand palette.
+   STUDY POINT navy, AKBARNAGAR letterspaced dark-gold (readable on white),
+   navy/gold rule. No marks/time/name/instructions on the paper. */
+.print-paper { font-size: 13pt; line-height: 1.65; color: #000; background: #fff; }
+.print-paper h1 { color: #0A2E6E; font-size: 26pt; letter-spacing: 2px; text-align: center; margin: 0; font-weight: 900; }
+.print-paper h2 { color: #B8860B; font-size: 12pt; letter-spacing: 8px; text-align: center; margin: 2px 0 6px; font-weight: 700; }
+.print-rule { height: 4px; background: linear-gradient(to right, #0A2E6E 65%, #FFD93D 65%); margin: 8px 0 14px; border-radius: 2px; }
+.print-title { text-align: center; font-size: 15pt; font-weight: 700; margin-bottom: 16px; color: #0A2E6E; }
+.print-q { break-inside: avoid; margin-bottom: 14px; }
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0; padding: 12mm; }
+  @page { size: A4; margin: 10mm; }
+}
+
+/* 2026 edtech patterns: sidebar (desktop) + bottom-nav (phone), big tap targets */
+.nav-item { @apply flex items-center gap-3 rounded-xl px-4 py-3 font-semibold text-left w-full transition min-h-[48px]; }
+.nav-item:hover { background: #E8EFFA; }
+.nav-item.active { background: linear-gradient(135deg,#0B3D91,#0A2E6E); color:#fff; box-shadow: 0 6px 16px rgba(10,46,110,.25); }
+.bottom-nav { @apply fixed bottom-0 left-0 right-0 z-40 flex justify-around border-t bg-white/95 backdrop-blur px-1 py-1 lg:hidden; border-color:#DCE6F5; }
+.bottom-nav button { @apply flex flex-col items-center gap-0.5 rounded-xl px-2 py-2 text-[11px] font-semibold min-w-[56px] min-h-[52px] justify-center; }
+.bottom-nav button.active { background:#0A2E6E; color:#FFD93D; }
+.stat-card { @apply card flex flex-col gap-1; }
+.progress-track { @apply h-3 w-full overflow-hidden rounded-full; background:#E8EFFA; }
+.progress-fill { height:100%; border-radius:9999px; background:linear-gradient(to right,#0B3D91,#FFD93D); transition:width .6s ease; }
+.ladder-step { @apply rounded-xl px-3 py-2 text-sm font-semibold text-white; }
+.empty-state { @apply card text-center py-10 text-slate-500; }
+.sticky-action { @apply lg:sticky lg:bottom-4 z-30; }
+.skeleton { @apply animate-pulse rounded-xl; background:#E8EFFA; }
+@media (max-width:1023px){ body{ padding-bottom:76px; } }

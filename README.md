@@ -1,0 +1,146 @@
+# DPP Generator — Study Point Akbarnagar
+
+Class 10 गणित (Maths) के लिए DPP (रोज़ की practice) बनाने वाली website.
+बिहार बोर्ड + NCERT, हिंदी माध्यम, उन्नत (Enrichment) सवाल अलग label के साथ.
+
+**सबसे ज़रूरी बात:** बिना कोई account बनाए भी website चलती है (demo mode —
+data उसी browser में रहता है). असली इस्तेमाल के लिए नीचे के कदम से Supabase
+जोड़िए, तब data हमेशा सुरक्षित रहेगा और विद्यार्थी अपने phone से login करेंगे.
+
+---
+
+## इसमें क्या-क्या है (Features)
+
+- **शिक्षक / विद्यार्थी** — दो अलग भूमिका (role). विद्यार्थी को उत्तर कुंजी और
+  सवाल बैंक नहीं दिखता.
+- **पढ़ाई की प्रगति** — बिहार बोर्ड के 15 अध्याय, NCERT अध्याय संख्या साथ में.
+  हर topic: शुरू नहीं / चल रहा है / पढ़ाकर ख़त्म / दोहराव / रुका हुआ.
+  "पढ़ाकर ख़त्म" सिर्फ़ शिक्षक करेंगे — तारीख़ से अपने-आप नहीं होगा.
+- **DPP बनाइए** — Topic / Revision / Mixed DPP, सवालों की संख्या (default 30),
+  pen से solve वाले सवाल (MCQ default बंद, चाहें तो चालू करें),
+  5 कठिनाई स्तर: नींव, बोर्ड स्तर, उन्नत, ओलंपियाड नींव, IIT नींव — बँटवारा (%) आप तय करें.
+- **सवाल बैंक (हमेशा का record)** — हर सवाल की हालत: generated / approved /
+  used / rejected / quarantined / archived. पुराना record कभी delete नहीं होता.
+- **दोहराव रोक** — exact, structural और semantic (मतलब से मिलता-जुलता) —
+  तीनों जाँच. एक बार इस्तेमाल सवाल दोबारा नहीं आएगा. सवाल कम पड़ें तो साफ़
+  संदेश मिलेगा, चुपचाप repeat कभी नहीं.
+- **जाँच के बाद ही मंज़ूरी** — syllabus, जवाब, पूरा हल, duplicate — सब जाँच
+  पास हो तभी सवाल approved. गड़बड़ वाला सवाल quarantine में रुकेगा, शिक्षक फैसला करेंगे.
+- **आगे का कार्यक्रम** — 7 दिन / 30 दिन / अपनी संख्या. Production में backend
+  अपने-आप आगे के DPP तैयार रखेगा (buffer).
+- **छापने वाला पेपर** — ऊपर सिर्फ़ STUDY POINT / AKBARNAGAR और "DPP — अध्याय".
+  बड़ा font, साफ़ design. उत्तर कुंजी बिल्कुल अलग.
+- **ऑनलाइन अभ्यास** — विद्यार्थी जवाब लिखकर तुरंत जाँच सकते हैं, सही हल दिखेगा.
+- **परिणाम** — अध्याय-वार सही %, 40% से नीचे वाला अध्याय "कमज़ोर" mark होगा.
+- **हिंदी पहले**, English बटन से भाषा बदल सकते हैं. Phone पर app की तरह
+  install भी हो सकती है (PWA).
+
+Design: Study Point poster वाले रंग — गहरा नीला + सुनहरा पीला.
+रंग बदलने हों तो सिर्फ़ `lib/theme.ts` बदलिए. (असली board/logo की photo
+आने पर वहीं से exact रंग मिलाएँगे.)
+
+---
+
+## अपने computer पर चलाना (जाँच के लिए)
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run build      # production build जाँच
+```
+
+---
+
+## असली website बनाना — कदम-दर-कदम (non-coder के लिए)
+
+### कदम 1: Supabase account (database, free से शुरू)
+1. https://supabase.com पर जाकर free account बनाइए (GitHub/Google से).
+2. "New Project" दबाइए, नाम `dpp-generator` रखिए, मज़बूत password बनाकर
+   **अपने पास सुरक्षित रखिए — किसी को chat में मत भेजिए.**
+3. Project बनने के बाद बाईं तरफ़ **SQL Editor** खोलिए.
+4. इस folder की `supabase/schema.sql` file का पूरा text copy करके वहाँ
+   paste कीजिए और **Run** दबाइए. (इससे सारी table, सुरक्षा नियम (RLS)
+   और pgvector duplicate जाँच बन जाएगी.)
+5. फिर `supabase/seed.sql` का text paste करके Run कीजिए.
+   (15 अध्याय और सारे topic भर जाएँगे.)
+6. **Project Settings → API** में जाइए. वहाँ से दो चीज़ें मिलेंगी:
+   - Project URL
+   - `anon` public key
+   - `service_role` key — **यह सबसे गुप्त है, सिर्फ़ server पर रहेगी,
+     कभी किसी को मत दीजिए, chat में बिल्कुल नहीं.**
+
+### कदम 2: Website deploy (Vercel, free से शुरू)
+1. https://vercel.com पर free account बनाइए.
+2. इस code को GitHub पर डालकर Vercel से जोड़िए, या Vercel CLI से deploy कीजिए.
+   (Netlify भी चलेगा — Next.js दोनों पर चलता है.)
+3. Vercel project में **Settings → Environment Variables** में ये डालिए
+   (`.env.example` देखिए):
+   - `NEXT_PUBLIC_SUPABASE_URL` = Supabase Project URL
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = anon key
+   - `SUPABASE_SERVICE_ROLE_KEY` = service_role key (गुप्त)
+   - `CRON_SECRET` = कोई लंबा गुप्त शब्द (अपने मन से)
+   - `GEMINI_API_KEY` = चाहें तो (नीचे देखें), न हो तो भी website चलेगी
+4. Deploy दबाइए. जो link मिलेगा वही website का पता है — वही विद्यार्थियों
+   और client को भेजिए.
+
+### कदम 3: शिक्षक account बनाना
+Supabase → Authentication में अपना email/password बनाइए, फिर SQL Editor में
+अपनी profile को teacher बनाइए (table `profiles`, role = 'teacher').
+विद्यार्थियों के account भी वहीं से बनेंगे; हर विद्यार्थी सिर्फ़ अपना
+परिणाम देखेगा (RLS सुरक्षा).
+
+### कदम 4 (चाहें तो): Gemini से और सवाल
+Google AI Studio से Gemini API key लेकर Vercel में `GEMINI_API_KEY` डालिए.
+**बिना key के भी website पूरी चलती है** — अंदर बने हुए जाँचे-परखे सवाल
+(template) से DPP बनता है. Gemini के सवाल भी वही जाँच पास करके ही आएँगे.
+Key का खर्च Google के नियम से लगेगा — चालू करने से पहले दाम देख लीजिए,
+बिना आपकी हाँ के कुछ चालू नहीं होगा.
+
+### कदम 5 (चाहें तो): SymPy गणित जाँच service
+`services/sympy_verify.py` एक छोटी Python service है जो जवाब की गणितीय
+जाँच करती है. चलाकर उसका पता `SYMPY_SERVICE_URL` में डालिए.
+न चलाएँ तो website के अंदर की जाँच काम करती रहेगी.
+
+### कदम 6 (चाहें तो): अपने-आप आगे के DPP (cron)
+Vercel Cron या Supabase pg_cron से रोज़ `/api/schedule` को बुलाइए
+(`Authorization: Bearer <CRON_SECRET>` के साथ). आगे के 7/30 दिन के DPP
+पहले से तैयार रहेंगे. सवाल कम पड़ें तो सूचना मिलेगी, repeat नहीं होगा.
+
+---
+
+## सुरक्षा के नियम (कभी न तोड़ें)
+
+- कोई key/password chat, screenshot या code में मत डालिए. सिर्फ़ Vercel/
+  Supabase के Environment Variables में.
+- `service_role` key सिर्फ़ server पर. विद्यार्थी को कभी नहीं.
+- असली विद्यार्थियों का data किसी बाहरी AI tool में मत डालिए.
+- Production database में बदलाव/मिटाना सिर्फ़ आपकी स्पष्ट हाँ पर.
+
+## ईमानदार सीमाएँ
+
+- अंदर के template सवाल सही और अलग-अलग हैं, लेकिन सबसे कठिन हाथ के बने
+  HOTS स्तर के लिए समय के साथ नए pattern / Gemini / शिक्षक के सवाल जोड़ने होंगे.
+- Duplicate जाँच बहुत मज़बूत है, फिर भी दुनिया का कोई system हर
+  "मतलब से एक जैसा" सवाल 100% नहीं पकड़ सकता — इसीलिए शक वाला सवाल
+  quarantine में रुकता है, शिक्षक देखते हैं.
+- 2027–28 का official BSEB syllabus अभी confirm नहीं है. जो topic सिर्फ़
+  बिहार/पुरानी किताब में हैं (जैसे रचना, यूक्लिड) उन पर default में सवाल
+  नहीं बनते — official syllabus आने पर चालू करेंगे.
+- Demo mode का data उसी browser में रहता है; browser साफ़ करने से जा सकता है.
+  असली record के लिए Supabase ज़रूरी है.
+
+## Folder की जानकारी
+
+| Folder/File | काम |
+|---|---|
+| `app/` | Website के page और API (`/api/generate`, `/api/validate`, `/api/schedule`, `/api/health`) |
+| `lib/syllabus.ts` | 15 अध्याय, topic, NCERT mapping |
+| `lib/generator.ts` | बिना key के सवाल बनाने वाला (जवाब code से हिसाब करके) |
+| `lib/validation.ts` | मंज़ूरी से पहले की सारी जाँच |
+| `lib/duplicates.ts` | duplicate पकड़ना (exact/structural/semantic) |
+| `lib/gemini.ts` | Gemini जोड़ने की जगह (optional) |
+| `lib/theme.ts` | रंग — बदलना हो तो सिर्फ़ यही file |
+| `supabase/schema.sql` | Database table + सुरक्षा (RLS) + pgvector |
+| `supabase/seed.sql` | अध्याय/topic भरना |
+| `services/sympy_verify.py` | SymPy गणित जाँच (optional) |
+| `docs/CAPABILITY_AND_RISKS.md` | क्या तैयार है, क्या बाकी है, जोखिम |
