@@ -14,11 +14,18 @@ import type { Lang } from "@/lib/i18n";
 // kabhi save nahi hoti. Real AI /api/chat se aata hai jab GEMINI_API_KEY
 // env me ho; na ho to smart rule-based chat wahi kaam karta hai.
 
-interface Bubble extends ChatMsg { time: string; note?: boolean; imageUrl?: string }
+interface Bubble extends ChatMsg { time: string; note?: boolean; imageUrl?: string; imageUrls?: string[] }
 
 interface PendingImage { dataUrl: string; blob: Blob; base64: string }
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // original photo max ~5 MB
+const MAX_PHOTOS = 5; // ek saath zyada se zyada 5 photo
+const CHATS_KEY = "talkme-chats-v1";
+interface ChatSession { id: string; title: string; updatedAt: number; msgs: Bubble[] }
+const stripForStore = (m: Bubble): Bubble => ({
+  role: m.role, text: m.text, time: m.time, ...(m.note ? { note: true } : {}),
+  ...((m.imageUrls?.length || m.imageUrl) ? { hasImage: true, imageCount: m.imageUrls?.length || 1 } : {}),
+});
 const MAX_PHOTO_PX = 1280; // compress karke itna bada rakho, JPEG
 
 /** Photo ko browser me hi chhota karo — upload/AI dono tez, data bhi bache. */
@@ -136,26 +143,79 @@ export function FeedbackAssistant(props: {
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState(false);
   const [savedSummaries, setSavedSummaries] = useState<string[]>([]);
-  const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
+  const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [sessionId, setSessionId] = useState<string>("");
+  const [showHistory, setShowHistory] = useState(false);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [listening, setListening] = useState(false);
+  const [micOk, setMicOk] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const streamTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stoppedRef = useRef(false);
+  const recogRef = useRef<{ stop: () => void } | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   // Bheji gayi photo jo summary ke saath record me jayegi. Summary bante hi
   // upload hokar path summary line me jud jata hai; tab tak yahi rehti hai.
-  const sentPhotoRef = useRef<PendingImage | null>(null);
+  const sentPhotosRef = useRef<PendingImage[]>([]);
 
   const greet = (): Bubble => ({
     role: "assistant", time: nowTime(),
     text: L(
-      "Hello boss, I am Talk Me — I will understand your problem. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Want me to teach you how to use this website / generate a DPP? Just ask, or tap the chip below. You can also attach a photo/screenshot with the 📎 button. Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
-      "Namaste boss, main Talk Me hoon — tumhari problem samjhega. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Website chalana / DPP generate karna sikhna hai to bas bolo, ya neeche wala chip dabao. 📎 button se photo/screenshot bhi bhej sakte ho. Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
+      "Hello boss, I am Talk Me — I will understand your problem. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Want me to teach you how to use this website / generate a DPP? Just ask, or tap the chip below. You can also attach up to 5 photos/screenshots at once with the 📎 button. Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
+      "Namaste boss, main Talk Me hoon — tumhari problem samjhega. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Website chalana / DPP generate karna sikhna hai to bas bolo, ya neeche wala chip dabao. 📎 button se ek saath 5 photo/screenshot tak bhej sakte ho. Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
   });
 
   function start() {
     setOpen(true);
-    if (!msgs.length) setMsgs([greet()]);
+    if (!msgs.length) { setSessionId(String(Date.now())); setMsgs([greet()]); }
     setTimeout(() => inputRef.current?.focus(), 60);
+  }
+
+  // Chat history sirf isi browser me (localStorage) — server/Ren ko nahi
+  // jati. Photo data store nahi hota (bhaari hai), sirf ginti rehti hai.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CHATS_KEY);
+      if (raw) setSessions(JSON.parse(raw) as ChatSession[]);
+    } catch { /* purana kharab data — history khaali se shuru */ }
+    const w = window as unknown as Record<string, unknown>;
+    setMicOk(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+  }, []);
+
+  useEffect(() => {
+    if (!sessionId || !msgs.some((m) => m.role === "user")) return;
+    const title = (msgs.find((m) => m.role === "user" && m.text)?.text || "Photo chat").slice(0, 42);
+    setSessions((prev) => {
+      const next = [{ id: sessionId, title, updatedAt: Date.now(), msgs: msgs.map(stripForStore) },
+        ...prev.filter((x) => x.id !== sessionId)].slice(0, 30);
+      try { localStorage.setItem(CHATS_KEY, JSON.stringify(next)); } catch { /* quota — chat chalti rahegi */ }
+      return next;
+    });
+  }, [msgs, sessionId]);
+
+  function newChat() {
+    stopGenerating();
+    setSessionId(String(Date.now()));
+    setMsgs([greet()]); setDraft(""); setPendingImages([]);
+    setSavedSummaries([]); sentPhotosRef.current = []; setShowHistory(false);
+    setTimeout(() => inputRef.current?.focus(), 60);
+  }
+  function openSession(sess: ChatSession) {
+    stopGenerating();
+    setSessionId(sess.id); setMsgs(sess.msgs); setShowHistory(false);
+    setDraft(""); setPendingImages([]);
+  }
+  function deleteSession(id: string) {
+    setSessions((prev) => {
+      const next = prev.filter((x) => x.id !== id);
+      try { localStorage.setItem(CHATS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+    if (id === sessionId) newChat();
   }
 
   useEffect(() => {
@@ -169,15 +229,13 @@ export function FeedbackAssistant(props: {
     // Photo bheji thi to pehle Storage me save karo, path summary me jodo.
     // Upload fail ho jaye to bhi summary pakka jayega — text kabhi nahi khota.
     let message = reply.summary;
-    const photo = sentPhotoRef.current;
-    if (photo) {
-      try {
-        const path = await uploadFeedbackImage(photo.blob);
-        message += ` | Photo: feedback-images/${path}`;
-      } catch {
-        message += " | Photo chat me bheji thi, record me save nahi ho payi";
-      }
-      sentPhotoRef.current = null;
+    const photos = sentPhotosRef.current;
+    if (photos.length) {
+      const results = await Promise.allSettled(photos.map((ph) => uploadFeedbackImage(ph.blob)));
+      const paths = results.filter((r): r is PromiseFulfilledResult<string> => r.status === "fulfilled").map((r) => r.value);
+      if (paths.length) message += ` | Photos (${paths.length}): ` + paths.map((x) => `feedback-images/${x}`).join(", ");
+      if (paths.length < photos.length) message += ` | ${photos.length - paths.length} photo record me save nahi ho payi`;
+      sentPhotosRef.current = [];
     }
     const input: FeedbackInput = {
       name: "", type: reply.type, message,
@@ -201,54 +259,52 @@ export function FeedbackAssistant(props: {
     }
   }
 
-  async function pickPhoto(file: File | undefined) {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
+  async function pickPhotos(files: FileList | null) {
+    if (!files?.length) return;
+    const room = MAX_PHOTOS - pendingImages.length;
+    if (room <= 0) {
       setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
-        text: L("Only a photo/screenshot can be attached.", "Sirf photo/screenshot hi lag sakti hai.") }]);
+        text: L(`At most ${MAX_PHOTOS} photos at once. Send these first, then add more.`,
+                `Ek saath zyada se zyada ${MAX_PHOTOS} photo. Pehle ye bhej do, phir aur lagao.`) }]);
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
-    if (file.size > MAX_PHOTO_BYTES) {
+    const chosen = Array.from(files).slice(0, room);
+    if (files.length > room) {
       setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
-        text: L("Photo is too big (over 5 MB). Please send a smaller screenshot.",
-                "Photo bahut badi hai (5 MB se zyada). Chhota screenshot bhejo.") }]);
-      return;
+        text: L(`Only first ${room} photo(s) taken — max ${MAX_PHOTOS} at once.`,
+                `Sirf pehli ${room} photo li — ek saath zyada se zyada ${MAX_PHOTOS}.`) }]);
     }
     setPhotoBusy(true);
-    try {
-      setPendingImage(await compressPhoto(file));
-      inputRef.current?.focus();
-    } catch {
-      setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
-        text: L("That photo could not be opened. Try another screenshot.",
-                "Woh photo khuli nahi. Dusra screenshot try karo.") }]);
-    } finally {
-      setPhotoBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
+    const added: PendingImage[] = [];
+    let skipped = 0;
+    for (const file of chosen) {
+      if (!file.type.startsWith("image/") || file.size > MAX_PHOTO_BYTES) { skipped++; continue; }
+      try { added.push(await compressPhoto(file)); } catch { skipped++; }
     }
+    if (added.length) setPendingImages((prev) => [...prev, ...added].slice(0, MAX_PHOTOS));
+    if (skipped) {
+      setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+        text: L(`${skipped} photo(s) skipped — only images up to 5 MB each.`,
+                `${skipped} photo chhod di — sirf photo, har ek 5 MB tak.`) }]);
+    }
+    setPhotoBusy(false);
+    if (fileRef.current) fileRef.current.value = "";
+    inputRef.current?.focus();
   }
 
-  async function send(textRaw: string) {
-    const text = textRaw.trim();
-    const photo = pendingImage;
-    if ((!text && !photo) || typing) return;
-    setDraft("");
-    setPendingImage(null);
-    if (photo) sentPhotoRef.current = photo;
-    const shownText = text || L("📷 Photo/screenshot bheji hai", "📷 Photo/screenshot bheji hai");
-    const history: ChatMsg[] = [
-      ...msgs.filter((m) => !m.note).map(({ role, text: t, imageUrl }) => ({
-        role, text: t, ...(imageUrl ? { hasImage: true } : {}),
-      })),
-      {
-        role: "user", text: shownText,
-        ...(photo ? { hasImage: true, image: { mimeType: "image/jpeg", data: photo.base64 } } : {}),
-      },
-    ];
-    setMsgs((m) => [...m, {
-      role: "user", text, time: nowTime(),
-      ...(photo ? { imageUrl: photo.dataUrl, hasImage: true } : {}),
-    }]);
+  function stopGenerating() {
+    stoppedRef.current = true;
+    abortRef.current?.abort();
+    if (streamTimerRef.current) { clearInterval(streamTimerRef.current); streamTimerRef.current = null; }
+    setTyping(false);
+  }
+
+  /** Jawab lao aur ChatGPT jaise shabd-shabd (streaming feel) dikhao. */
+  async function runReply(history: ChatMsg[]) {
+    stoppedRef.current = false;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setTyping(true);
     const ctx = { page: props.page, chapter: props.chapter, level: props.level, lang: props.lang };
     let reply: ChatReply;
@@ -256,19 +312,126 @@ export function FeedbackAssistant(props: {
       const res = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history, context: ctx }),
+        signal: ctrl.signal,
       });
       if (!res.ok) throw new Error(String(res.status));
       reply = (await res.json()) as ChatReply;
       if (!reply.reply) throw new Error("empty reply");
-    } catch {
-      // Server tak baat na pahunche to bhi chat rukegi nahi.
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError" || stoppedRef.current) {
+        setTyping(false);
+        setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+          text: L("⏹ Stopped. Ask again whenever you want.", "⏹ Rok diya. Jab chaaho phir puch lo.") }]);
+        return;
+      }
       reply = fallbackChat(history, ctx);
     }
-    // Thoda sa typing wala ehsaas, dost ki tarah soch kar jawab.
-    await new Promise((r) => setTimeout(r, 450));
+    if (stoppedRef.current) { setTyping(false); return; }
+    // Streaming feel: jawab shabd-shabd khulta hai, ⏹ se beech me rok sakte ho.
+    const words = reply.reply.split(/(\s+)/);
+    setMsgs((m) => [...m, { role: "assistant", text: "", time: nowTime() }]);
+    await new Promise<void>((resolve) => {
+      let i = 0;
+      streamTimerRef.current = setInterval(() => {
+        if (stoppedRef.current) {
+          if (streamTimerRef.current) clearInterval(streamTimerRef.current);
+          streamTimerRef.current = null; resolve(); return;
+        }
+        i = Math.min(words.length, i + 4);
+        const partial = words.slice(0, i).join("");
+        setMsgs((m) => m.map((x, j) => (j === m.length - 1 ? { ...x, text: partial } : x)));
+        if (i >= words.length) {
+          if (streamTimerRef.current) clearInterval(streamTimerRef.current);
+          streamTimerRef.current = null; resolve();
+        }
+      }, 24);
+    });
     setTyping(false);
-    setMsgs((m) => [...m, { role: "assistant", text: reply.reply, time: nowTime() }]);
-    void saveSummary(reply);
+    if (!stoppedRef.current) void saveSummary(reply);
+  }
+
+  const historyOf = (list: Bubble[]): ChatMsg[] =>
+    list.filter((m) => !m.note).map(({ role, text: t, imageUrl, imageUrls, imageCount }) => {
+      const n = imageUrls?.length || imageCount || (imageUrl ? 1 : 0);
+      return { role, text: t || (n ? `📷 ${n} photo/screenshot bheji hai` : ""), ...(n ? { hasImage: true, imageCount: n } : {}) };
+    });
+
+  async function send(textRaw: string) {
+    const text = textRaw.trim();
+    const photos = pendingImages;
+    if ((!text && !photos.length) || typing) return;
+    setDraft("");
+    setPendingImages([]);
+    if (photos.length) sentPhotosRef.current = [...sentPhotosRef.current, ...photos];
+    const shownText = text || `📷 ${photos.length} photo/screenshot bheji hai`;
+    const history: ChatMsg[] = [
+      ...historyOf(msgs),
+      {
+        role: "user", text: shownText,
+        ...(photos.length ? {
+          hasImage: true, imageCount: photos.length,
+          images: photos.map((ph) => ({ mimeType: "image/jpeg", data: ph.base64 })),
+        } : {}),
+      },
+    ];
+    setMsgs((m) => [...m, {
+      role: "user", text, time: nowTime(),
+      ...(photos.length ? { imageUrls: photos.map((ph) => ph.dataUrl), hasImage: true, imageCount: photos.length } : {}),
+    }]);
+    await runReply(history);
+  }
+
+  /** Aakhiri jawab dobara banao (photo data dobara nahi jata, ginti jati hai). */
+  async function regenerate() {
+    if (typing) return;
+    const lastUser = msgs.map((m) => m.role).lastIndexOf("user");
+    if (lastUser < 0) return;
+    const base = msgs.slice(0, lastUser + 1);
+    setMsgs(base);
+    await runReply(historyOf(base));
+  }
+
+  /** Aakhiri apna message badal kar phir bhejo. */
+  function editLast(idx: number) {
+    if (typing) return;
+    setDraft(msgs[idx]?.text ?? "");
+    setMsgs((m) => m.slice(0, idx));
+    setTimeout(() => inputRef.current?.focus(), 60);
+  }
+
+  async function copyReply(text: string, idx: number) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1600);
+    } catch { /* clipboard band ho to chup raho */ }
+  }
+
+  /** Mic se bolo, likha jayega (Hindi). Browser support kare tabhi dikhta hai. */
+  function toggleMic() {
+    if (listening) { recogRef.current?.stop(); return; }
+    const w = window as unknown as Record<string, new () => {
+      lang: string; interimResults: boolean; continuous: boolean;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onend: (() => void) | null; onerror: (() => void) | null;
+      start: () => void; stop: () => void;
+    }>;
+    const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Rec) return;
+    const rec = new Rec();
+    rec.lang = props.lang === "en" ? "en-IN" : "hi-IN";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e) => {
+      let t = "";
+      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+      setDraft(t);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recogRef.current = rec;
+    setListening(true);
+    try { rec.start(); } catch { setListening(false); }
   }
 
   const chips = [
@@ -315,9 +478,37 @@ export function FeedbackAssistant(props: {
                   {typing ? L("typing…", "likh raha hai…") : L("online • replies instantly", "online • turant jawab")}
                 </p>
               </div>
+              <button className="rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("Chat history", "Purani baat-cheet")}
+                title={L("Chat history", "Purani baat-cheet")} onClick={() => setShowHistory((v) => !v)}>☰</button>
+              <button className="rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("New chat", "Nayi baat-cheet")}
+                title={L("New chat", "Nayi baat-cheet")} onClick={newChat}>＋</button>
               <button className="rounded-full px-3 py-2 text-lg text-white" aria-label={L("Close", "Band karo")}
                 onClick={() => setOpen(false)}>✕</button>
             </div>
+
+            {showHistory && (
+              <div className="max-h-56 overflow-y-auto px-3 py-2" style={{ background: "#FFF8E1" }}>
+                <p className="mb-1 text-[13px] font-bold text-slate-700">
+                  {L("Your chats (only in this browser)", "Tumhari baat-cheet (sirf isi browser me)")}
+                </p>
+                {sessions.length === 0 && (
+                  <p className="text-[13px] text-slate-500">{L("No old chat yet.", "Abhi koi purani baat-cheet nahi.")}</p>
+                )}
+                {sessions.map((sess) => (
+                  <div key={sess.id} className="mb-1 flex items-center gap-2 rounded-xl bg-white px-3 py-2 shadow-sm">
+                    <button className="min-w-0 flex-1 truncate text-left text-[14px] font-semibold text-slate-800"
+                      onClick={() => openSession(sess)}>
+                      {sess.id === sessionId ? "● " : ""}{sess.title}
+                    </button>
+                    <span className="shrink-0 text-[11px] text-slate-400">
+                      {new Date(sess.updatedAt).toLocaleDateString([], { day: "numeric", month: "short" })}
+                    </span>
+                    <button aria-label={L("Delete chat", "Baat-cheet hatao")} onClick={() => deleteSession(sess.id)}
+                      className="shrink-0 rounded-full px-2 py-1 text-slate-500">🗑</button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Chat area — WhatsApp jaisa mahaul */}
             <div ref={scrollRef} className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3"
@@ -339,15 +530,30 @@ export function FeedbackAssistant(props: {
                 <div key={i} className={m.role === "assistant" ? "flex justify-start" : "flex justify-end"}>
                   <div className="max-w-[82%] rounded-xl px-3 py-2 shadow-sm"
                     style={{ background: m.role === "assistant" ? "#FFFFFF" : "#DCF8C6" }}>
-                    {m.imageUrl && (
+                    {(m.imageUrls?.length ? m.imageUrls : m.imageUrl ? [m.imageUrl] : []).map((u, j) => (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={m.imageUrl} alt={L("Photo you sent", "Tumhari bheji photo")}
+                      <img key={j} src={u} alt={L("Photo you sent", "Tumhari bheji photo")}
                         className="mb-1 max-h-64 w-full rounded-lg object-cover" />
-                    )}
+                    ))}
                     {m.text && <p className="whitespace-pre-wrap text-[15px] leading-snug text-slate-900">{m.text}</p>}
                     <p className="mt-0.5 text-right text-[11px] text-slate-500">
                       {m.time}{m.role === "user" ? " ✓✓" : ""}
                     </p>
+                    {m.text && !typing && (
+                      <div className="mt-1 flex gap-3 text-[12px] font-semibold" style={{ color: "#0A2E6E" }}>
+                        {m.role === "assistant" && (
+                          <button onClick={() => void copyReply(m.text, i)}>
+                            {copiedIdx === i ? L("✓ Copied", "✓ Copy ho gaya") : L("⧉ Copy", "⧉ Copy karo")}
+                          </button>
+                        )}
+                        {m.role === "assistant" && i === msgs.length - 1 && msgs.some((x) => x.role === "user") && (
+                          <button onClick={() => void regenerate()}>{L("↻ Regenerate", "↻ Dobara jawab")}</button>
+                        )}
+                        {m.role === "user" && i === msgs.map((x) => x.role).lastIndexOf("user") && (
+                          <button onClick={() => editLast(i)}>{L("✎ Edit & resend", "✎ Badal kar bhejo")}</button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -374,27 +580,33 @@ export function FeedbackAssistant(props: {
               </div>
             )}
 
-            {/* Photo preview — bhejne se pehle dikhe, hata bhi sakte ho */}
-            {pendingImage && (
-              <div className="flex items-center gap-3 px-3 py-2" style={{ background: "#F0F0F0" }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={pendingImage.dataUrl} alt={L("Selected photo", "Chuni hui photo")}
-                  className="h-16 w-16 rounded-xl object-cover shadow" />
-                <p className="min-w-0 flex-1 text-[13px] font-semibold text-slate-600">
-                  {L("Photo ready. Write something with it if you want, then tap send. Photo is only to understand the problem.",
-                     "Photo taiyaar hai. Chaaho to saath me kuch likho, phir send dabao. Photo sirf problem samajhne ke liye hai.")}
+            {/* Photo previews — bhejne se pehle sab dikhein, har ek hata sakte ho */}
+            {pendingImages.length > 0 && (
+              <div className="px-3 py-2" style={{ background: "#F0F0F0" }}>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {pendingImages.map((ph, i) => (
+                    <span key={i} className="relative shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={ph.dataUrl} alt={L("Selected photo", "Chuni hui photo")}
+                        className="h-16 w-16 rounded-xl object-cover shadow" />
+                      <button onClick={() => setPendingImages((prev) => prev.filter((_, j) => j !== i))}
+                        aria-label={L("Remove photo", "Photo hatao")}
+                        className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-white text-xs text-slate-700 shadow">✕</button>
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-1 text-[13px] font-semibold text-slate-600">
+                  {L(`${pendingImages.length}/${MAX_PHOTOS} photo(s) ready. Add more with 📎 if you want, write something, then tap send.`,
+                     `${pendingImages.length}/${MAX_PHOTOS} photo taiyaar hai. Chaaho to 📎 se aur lagao, kuch likho, phir send dabao.`)}
                 </p>
-                <button onClick={() => setPendingImage(null)}
-                  aria-label={L("Remove photo", "Photo hatao")}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 shadow">✕</button>
               </div>
             )}
 
             {/* Free text input — khul ke bolo, photo bhi lagao */}
             <div className="flex items-end gap-2 px-3 py-2.5" style={{ background: "#F0F0F0" }}>
-              <input ref={fileRef} type="file" accept="image/*" className="hidden"
+              <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
                 aria-label={L("Attach photo or screenshot", "Photo ya screenshot lagao")}
-                onChange={(e) => void pickPhoto(e.target.files?.[0])} />
+                onChange={(e) => void pickPhotos(e.target.files)} />
               <button onClick={() => fileRef.current?.click()} disabled={photoBusy || typing}
                 aria-label={L("Attach photo or screenshot", "Photo ya screenshot lagao")}
                 title={L("Attach photo/screenshot", "Photo/screenshot lagao")}
@@ -408,10 +620,27 @@ export function FeedbackAssistant(props: {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(draft); }
                 }} />
-              <button onClick={() => void send(draft)} disabled={(!draft.trim() && !pendingImage) || typing || photoBusy}
-                aria-label={L("Send message", "Message bhejo")}
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl text-white shadow-card disabled:opacity-40"
-                style={{ background: "#0A2E6E" }}>➤</button>
+              {micOk && !typing && (
+                <button onClick={toggleMic}
+                  aria-label={L("Speak — voice typing", "Bolo — awaaz se likho")}
+                  title={L("Speak (Hindi/English)", "Bolo (Hindi/English)")}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl shadow-sm"
+                  style={{ background: listening ? "#DC2626" : "#FFFFFF", color: listening ? "#FFFFFF" : "#0A2E6E" }}>
+                  {listening ? "●" : "🎤"}
+                </button>
+              )}
+              {typing ? (
+                <button onClick={stopGenerating}
+                  aria-label={L("Stop generating", "Jawab rok do")}
+                  title={L("Stop", "Rok do")}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg text-white shadow-card"
+                  style={{ background: "#DC2626" }}>⏹</button>
+              ) : (
+                <button onClick={() => void send(draft)} disabled={(!draft.trim() && !pendingImages.length) || photoBusy}
+                  aria-label={L("Send message", "Message bhejo")}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl text-white shadow-card disabled:opacity-40"
+                  style={{ background: "#0A2E6E" }}>➤</button>
+              )}
             </div>
           </div>
         </div>

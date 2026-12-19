@@ -66,9 +66,13 @@ export async function downloadDppPdf(args: {
     // (a question is never cut across two pages).
     const measure = document.createElement("div");
     measure.style.cssText = `width:${PAGE_W - PAD * 2}px;`;
+    // overflow:hidden on every block: bina iske sawal ka margin-bottom
+    // wrapper se bahar collapse ho jata tha, offsetHeight har sawal ko
+    // 18px chhota batata tha, page asal me A4 se lamba ban jata tha aur
+    // bachi hui slice PDF me kheench (stretch) jati thi.
     measure.innerHTML =
-      `<div data-block="header">${headerHtml(title, answerKey)}</div>` +
-      questions.map((q, i) => `<div data-block="q">${questionHtml(q, i, answerKey)}</div>`).join("");
+      `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey)}</div>` +
+      questions.map((q, i) => `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey)}</div>`).join("");
     stage.appendChild(measure);
     const blocks = Array.from(measure.children) as HTMLElement[];
     const heights = blocks.map((b) => b.offsetHeight);
@@ -77,9 +81,12 @@ export async function downloadDppPdf(args: {
     const pages: number[][] = []; // question indexes per page
     let current: number[] = [];
     let used = headerH; // first page carries the header
+    // 6px safety buffer: rounding/font ka chhota farak page ko A4 se
+    // lamba na kare, warna aakhiri sawal kat/stretch hoga.
+    const limit = CONTENT_H - 6;
     questions.forEach((_, i) => {
       const h = heights[i + 1] ?? 60;
-      if (current.length && used + h > CONTENT_H) {
+      if (current.length && used + h > limit) {
         pages.push(current);
         current = [];
         used = 0;
@@ -94,11 +101,16 @@ export async function downloadDppPdf(args: {
     let pdfPage = 0;
     for (let p = 0; p < pages.length; p++) {
       const page = document.createElement("div");
-      // Height auto (min one A4 page): a single very long question/answer
-      // grows the page instead of being cut off by overflow:hidden; the
-      // canvas is then sliced into A4 pages below, so nothing truncates.
+      // Normal page: exact A4 height. Sirf jab ek akela sawal/answer hi
+      // ek page se lamba ho tab page auto-height banta hai aur canvas
+      // A4 slices me kat-ta hai (neeche proportional height ke saath,
+      // stretch kabhi nahi).
+      const pageContentH = (p === 0 ? headerH : 0)
+        + pages[p].reduce((sum, qi) => sum + (heights[qi + 1] ?? 60), 0);
+      const longPage = pageContentH > limit;
       page.style.cssText =
-        `width:${PAGE_W}px;min-height:${PAGE_H}px;padding:${PAD}px;box-sizing:border-box;background:#fff;`;
+        `width:${PAGE_W}px;${longPage ? `min-height:${PAGE_H}px;` : `height:${PAGE_H}px;overflow:hidden;`}` +
+        `padding:${PAD}px;box-sizing:border-box;background:#fff;`;
       page.innerHTML =
         (p === 0 ? headerHtml(title, answerKey) : "") +
         pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey)).join("");
@@ -107,8 +119,10 @@ export async function downloadDppPdf(args: {
         scale: 2, backgroundColor: "#ffffff", logging: false,
       });
       stage.removeChild(page);
-      const chunkH = Math.floor(canvas.width * (297 / 210));
-      for (let y = 0; y < canvas.height; y += chunkH) {
+      const chunkH = Math.round(canvas.width * (297 / 210));
+      // Canvas rounding se 2-4px ki safed patti bach jati thi jo alag
+      // khaali page ban jati thi — itni chhoti bachi slice chhod do.
+      for (let y = 0; y < canvas.height - 8; y += chunkH) {
         const slice = document.createElement("canvas");
         slice.width = canvas.width;
         slice.height = Math.min(chunkH, canvas.height - y);
@@ -118,7 +132,12 @@ export async function downloadDppPdf(args: {
         ctx.fillRect(0, 0, slice.width, slice.height);
         ctx.drawImage(canvas, 0, y, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
         if (pdfPage > 0) pdf.addPage();
-        pdf.addImage(slice.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
+        // CRITICAL: height slice ke asal anupaat me rakho. Pehle har
+        // slice ko zabardasti 297mm uncha kiya jata tha — chhoti bachi
+        // hui slice (2 sawal) poore A4 par kheench jati thi, akshar
+        // lambe/distorted dikhte the (Manish ke screenshot wala bug).
+        const imgH = Math.min(297, (slice.height / slice.width) * 210);
+        pdf.addImage(slice.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, imgH);
         pdfPage++;
       }
     }

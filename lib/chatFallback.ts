@@ -12,6 +12,9 @@ export interface ChatMsg {
   /** Photo/screenshot attached (ChatGPT jaise). Server Gemini vision ko bhejta
    *  hai; fallback sirf hasImage dekh kar acknowledge karta hai. */
   image?: ChatImage;
+  /** Ek saath bheji gayi kai photo (max 5) — Talk Me sab dekhta hai. */
+  images?: ChatImage[];
+  imageCount?: number;
   hasImage?: boolean;
 }
 export interface ChatContext { page: string; chapter: string; level: string; lang: string }
@@ -154,7 +157,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   const type = detectType(allUserText);
   const base = { summary: "", summaryReady: false, type, chapter, level };
 
-  if (isGreetingOnly(last) && userMsgs.length === 1 && !userMsgs[0].hasImage && !userMsgs[0].image) {
+  if (isGreetingOnly(last) && userMsgs.length === 1 && !userMsgs[0].hasImage && !userMsgs[0].image && !userMsgs[0].images?.length) {
     return { ...base, reply: hi
       ? "Namaste boss! Main Talk Me hoon — tumhari problem samjhega. Khul ke batao — DPP banane me kahan atke, kya kami lagi, ya kya change chahiye? Jaise mujhse WhatsApp par baat karte ho, waise hi bolo."
       : "Hello! I am Talk Me — I will understand your problem. Talk freely — where did you get stuck making a DPP, what shortcoming did you feel, or what change do you want?" };
@@ -164,10 +167,11 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
     return { ...base, reply: roadmapReply(hi) };
   }
 
-  const substantive = userMsgs.filter((m) => !isGreetingOnly(m.text) || m.hasImage || m.image);
-  const photoBheji = userMsgs.some((m) => m.hasImage || m.image);
-  const lastHasPhoto = Boolean(userMsgs[userMsgs.length - 1]?.hasImage
-    || userMsgs[userMsgs.length - 1]?.image);
+  const substantive = userMsgs.filter((m) => !isGreetingOnly(m.text) || m.hasImage || m.image || m.images?.length);
+  const photoBheji = userMsgs.some((m) => m.hasImage || m.image || m.images?.length);
+  const lastMsg = userMsgs[userMsgs.length - 1];
+  const photoCount = lastMsg?.images?.length || lastMsg?.imageCount || (lastMsg?.image || lastMsg?.hasImage ? 1 : 0);
+  const lastHasPhoto = photoCount > 0;
   const enoughDetail = substantive.length >= 2 || wantsSend(last)
     || (substantive.length === 1 && last.trim().length >= 140);
 
@@ -177,8 +181,8 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
     if (lastHasPhoto) {
       const tip = tipFor(last, hi);
       const ask = hi
-        ? "Photo mil gayi boss, dhanyavaad. Ek imaandaar baat — abhi mera AI dimag (Gemini key) laga nahi hai, isliye photo khud dekh nahi sakta. Tum bas bata do screenshot me kya dikh raha hai aur exactly kahan atke — chapter/level bhi bata dena. Photo record me save ho jayegi aur problem ka saar Ren ko bhej dunga."
-        : "Photo received, thank you. Honestly, my AI brain (Gemini key) is not connected yet, so I cannot see the photo myself. Just tell me what the screenshot shows and exactly where you got stuck — chapter/level too. The photo will be saved in the record and I will send the problem summary to Ren.";
+        ? `${photoCount} photo mil gayi boss, dhanyavaad. Ek imaandaar baat — abhi mera AI dimag (Gemini key) laga nahi hai, isliye photo khud dekh nahi sakta. Tum bas bata do screenshot me kya dikh raha hai aur exactly kahan atke — chapter/level bhi bata dena. Photo record me save ho jayegi aur problem ka saar Ren ko bhej dunga.`
+        : `${photoCount} photo(s) received, thank you. Honestly, my AI brain (Gemini key) is not connected yet, so I cannot see the photo myself. Just tell me what the screenshot shows and exactly where you got stuck — chapter/level too. The photo will be saved in the record and I will send the problem summary to Ren.`;
       return { ...base, reply: [ask, tip].filter(Boolean).join("\n\n") };
     }
     const tip = tipFor(last, hi);
@@ -194,7 +198,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   const clean = substantive.map((m) => m.text.trim()).join(" ").replace(/\s+/g, " ").slice(0, 600);
   const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
   const summary = `[${typeLabel}] ${clean}`
-    + (photoBheji ? " | Photo/screenshot bheji thi" : "")
+    + (photoBheji ? ` | ${userMsgs.reduce((n,m)=>n+(m.images?.length||m.imageCount||(m.image||m.hasImage?1:0)),0)} photo/screenshot bheji thi` : "")
     + (chapter ? ` | Chapter: ${chapter}` : "")
     + (level ? ` | Level: ${level}` : "")
     + (ctx.page ? ` | Page: ${ctx.page}` : "");
