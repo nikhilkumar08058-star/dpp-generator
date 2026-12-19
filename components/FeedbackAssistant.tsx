@@ -155,6 +155,10 @@ export function FeedbackAssistant(props: {
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [autoSpeak, setAutoSpeak] = useState(false);
   const [voiceMode, setVoiceMode] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState("");
+  const [voiceReply, setVoiceReply] = useState("");
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heardRef = useRef("");
   const autoSpeakRef = useRef(false);
   const voiceModeRef = useRef(false);
   const speakSessionRef = useRef(0);
@@ -369,6 +373,7 @@ export function FeedbackAssistant(props: {
     setTyping(false);
     if (!stoppedRef.current) {
       void saveSummary(reply);
+      if (voiceModeRef.current) setVoiceReply(reply.reply);
       if (voiceModeRef.current || autoSpeakRef.current) {
         // Jawab bol kar sunao; voice mode me bolne ke baad mic phir khul jaye
         setTimeout(() => speakText(reply.reply, null, () => {
@@ -519,20 +524,21 @@ export function FeedbackAssistant(props: {
       return;
     }
     setVoiceMode(true); voiceModeRef.current = true;
+    setLiveTranscript(""); setVoiceReply("");
     setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
       text: L("🎙 Voice talk ON — speak now, I will reply by voice, then listen again. Tap 🎙 again to stop.",
               "🎙 Awaaz wali baat ON — ab bolo, main awaaz me jawab dunga, phir sununga. Band karne ke liye 🎙 phir dabao.") }]);
     setTimeout(() => startListening(true), 250);
   }
 
-  /** Mic se bolo, likha jayega (Hindi). autoSend=true par bolte hi bhej dega. */
+  /** Mic se bolo — live transcript dikhta hai, chup hote hi auto-send. */
   function startListening(autoSend: boolean) {
     if (listening) { if (!autoSend) recogRef.current?.stop(); return; }
     const w = window as unknown as Record<string, new () => {
       lang: string; interimResults: boolean; continuous: boolean;
       onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-      onend: (() => void) | null; onerror: (() => void) | null;
-      start: () => void; stop: () => void;
+      onend: (() => void) | null; onerror: ((e?: { error?: string }) => void) | null;
+      start: () => void; stop: () => void; abort: () => void;
     }>;
     const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Rec) return;
@@ -540,32 +546,67 @@ export function FeedbackAssistant(props: {
     const rec = new Rec();
     rec.lang = props.lang === "en" ? "en-IN" : "hi-IN";
     rec.interimResults = true;
-    rec.continuous = false;
-    let heard = "";
-    rec.onresult = (e) => {
-      heard = "";
-      for (let i = 0; i < e.results.length; i++) heard += e.results[i][0].transcript;
-      setDraft(heard);
-    };
-    rec.onend = () => {
+    rec.continuous = autoSend;
+    heardRef.current = "";
+    let sent = false;
+    const finish = () => {
+      if (sent) return; sent = true;
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+      try { rec.stop(); } catch { /* ignore */ }
       setListening(false);
-      const t = heard.trim();
-      if (autoSend && t) { setDraft(""); void send(t); }
+      const t = heardRef.current.trim();
+      if (autoSend && t) { setDraft(""); setLiveTranscript(t); void send(t); }
       else if (autoSend && voiceModeRef.current) {
-        // Kuch suna nahi — voice mode band karke bata do, loop me mat phanso
         setVoiceMode(false); voiceModeRef.current = false;
         setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
           text: L("I could not hear you, voice talk stopped. Tap 🎙 to try again.",
                   "Awaaz sunai nahi di, awaaz wali baat band kar di. Dobara ke liye 🎙 dabao.") }]);
       }
     };
-    rec.onerror = () => {
+    rec.onresult = (e) => {
+      let heard = "";
+      for (let i = 0; i < e.results.length; i++) heard += e.results[i][0].transcript;
+      heardRef.current = heard;
+      setLiveTranscript(heard);
+      setDraft(heard);
+      if (autoSend) {
+        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = setTimeout(finish, 1700);
+      }
+    };
+    rec.onend = () => { if (!autoSend) { setListening(false); return; } if (heardRef.current.trim()) finish(); else if (!sent) { /* silence timer / error handles */ setTimeout(() => { if (!sent && voiceModeRef.current && !typingRef.current) finish(); }, 400); } };
+    rec.onerror = (e) => {
+      if (e?.error === "aborted" || e?.error === "no-speech") { if (heardRef.current.trim()) finish(); return; }
       setListening(false);
-      if (voiceModeRef.current) { setVoiceMode(false); voiceModeRef.current = false; }
+      if (voiceModeRef.current) {
+        setVoiceMode(false); voiceModeRef.current = false;
+        setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+          text: L("Mic problem — check mic permission, then tap 🎙 again.", "Mic me problem hai — mic permission check karo, phir 🎙 dabao.") }]);
+      }
     };
     recogRef.current = rec;
     setListening(true);
+    setLiveTranscript("");
     try { rec.start(); } catch { setListening(false); }
+    if (autoSend) {
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = setTimeout(() => { if (!heardRef.current.trim()) finish(); }, 9000);
+    }
+  }
+
+  function endVoiceMode() {
+    setVoiceMode(false); voiceModeRef.current = false;
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+    stopSpeaking(); recogRef.current?.stop(); setListening(false);
+    setLiveTranscript("");
+  }
+  function interruptAndSpeak() {
+    if (speakingIdx !== null || typing) {
+      stopSpeaking();
+      if (typing) stopGenerating();
+      setVoiceReply("");
+      setTimeout(() => startListening(true), 200);
+    } else if (!listening) startListening(true);
   }
 
   function toggleMic() {
@@ -797,6 +838,54 @@ export function FeedbackAssistant(props: {
                   style={{ background: "#0A2E6E" }}>➤</button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+      {voiceMode && (
+        <div className="fixed inset-0 z-[80] flex flex-col items-center justify-between px-6 py-10 text-center"
+          style={{ background: "linear-gradient(180deg,#071D42 0%,#0A2E6E 55%,#0B3D91 100%)" }}
+          role="dialog" aria-modal="true" aria-label={L("Talk Me voice conversation", "Talk Me awaaz wali baat")}>
+          <style>{`@keyframes tm-orb{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}@keyframes tm-ring{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.45);opacity:0}}@keyframes tm-bars{0%,100%{transform:scaleY(.4)}50%{transform:scaleY(1)}}`}</style>
+          <div>
+            <p className="text-xl font-black text-white">Talk Me</p>
+            <p className="mt-1 text-sm" style={{ color: "#B9D2F5" }}>
+              {listening ? L("Listening… speak now", "Sun raha hoon… bolo")
+                : speakingIdx !== null ? L("Speaking… tap orb to interrupt", "Bol raha hoon… rokne ke liye gole par tap karo")
+                : typing ? L("Thinking…", "Soch raha hoon…")
+                : L("Tap orb to speak", "Bolne ke liye gole par tap karo")}
+            </p>
+          </div>
+          <button onClick={interruptAndSpeak} aria-label={L("Speak or interrupt", "Bolo ya roko")}
+            className="relative flex items-center justify-center rounded-full outline-none">
+            {(listening || speakingIdx !== null) && [0, 1].map((i) => (
+              <span key={i} className="absolute rounded-full" style={{
+                width: 220, height: 220, border: "3px solid #FFD93D",
+                animation: `tm-ring 1.8s ease-out ${i * 0.9}s infinite` }} />
+            ))}
+            <span className="flex items-center justify-center rounded-full shadow-card"
+              style={{ width: 210, height: 210, background: "radial-gradient(circle at 35% 30%,#FFE873,#FFC93D 55%,#F59E0B)",
+                animation: listening ? "tm-orb 1s ease-in-out infinite" : speakingIdx !== null ? "tm-orb 0.7s ease-in-out infinite" : "tm-orb 2.6s ease-in-out infinite" }}>
+              <TalkMeAvatar size={150} typing={typing || speakingIdx !== null} />
+            </span>
+          </button>
+          <div className="flex h-8 items-end gap-1.5" aria-hidden="true">
+            {[0.5,0.9,0.65,1,0.7,0.95,0.55].map((h,i)=>(
+              <span key={i} className="w-2 rounded-full" style={{height:28,background:"#FFD93D",transformOrigin:"bottom",
+                animation:(listening||speakingIdx!==null)?`tm-bars ${0.7+h*0.5}s ease-in-out ${i*0.08}s infinite`:"none",opacity:(listening||speakingIdx!==null)?1:0.35}} />
+            ))}
+          </div>
+          <div className="min-h-[96px] max-w-md">
+            {liveTranscript && <p className="text-lg font-semibold leading-snug text-white">“{liveTranscript}”</p>}
+            {!liveTranscript && voiceReply && <p className="line-clamp-4 text-[15px] leading-snug" style={{color:"#DCEBFF"}}>{voiceReply}</p>}
+            {!liveTranscript && !voiceReply && <p className="text-[15px]" style={{color:"#B9D2F5"}}>{L("Say your problem freely — I will understand.", "Apni problem khul ke bolo — main samjhunga.")}</p>}
+          </div>
+          <div className="flex items-center gap-4">
+            <button onClick={interruptAndSpeak}
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-2xl shadow-card"
+              aria-label={L("Microphone", "Mic")}>{listening ? "●" : "🎤"}</button>
+            <button onClick={endVoiceMode}
+              className="flex h-16 items-center gap-2 rounded-full px-7 text-lg font-black text-white shadow-card"
+              style={{ background: "#DC2626" }}>✕ {L("End", "Band karo")}</button>
           </div>
         </div>
       )}
