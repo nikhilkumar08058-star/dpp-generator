@@ -5,14 +5,18 @@ import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, ty
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
-import { downloadDppPdf, dppPdfFilename } from "@/lib/pdf";
-import {
-  currentSession, dbConfigured, loadRemoteState, onAuthChange, saveGeneratedDpp,
-  saveScheduleJobs, setDppPublished, setProgress, setQuestionStatus, signIn, signOut,
-  signUp, submitAttempt, type SessionInfo,
-} from "@/lib/db";
-import { listFeedback, type FeedbackRow } from "@/lib/feedback";
-import { FeedbackAssistant } from "@/components/FeedbackAssistant";
+import dynamic from "next/dynamic";
+import type { SessionInfo } from "@/lib/db";
+import type { FeedbackRow } from "@/lib/feedback";
+// Talk Me chat is heavy and not needed for first paint / DPP download:
+// load it as a separate chunk after the page is interactive.
+const FeedbackAssistant = dynamic(
+  () => import("@/components/FeedbackAssistant").then((m) => m.FeedbackAssistant),
+  { ssr: false },
+);
+// Database (Supabase) code also loads lazily — guest DPP flow must open
+// fast on a phone even before/without any login code downloading.
+const loadDb = () => import("@/lib/db");
 
 type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print" | "feedback";
 const STATUS_COLOR: Record<QuestionStatus, string> = {
@@ -56,7 +60,7 @@ export default function Home() {
   // Guest (not logged in) = teacher/demo, full local mode (localStorage).
   // Logged in = Supabase sync; answer-key protection applies to logged-in
   // students only.
-  const remote = dbConfigured();
+  const remote = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const guest = !session;
@@ -75,9 +79,11 @@ export default function Home() {
     if (!remote) return;
     let alive = true;
     let lastUserId: string | null | undefined = undefined;
+    let off = () => {};
     const refresh = async () => {
       try {
-        const sess = await currentSession();
+        const db = await loadDb();
+        const sess = await db.currentSession();
         if (!alive) return;
         // Skip repeat auth events (token refresh etc.) for the same user so
         // guest work / current tab is never reset under the user's feet.
@@ -92,7 +98,7 @@ export default function Home() {
           // Landing is ALWAYS Home (Get DPP PDF first); practice is
           // secondary — the user goes wherever they want from Home.
           setTab("home");
-          setState(await loadRemoteState(sess));
+          setState(await db.loadRemoteState(sess));
           if (sess.teacherPending)
             setMsg(L("Your account is ready. Teacher approval is still pending — you will show as a student until then.","Account ban gaya hai. Teacher approval abhi baki hai — tab tak student dikhoge."));
         } else if (wasLoggedIn) {
@@ -103,7 +109,7 @@ export default function Home() {
       } catch (e) { if (alive) setMsg(L(`Database connection error: ${String(e)} — the website still works without login.`,`Database se judne me galti: ${String(e)} — bina login bhi website chalegi.`)); }
     };
     refresh();
-    const off = onAuthChange(refresh);
+    loadDb().then((db) => { if (alive) off = db.onAuthChange(refresh); }).catch(() => {});
     return () => { alive = false; off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -113,11 +119,11 @@ export default function Home() {
     setBusy(true); setMsg("");
     try {
       if (authMode === "signup") {
-        const r = await signUp(authEmail.trim(), authPass, authName.trim(), authRole);
+        const r = await (await loadDb()).signUp(authEmail.trim(), authPass, authName.trim(), authRole);
         setMsg(r.needsEmailConfirm
           ? L("Account created — open the confirm link sent to your email, then login.","Account ban gaya — email par confirm link gaya hai, use kholkar phir login karo.")
           : L("Account created, logging in…","Account ban gaya, login ho raha hai…"));
-      } else await signIn(authEmail.trim(), authPass);
+      } else await (await loadDb()).signIn(authEmail.trim(), authPass);
     } catch (e) { setMsg(L(`Login failed: ${e instanceof Error ? e.message : String(e)}`,`Login nahi hua: ${e instanceof Error ? e.message : String(e)}`)); }
     setBusy(false);
   }
@@ -127,7 +133,7 @@ export default function Home() {
   useEffect(() => {
     if (tab !== "feedback" || !isTeacherSession) return;
     let alive = true;
-    listFeedback()
+    import("@/lib/feedback").then((m) => m.listFeedback())
       .then((rows) => { if (alive) { setFeedbackList(rows); setFeedbackError(""); } })
       .catch((e) => { if (alive) setFeedbackError(String(e)); });
     return () => { alive = false; };
@@ -146,8 +152,14 @@ export default function Home() {
   // on a phone it was below the fold, so users could not tell the DPP was made.
   useEffect(() => {
     if (!justGeneratedId || tab !== "print") return;
-    const t = setTimeout(() => readyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
-    return () => clearTimeout(t);
+    const go = () => {
+      // Instant (not smooth): on a slow phone smooth-scroll can be
+      // interrupted and the download button stays below the fold.
+      readyRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+      window.scrollTo({ top: 0, behavior: "auto" });
+    };
+    const timers = [0, 120, 400].map((ms) => setTimeout(go, ms));
+    return () => timers.forEach(clearTimeout);
   }, [justGeneratedId, tab, state.dpps.length]);
 
   async function generate(weekly = false) {
@@ -185,7 +197,10 @@ export default function Home() {
     try {
       const fetchGen = async (chIds: string[], count: number, bank: Question[], tIds?: string[]) => {
         const res = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chapterIds: chIds, topicIds: tIds, config: { ...config, count: safeCount === count ? count : count }, bank }) });
+          body: JSON.stringify({ chapterIds: chIds, topicIds: tIds, config: { ...config, count },
+          // Slim bank: duplicate check needs only these fields. Sending the
+          // whole year bank (answers/solutions) made Generate slow on phone.
+          bank: bank.map((q) => ({ id: q.id, textHi: q.textHi, topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
         return res.json();
       };
       const data = await fetchGen(chapterIds, mainCount, state.bank, topicIds);
@@ -214,7 +229,7 @@ export default function Home() {
         setBusy(false); setGenBusy(false); return;
       }
       if (remote && session) {
-        const saved = await saveGeneratedDpp({
+        const saved = await (await loadDb()).saveGeneratedDpp({
           fresh, title: dppTitle,
           type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], config: { ...config, count: safeCount }, userId: session.user.id });
         update((s) => {
@@ -264,9 +279,9 @@ export default function Home() {
     }
     setPdfBusy(answerKey ? "key" : "dpp"); setMsg("");
     try {
-      await downloadDppPdf({
+      await (await import("@/lib/pdf")).downloadDppPdf({
         title: dpp.title, questions: qs, answerKey,
-        filename: dppPdfFilename(dpp.title, answerKey),
+        filename: (await import("@/lib/pdf")).dppPdfFilename(dpp.title, answerKey),
       });
       setMsg(answerKey
         ? L("Answer Key PDF downloaded — keep it with the teacher, do not give it to students.","Answer Key PDF download ho gaya — ye teacher ke paas rakho, students ko mat do.")
@@ -299,7 +314,7 @@ export default function Home() {
           chapterIds: selChapters, config, status: "planned" as const,
           runAt: date.toISOString(), note: `${date.toISOString().slice(0, 10)} DPP` };
       });
-      try { await saveScheduleJobs(jobs); update((s) => { s.jobs.push(...jobs); return s; }); }
+      try { await (await loadDb()).saveScheduleJobs(jobs); update((s) => { s.jobs.push(...jobs); return s; }); }
       catch (e) { setMsg(L(`Schedule not saved: ${String(e)}`,`Plan save nahi hua: ${String(e)}`)); return; }
       setMsg(L(`${schedDays}-day schedule saved in the database.`,`${schedDays} din ka plan database me save ho gaya.`));
       return;
@@ -324,14 +339,14 @@ export default function Home() {
       const rev: Record<string, { answer: string; solutionHi: string }> = {};
       try {
         for (const qid of dpp.questionIds) {
-          const r = await submitAttempt(dpp.id, qid, (answers[qid] ?? "").trim());
+          const r = await (await loadDb()).submitAttempt(dpp.id, qid, (answers[qid] ?? "").trim());
           results[qid] = r.correct; rev[qid] = { answer: r.answer, solutionHi: r.solutionHi };
         }
       } catch (e) { setMsg(L(`Answers not saved: ${e instanceof Error ? e.message : String(e)}`,`Jawab save nahi hua: ${e instanceof Error ? e.message : String(e)}`)); return; }
       setChecked(results); setRevealed(rev);
       const score = Object.values(results).filter(Boolean).length;
       setMsg(L(`Result: ${score} / ${dpp.questionIds.length} correct. Correct answer and solution for every question are shown below.`,`Result: ${score} / ${dpp.questionIds.length} sahi. Neeche har sawal ka sahi jawab aur hal dikh raha hai.`));
-      try { setState(await loadRemoteState(session)); } catch { /* results already shown */ }
+      try { setState(await (await loadDb()).loadRemoteState(session)); } catch { /* results already shown */ }
       return;
     }
     const name = studentName.trim() || L("Student","Student");
@@ -396,12 +411,14 @@ export default function Home() {
             </>}
             {session && <>
               <span className="badge bg-white/20 text-white">{role === "teacher" ? tr(lang, "teacher") : tr(lang, "student")} · {session.displayName}</span>
-              <button className="btn-ghost" onClick={() => signOut()}>{L("Logout","Logout")}</button>
+              <button className="btn-ghost" onClick={async () => { await (await loadDb()).signOut(); }}>{L("Logout","Logout")}</button>
             </>}
             <button className="btn-ghost" onClick={() => setLang(lang === "en" ? "wa" : "en")}>{lang === "en" ? "WhatsApp Hindi" : "English"}</button>
           </div>
         </div>
       </header>
+      {!ready && <p role="status" className="mb-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-3 font-bold text-brand">⏳ {L("Website is loading… buttons will work in a moment.","Website khul rahi hai… ek pal me button kaam karenge.")}</p>}
+      {genBusy && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L("Building your DPP… please wait, download button is coming.","Tumhara DPP ban raha hai… thoda ruko, download button aa raha hai.")}</p>}
       {guest && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">
         {L("Works fully without login — build, print and practise DPPs. Login only to save your record permanently and let students join from their phones. Guest data stays in this browser.",
             "Bina login bhi website puri chalegi — DPP banao, print karo, practice karo. Login karne se record hamesha ke liye database me bachega aur student apne phone se jud sakenge. Bina login data isi phone/browser me rehta hai.")}</p>}
@@ -598,7 +615,7 @@ export default function Home() {
                         const v = e.target.value as ProgressStatus;
                         update((s) => { s.progress[t.id] = v; return s; });
                         if (remote && session) {
-                          try { await setProgress(t.id, v, session.user.id); }
+                          try { await (await loadDb()).setProgress(t.id, v, session.user.id); }
                           catch (err) { setMsg(L(`Progress not saved: ${String(err)}`,`Progress save nahi hua: ${String(err)}`)); }
                         }
                       }}>
@@ -725,7 +742,7 @@ export default function Home() {
                     onClick={async () => {
                       update((st) => { st.bank = st.bank.map((x) => x.id === q.id ? { ...x, status: s } : x); return st; });
                       if (remote && session) {
-                        try { await setQuestionStatus(q.id, s); }
+                        try { await (await loadDb()).setQuestionStatus(q.id, s); }
                         catch (err) { setMsg(L(`Status not saved: ${String(err)}`,`Status save nahi hua: ${String(err)}`)); }
                       }
                     }}>{s}</button>
@@ -835,7 +852,7 @@ export default function Home() {
               const next = !printDpp.published;
               update((s) => { s.dpps = s.dpps.map((d) => d.id === printDpp.id ? { ...d, published: next } : d); return s; });
               if (remote && session) {
-                try { await setDppPublished(printDpp.id, next); }
+                try { await (await loadDb()).setDppPublished(printDpp.id, next); }
                 catch (err) { setMsg(L(`Publish state not saved: ${String(err)}`,`Publish save nahi hua: ${String(err)}`)); }
               }
             }}>
@@ -854,7 +871,7 @@ export default function Home() {
               "Everything users sent from the Feedback button, newest first. Nothing changes on the website by itself — work happens only after your approval.",
               "Feedback button se jo bhi baat aayi hai, nayi wali sabse upar. Website apne aap kuch nahi badlegi — kaam sirf tumhari haan ke baad hoga.")}</p>
             <button className="btn-ghost mt-2" onClick={() =>
-              listFeedback().then(setFeedbackList).catch((e) => setFeedbackError(String(e)))}>
+              import("@/lib/feedback").then((m) => m.listFeedback()).then(setFeedbackList).catch((e) => setFeedbackError(String(e)))}>
               ↻ {L("Refresh","Dobara dekho")}</button>
           </div>
           {feedbackError && <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm">
@@ -878,7 +895,7 @@ export default function Home() {
         </section>
       )}
       <footer className="mt-6 text-center text-sm text-slate-500">
-        {L("Study Point, Akbarnagar · Questions are original, not copied from any book · Students never get the answer key with the DPP","Study Point, Akbarnagar · Sawal original hain, kisi kitab se copy nahi · Answer key students ko DPP ke saath nahi milti")}
+        {L("Study Point, Akbarnagar · Version 20 Dec · Questions are original, not copied from any book · Students never get the answer key with the DPP","Study Point, Akbarnagar · Version 20 Dec · Sawal original hain, kisi kitab se copy nahi · Answer key students ko DPP ke saath nahi milti")}
       </footer>
       </main>
       {/* Desktop sidebar */}
@@ -895,9 +912,9 @@ export default function Home() {
       </aside>}
       {/* Phone sticky download bar: visible as soon as a DPP is ready */}
       {justGeneratedDpp && !readyBarDismissed && role === "teacher" && (
-        <div className="fixed bottom-[76px] left-3 right-[96px] z-50 flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:hidden" role="status">
-          <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {L("DPP Ready","DPP Taiyaar hai")}</span>
-          <button className="btn-gold shrink-0 px-4 py-3 text-base" disabled={Boolean(pdfBusy)}
+        <div className="fixed bottom-[72px] left-2 right-2 z-[70] flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:bottom-4 lg:left-auto lg:right-4 lg:w-[480px]" role="status">
+          <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {justGeneratedDpp.title}</span>
+          <button className="btn-gold shrink-0 px-5 py-4 text-lg" disabled={Boolean(pdfBusy)}
             onClick={() => downloadPdf(false, justGeneratedDpp)}>
             {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download PDF","PDF download karo")}`}</button>
           <button className="btn-ghost shrink-0 px-2 py-2" aria-label={L("Close","Band karo")}
