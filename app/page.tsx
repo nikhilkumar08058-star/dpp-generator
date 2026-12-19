@@ -176,7 +176,10 @@ export default function Home() {
       : (topicName
         ? `${chapterById(selChapter)?.nameEn} — ${topicName}`
         : chapterIds.map((id) => chapterById(id)?.nameEn).join(", ")) + ` (${levelName})`;
-    const useRevisionMix = revisionMix && !weekly && dppType === "topic" && previousChapters.length > 0;
+    // Specific topic chosen => ONLY that topic. Revision mix would silently
+    // add other chapters' questions ("other topic" confusion in feedback),
+    // so it applies only to whole-chapter DPPs.
+    const useRevisionMix = revisionMix && !weekly && dppType === "topic" && selTopic === "all" && previousChapters.length > 0;
     const revisionCount = useRevisionMix ? Math.round(config.count * 0.2) : 0; // 6 of 30
     const mainCount = config.count - revisionCount;
     try {
@@ -648,8 +651,11 @@ export default function Home() {
                 onChange={(e) => setConfig({ ...config, count: Number(e.target.value) })} />
               <span className="text-sm font-normal text-slate-500">{L("Default 30, all pen-solve, no MCQ","Default 30, sab pen se solve wale, MCQ nahi")}</span></label>
             <label className="flex items-end gap-2 pb-2">
-              <input type="checkbox" checked={revisionMix} onChange={(e) => setRevisionMix(e.target.checked)} />
-              {L("Revision mix ON — 24 current chapter + 6 previous chapters (of 30)","Revision mix ON — 24 is chapter ke + 6 pichle chapters ke (30 me se)")}</label>
+              <input type="checkbox" checked={revisionMix && selTopic === "all"} disabled={selTopic !== "all"}
+                onChange={(e) => setRevisionMix(e.target.checked)} />
+              {selTopic === "all"
+                ? L("Revision mix ON — 24 current chapter + 6 previous chapters (of 30)","Revision mix ON — 24 is chapter ke + 6 pichle chapters ke (30 me se)")
+                : L("One topic chosen — all 30 questions from this topic only, no other chapter","Ek topic chuna hai — saare 30 sawal sirf isi topic ke, dusra chapter nahi")}</label>
             <label className="flex items-end gap-2 pb-2">
               <input type="checkbox" checked={config.includeMcq}
                 onChange={(e) => setConfig({ ...config, includeMcq: e.target.checked })} />

@@ -1088,6 +1088,191 @@ THINKING_TEMPLATES.ch04.push(
       solutionHi: `योग = ${a + b}, गुणनफल = ${a * b}, समीकरण x² − ${a + b}x + ${a * b} = 0। इसका कोई भी अचर गुणज भी वही मूल देगा।` }; },
 );
 
+// ---------------------------------------------------------------------------
+// Urgent Talk Me feedback fix (19 Dec 2026): Coordinate Geometry Advance and
+// several single-topic DPPs could not reach 30 in a real (non-fresh) bank.
+// Root causes found by matrix test: ch07 had only 3 templates total, and
+// ch03-graph / ch03-subst / ch05-word / ch14-mode / ch14-median had ZERO
+// templates while ch01-irrational had only 8 variants — yet the topic
+// dropdown offers every common-core topic. Templates below fill every
+// common-core topic with wide-range, code-computed questions (distance /
+// section formula only for ch07 — triangle area stays non-common-core).
+// ---------------------------------------------------------------------------
+TEMPLATES.ch07.push(
+  (r) => { const x = ri(r, -18, 18) || 7, y = ri(r, -18, 18) || -5;
+    const d = round2(Math.hypot(x, y));
+    return { topicId: "ch07-distance", answer: `${d} इकाई`,
+      textHi: `मूलबिंदु O से बिंदु P(${x}, ${y}) की दूरी निकालिए। सोचिए — दूरी हमेशा धनात्मक क्यों आती है, जबकि निर्देशांक ऋणात्मक हो सकते हैं?`,
+      textEn: `Distance from origin to P(${x}, ${y}); why always positive?`,
+      solutionHi: `OP = √(${x}² + ${y}²) = √${x * x + y * y} ≈ ${d} इकाई। वर्ग करने से चिह्न मिट जाता है, इसलिए दूरी धनात्मक होती है।` }; },
+  (r) => { const [p, b, h] = pick(r, TRIPLES), k = ri(r, 1, 4), x1 = ri(r, -12, 12), y1 = ri(r, -12, 12);
+    const flip = r() < 0.5, dx = (flip ? b : p) * k, dy = (flip ? p : b) * k;
+    return { topicId: "ch07-distance", answer: `${h * k} इकाई`,
+      textHi: `दो खंभे नक्शे पर A(${x1}, ${y1}) और B(${x1 + dx}, ${y1 + dy}) पर हैं (1 इकाई = 1 मीटर)। उनके बीच की सीधी दूरी निकालिए और बताइए कि x-अंतर और y-अंतर में से कौन बड़ा है।`,
+      textEn: `Distance between A(${x1},${y1}) and B(${x1 + dx},${y1 + dy}).`,
+      solutionHi: `दूरी = √(${dx}² + ${dy}²) = √${dx * dx + dy * dy} = ${h * k} मीटर। बड़ा अंतर ${Math.max(dx, dy)} है।` }; },
+  (r) => { const a = ri(r, 2, 15), b = a + ri(r, 2, 12), yy = ri(r, 3, 12), x = (a + b) / 2;
+    return { topicId: "ch07-distance", answer: `x = ${x}`,
+      textHi: `x-अक्ष पर स्थित बिंदु P(x, 0) बिंदुओं A(${a}, ${yy}) और B(${b}, ${yy}) से समान दूरी पर है। PA = PB रखकर x निकालिए। सोचिए — दोनों बिंदुओं के y-निर्देशांक बराबर होने से हल आसान क्यों हो गया?`,
+      textEn: `Point P(x,0) equidistant from A and B with equal y-coordinates; find x.`,
+      solutionHi: `PA² = PB² रखने पर (x−${a})² = (x−${b})² (y वाले पद बराबर कटे), हल करने पर x = (${a}+${b})/2 = ${x}।` }; },
+  (r) => { const x1 = ri(r, -10, 10), y1 = ri(r, -10, 10), m = ri(r, 1, 5), n = ri(r, 1, 5), dx = (m + n) * ri(r, 1, 4), dy = (m + n) * ri(r, 1, 4);
+    const px = x1 + (m * dx) / (m + n), py = y1 + (m * dy) / (m + n);
+    return { topicId: "ch07-section", answer: `(${px}, ${py})`,
+      textHi: `बिंदु P रेखाखंड A(${x1}, ${y1})B(${x1 + dx}, ${y1 + dy}) को ${m}:${n} के अनुपात में अंदर से बाँटता है। विभाजन सूत्र से P के निर्देशांक निकालिए। सोचिए — सूत्र में m के साथ B का निर्देशांक क्यों आता है, A का क्यों नहीं?`,
+      textEn: `P divides A(${x1},${y1})B(${x1 + dx},${y1 + dy}) in ratio ${m}:${n}; coordinates?`,
+      solutionHi: `P = ((${m}×${x1 + dx} + ${n}×${x1})/${m + n}, (${m}×${y1 + dy} + ${n}×${y1})/${m + n}) = (${px}, ${py})। P, B के जितना पास, B का भार उतना ज़्यादा।` }; },
+  (r) => { const x1 = ri(r, -9, 9), y1 = ri(r, -9, 9), x2 = x1 + 3 * ri(r, 2, 6), y2 = y1 + 3 * ri(r, 2, 6);
+    const t1x = x1 + (x2 - x1) / 3, t1y = y1 + (y2 - y1) / 3, t2x = x1 + 2 * (x2 - x1) / 3, t2y = y1 + 2 * (y2 - y1) / 3;
+    return { topicId: "ch07-section", answer: `(${t1x}, ${t1y}) और (${t2x}, ${t2y})`,
+      textHi: `रेखाखंड A(${x1}, ${y1})B(${x2}, ${y2}) के त्रिभाजन बिंदु (तीन बराबर भाग करने वाले बिंदु) निकालिए। सोचिए — त्रिभाजन बिंदु किन-किन अनुपातों में बाँटते हैं?`,
+      textEn: `Trisection points of A(${x1},${y1})B(${x2},${y2}).`,
+      solutionHi: `पहला बिंदु 1:2 में बाँटता है: (${t1x}, ${t1y})। दूसरा 2:1 में: (${t2x}, ${t2y})।` }; },
+  (r) => { const mx = ri(r, -12, 12), my = ri(r, -12, 12), x1 = ri(r, -15, 15), y1 = ri(r, -15, 15);
+    return { topicId: "ch07-section", answer: `(${2 * mx - x1}, ${2 * my - y1})`,
+      textHi: `उल्टा सवाल: रेखाखंड का एक सिरा A(${x1}, ${y1}) और मध्य-बिंदु M(${mx}, ${my}) है। दूसरा सिरा B निकालिए। सोचिए — मध्य-बिंदु सूत्र को उल्टा चलाने में क्या बदलता है?`,
+      textEn: `Reverse: end A(${x1},${y1}), midpoint M(${mx},${my}); other end B?`,
+      solutionHi: `B = (2×${mx} − ${x1}, 2×${my} − ${y1}) = (${2 * mx - x1}, ${2 * my - y1})।` }; },
+  (r) => { const [p, b, h] = pick(r, TRIPLES), k = ri(r, 1, 3);
+    return { topicId: "ch07-distance", answer: `समकोण त्रिभुज, कर्ण ${h * k}`,
+      textHi: `बिंदु A(0, 0), B(${p * k}, 0) और C(0, ${b * k}) से बना त्रिभुज किस प्रकार का है? तीनों भुजाओं की लंबाई दूरी सूत्र से निकालकर पाइथागोरस से जाँच कीजिए।`,
+      textEn: `Triangle A(0,0), B(${p * k},0), C(0,${b * k}): type? Verify with Pythagoras.`,
+      solutionHi: `AB = ${p * k}, AC = ${b * k}, BC = √(${p * k}² + ${b * k}²) = ${h * k}। ${p * k}² + ${b * k}² = ${h * k}², इसलिए समकोण त्रिभुज है।` }; },
+  (r) => { const x = ri(r, 3, 16), y = ri(r, 3, 16);
+    return { topicId: "ch07-section", answer: `(0, ${y})`,
+      textHi: `आयत के तीन शीर्ष (0, 0), (${x}, 0) और (${x}, ${y}) हैं। चौथा शीर्ष निकालिए। विकर्णों के मध्य-बिंदु वाली सोच से भी जाँच कीजिए कि दोनों विकर्ण एक ही बिंदु पर काटते हैं।`,
+      textEn: `Rectangle vertices (0,0), (${x},0), (${x},${y}): fourth vertex? Check diagonals.`,
+      solutionHi: `चौथा शीर्ष (0, ${y}) है। विकर्ण (0,0)–(${x},${y}) और (${x},0)–(0,${y}) दोनों का मध्य-बिंदु (${x / 2}, ${y / 2}) है।` }; },
+  (r) => { const rad = pick(r, [5, 10, 13, 17, 25]), [p, b] = pick(r, [[3, 4], [6, 8], [5, 12], [8, 15], [7, 24]] as [number, number][]);
+    const on = p * p + b * b === rad * rad;
+    return { topicId: "ch07-distance", answer: on ? "वृत्त पर है" : `केंद्र से दूरी ${round2(Math.hypot(p, b))}`,
+      textHi: `केंद्र मूलबिंदु और त्रिज्या ${rad} वाले वृत्त के सापेक्ष बिंदु (${p}, ${b}) कहाँ है — वृत्त पर, अंदर या बाहर? दूरी निकालकर कारण सहित बताइए।`,
+      textEn: `Point (${p},${b}) vs circle centre origin radius ${rad}: on/inside/outside?`,
+      solutionHi: `केंद्र से दूरी = √(${p}² + ${b}²) = ${round2(Math.hypot(p, b))}। त्रिज्या ${rad} से तुलना करने पर बिंदु ${on ? "ठीक वृत्त पर" : Math.hypot(p, b) < rad ? "वृत्त के अंदर" : "वृत्त के बाहर"} है।` }; },
+  (r) => { const x = ri(r, -15, 15) || 6, y = ri(r, -15, 15) || -8;
+    return { topicId: "ch07-distance", answer: `x-अक्ष से ${Math.abs(y)}, y-अक्ष से ${Math.abs(x)}`,
+      textHi: `बिंदु P(${x}, ${y}) की x-अक्ष और y-अक्ष से लंबवत दूरी निकालिए। सोचिए — दूरी में निर्देशांक का चिह्न क्यों नहीं आता?`,
+      textEn: `Perpendicular distances of P(${x},${y}) from both axes; why no sign?`,
+      solutionHi: `x-अक्ष से दूरी = |y| = ${Math.abs(y)}, y-अक्ष से दूरी = |x| = ${Math.abs(x)}। दूरी लंबाई है, इसलिए निरपेक्ष मान आता है।` }; },
+);
+THINKING_TEMPLATES.ch07.push(
+  (r) => { const x1 = ri(r, -10, 10), y1 = ri(r, -10, 10), dx = ri(r, 3, 14), dy = ri(r, 3, 14), n = pick(r, NAMES);
+    const correct = round2(Math.hypot(dx, dy));
+    return { topicId: "ch07-distance", answer: `${correct} इकाई`,
+      textHi: `गलती पकड़ो: A(${x1}, ${y1}) और B(${x1 + dx}, ${y1 + dy}) की दूरी ${n} ने ${dx} + ${dy} = ${dx + dy} लिख दी। उसकी सोच कहाँ गलत है? सही दूरी निकालिए और बताइए सीधी दूरी टेढ़े रास्ते से छोटी क्यों होती है।`,
+      textEn: `Student added dx+dy=${dx + dy} as distance. Mistake? Correct distance?`,
+      solutionHi: `उसने क्षैतिज + ऊर्ध्वाधर रास्ता जोड़ा, सीधी दूरी नहीं। सही दूरी = √(${dx}² + ${dy}²) ≈ ${correct}, जो ${dx + dy} से छोटी है — कर्ण दोनों भुजाओं के योग से छोटा होता है।` }; },
+  (r) => { const k = ri(r, 2, 6), x = ri(r, 2, 12), y = ri(r, 2, 12);
+    return { topicId: "ch07-distance", answer: `दूरी ${k} गुनी`,
+      textHi: `पैटर्न सोचो: बिंदुओं (0, 0) और (${x}, ${y}) के दोनों निर्देशांक ${k} गुने कर दिए जाएँ तो उनके बीच की दूरी कितनी गुनी होगी? क्षेत्रफल वाली सोच से यह अलग क्यों है — कारण लिखिए।`,
+      textEn: `Coordinates scaled by ${k}: distance multiplier? Why not squared?`,
+      solutionHi: `दूरी = √(${x}² + ${y}²) में हर पद ${k}² गुना, वर्गमूल से ${k} गुना। दूरी लंबाई है, क्षेत्रफल नहीं, इसलिए वर्ग नहीं लगता।` }; },
+  (r) => { const m = ri(r, 1, 6), n = ri(r, 1, 6);
+    return { topicId: "ch07-section", answer: m === n ? "मध्य-बिंदु पर" : m > n ? "B के ज़्यादा पास" : "A के ज़्यादा पास",
+      textHi: `सोचो: बिंदु P रेखाखंड AB को ${m}:${n} में बाँटता है। P, A के पास है, B के पास है या ठीक बीच में? बिना निर्देशांक लिए अनुपात की सोच से कारण लिखिए।`,
+      textEn: `P divides AB in ratio ${m}:${n}: nearer A, B, or midpoint? Why?`,
+      solutionHi: `AP:PB = ${m}:${n} है। ${m === n ? "दोनों बराबर, इसलिए P ठीक मध्य-बिंदु है।" : m > n ? "AP बड़ा है, इसलिए P, B के ज़्यादा पास है।" : "AP छोटा है, इसलिए P, A के ज़्यादा पास है।"}` }; },
+  (r) => { const x = ri(r, 2, 14), y = ri(r, 2, 14);
+    return { topicId: "ch07-distance", answer: "दूरी वही रहती है",
+      textHi: `\"क्यों\" सोचो: बिंदु (${x}, ${y}) को x-अक्ष में परावर्तित करके (${x}, ${-y}) बना दिया गया। मूलबिंदु से दूरी बदलेगी या वही रहेगी? वर्ग की सोच से कारण लिखिए।`,
+      textEn: `Reflect (${x},${y}) in x-axis: distance from origin changes? Why?`,
+      solutionHi: `दूरी √(${x}² + ${y}²) है; y का चिह्न बदलने से y² वही रहता है, इसलिए दूरी वही रहती है।` }; },
+);
+
+// Missing-topic fill: every common-core topic in the dropdown must be able
+// to make a full 30-question topic DPP on its own.
+TEMPLATES.ch01.push(
+  (r) => { const n = pick(r, [6, 8, 10, 12, 14, 15, 18, 20, 21, 22, 24, 26, 27, 28, 30, 32, 33, 35, 38, 39, 40, 42, 44, 45, 48, 50]);
+    const lo = Math.floor(Math.sqrt(n));
+    return { topicId: "ch01-irrational", answer: `${lo} और ${lo + 1} के बीच, अपरिमेय`,
+      textHi: `√${n} किन दो क्रमागत पूर्णांकों के बीच है? वर्गों की तुलना से कारण लिखिए और बताइए कि √${n} परिमेय है या अपरिमेय — ${n} पूर्ण वर्ग है या नहीं, इसी से सोचिए।`,
+      textEn: `Between which consecutive integers is √${n}? Rational or irrational?`,
+      solutionHi: `${lo}² = ${lo * lo} < ${n} < ${(lo + 1) * (lo + 1)} = ${lo + 1}², इसलिए √${n}, ${lo} और ${lo + 1} के बीच है। ${n} पूर्ण वर्ग नहीं, इसलिए √${n} अपरिमेय है।` }; },
+  (r) => { const a = ri(r, 2, 20), p = pick(r, [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]);
+    return { topicId: "ch01-irrational", answer: "अपरिमेय",
+      textHi: `सोचकर सिद्ध कीजिए: ${a} + √${p} अपरिमेय है। संकेत — अगर यह परिमेय होता तो √${p} के बारे में क्या निकलता? विरोधाभास की सोच लिखिए।`,
+      textEn: `Prove ${a} + √${p} is irrational by contradiction.`,
+      solutionHi: `अगर ${a} + √${p} परिमेय होता, तो √${p} = (परिमेय − ${a}) भी परिमेय होता, जो गलत है। इसलिए ${a} + √${p} अपरिमेय है।` }; },
+  (r) => { const a = ri(r, 2, 15), p = pick(r, [2, 3, 5, 7, 11, 13, 17, 19]);
+    return { topicId: "ch01-irrational", answer: `${a * a * p}, परिमेय`,
+      textHi: `गणना करके सोचिए: (${a}√${p})² कितना होगा और वह परिमेय है या अपरिमेय? अपरिमेय संख्या का वर्ग परिमेय कैसे हो सकता है — कारण लिखिए।`,
+      textEn: `Compute (${a}√${p})²; rational or irrational? Why?`,
+      solutionHi: `(${a}√${p})² = ${a * a} × ${p} = ${a * a * p}, जो पूर्णांक है, इसलिए परिमेय। वर्ग करने से वर्गमूल हट जाता है।` }; },
+  (r) => { const d = pick(r, ["0.1010010001…", "0.2323323332…", "1.41421356…", "0.5050050005…", "2.718281828…", "0.1234567891011…"]);
+    return { topicId: "ch01-irrational", answer: "अपरिमेय — दशमलव न समाप्त, न आवर्ती",
+      textHi: `संख्या ${d} परिमेय है या अपरिमेय? दशमलव प्रसार के नियम से कारण लिखिए — समाप्त होने या दोहराने (आवर्ती) में से क्या दिख रहा है?`,
+      textEn: `Is ${d} rational or irrational? Use decimal expansion rule.`,
+      solutionHi: `दशमलव न समाप्त होता है, न कोई अंक-समूह दोहराता है, इसलिए संख्या अपरिमेय है। परिमेय का दशमलव या समाप्त होता है या आवर्ती।` }; },
+);
+TEMPLATES.ch03.push(
+  (r) => { const x = ri(r, 1, 12), y = ri(r, 1, 12), s = x + y, d = x - y;
+    return { topicId: "ch03-graph", answer: `(${x}, ${y}) पर काटती हैं`,
+      textHi: `रेखाएँ x + y = ${s} और x − y = ${d} ग्राफ़ पर कहाँ काटेंगी? दोनों के दो-दो बिंदु निकालकर प्रतिच्छेद बिंदु ज्ञात कीजिए और बताइए कि वही बिंदु समीकरण युग्म का हल क्यों है।`,
+      textEn: `Where do x+y=${s} and x−y=${d} intersect? Why is that the solution?`,
+      solutionHi: `दोनों समीकरण हल करने पर x = ${x}, y = ${y}। प्रतिच्छेद बिंदु (${x}, ${y}) दोनों रेखाओं पर है, इसलिए दोनों समीकरण संतुष्ट होते हैं।` }; },
+  (r) => { const a = ri(r, 2, 9), b = ri(r, 2, 9), k = ri(r, 2, 5), c1 = ri(r, 3, 20), c2 = c1 + ri(r, 1, 12);
+    return { topicId: "ch03-graph", answer: "समांतर — कोई हल नहीं",
+      textHi: `समीकरण युग्म ${a}x + ${b}y = ${c1} और ${k * a}x + ${k * b}y = ${k * c2} की रेखाएँ ग्राफ़ पर कैसी होंगी — काटेंगी, समांतर होंगी या संपाती? गुणांकों के अनुपात से कारण लिखिए।`,
+      textEn: `Lines ${a}x+${b}y=${c1} and ${k * a}x+${k * b}y=${k * c2}: intersecting, parallel or coincident?`,
+      solutionHi: `x और y के गुणांकों का अनुपात 1/${k} बराबर है, पर अचर पद का अनुपात अलग है, इसलिए रेखाएँ समांतर हैं और कोई हल नहीं है।` }; },
+  (r) => { const x = ri(r, 2, 15), y = ri(r, 2, 15), a = ri(r, 2, 6), b = ri(r, 2, 6);
+    return { topicId: "ch03-subst", answer: `x=${x}, y=${y}`,
+      textHi: `प्रतिस्थापन विधि से हल कीजिए: x = y + ${x - y} और ${a}x + ${b}y = ${a * x + b * y}। सोचिए — पहला समीकरण पहले से x के रूप में क्यों सुविधाजनक है?`,
+      textEn: `Solve by substitution: x=y+${x - y}, ${a}x+${b}y=${a * x + b * y}.`,
+      solutionHi: `x का मान दूसरे में रखने पर ${a}(y + ${x - y}) + ${b}y = ${a * x + b * y}, हल करने पर y = ${y}, फिर x = ${x}।` }; },
+  (r) => { const pen = ri(r, 4, 15), copy = ri(r, 15, 45), a = ri(r, 2, 6), b = ri(r, 1, 5);
+    return { topicId: "ch03-subst", answer: `कलम ₹${pen}, कॉपी ₹${copy}`,
+      textHi: `एक कॉपी का दाम एक कलम से ₹${copy - pen} ज़्यादा है। ${a} कलम और ${b} कॉपी के कुल ₹${a * pen + b * copy} लगे। प्रतिस्थापन विधि से दोनों के दाम निकालिए।`,
+      textEn: `Copy costs ₹${copy - pen} more than pen; ${a} pens + ${b} copies = ₹${a * pen + b * copy}. Prices by substitution?`,
+      solutionHi: `कलम x, कॉपी x + ${copy - pen} मानकर ${a}x + ${b}(x + ${copy - pen}) = ${a * pen + b * copy}, हल से x = ${pen}, कॉपी = ₹${copy}।` }; },
+);
+TEMPLATES.ch05.push(
+  (r) => { const first = ri(r, 5, 30), inc = ri(r, 2, 12), rows = ri(r, 8, 25);
+    const total = (rows * (2 * first + (rows - 1) * inc)) / 2;
+    return { topicId: "ch05-word", answer: `${total} कुर्सियाँ`,
+      textHi: `सभा-भवन की पहली पंक्ति में ${first} कुर्सियाँ हैं और हर अगली पंक्ति में ${inc} कुर्सियाँ बढ़ जाती हैं। ${rows} पंक्तियों में कुल कितनी कुर्सियाँ होंगी? श्रेढ़ी पहचानकर हल कीजिए।`,
+      textEn: `First row ${first} chairs, each row +${inc}, ${rows} rows: total chairs?`,
+      solutionHi: `यह AP है: a=${first}, d=${inc}, n=${rows}। योग = ${rows}/2 × (2×${first} + ${rows - 1}×${inc}) = ${total}।` }; },
+  (r) => { const start = ri(r, 100, 900), inc = pick(r, [10, 20, 25, 50, 100]), months = ri(r, 6, 24);
+    const total = (months * (2 * start + (months - 1) * inc)) / 2;
+    return { topicId: "ch05-word", answer: `₹${total}`,
+      textHi: `${pick(r, NAMES)} पहले महीने ₹${start} बचाता है और हर महीने बचत ₹${inc} बढ़ा देता है। ${months} महीनों में कुल बचत कितनी होगी? आख़िरी महीने की बचत भी निकालिए।`,
+      textEn: `Saving starts ₹${start}, +₹${inc}/month, ${months} months: total and last month?`,
+      solutionHi: `आख़िरी महीना = ${start} + ${months - 1}×${inc} = ₹${start + (months - 1) * inc}। कुल = ${months}/2 × (${start} + ${start + (months - 1) * inc}) = ₹${total}।` }; },
+  (r) => { const a = ri(r, 3, 20), d = ri(r, 2, 9), n = ri(r, 10, 30), term = a + (n - 1) * d;
+    return { topicId: "ch05-word", answer: `${n} दिन`,
+      textHi: `एक पौधा पहले दिन ${a} सेमी ऊँचा है और रोज़ ${d} सेमी बढ़ता है। वह ${term} सेमी ऊँचा कितने दिन में होगा? उल्टा सोचकर दिन निकालिए और जाँच कीजिए।`,
+      textEn: `Plant ${a} cm, grows ${d} cm/day: days to reach ${term} cm?`,
+      solutionHi: `${a} + (n−1)${d} = ${term} से n−1 = ${n - 1}, इसलिए n = ${n} दिन।` }; },
+);
+TEMPLATES.ch14.push(
+  (r) => { const l = pick(r, [0, 10, 20, 30, 40]), h = pick(r, [5, 10, 20]);
+    const f0 = ri(r, 2, 10), f1 = f0 + ri(r, 4, 14), f2 = ri(r, 1, f0 + 2);
+    const mode = round2(l + ((f1 - f0) / (2 * f1 - f0 - f2)) * h);
+    return { topicId: "ch14-mode", answer: String(mode),
+      textHi: `वर्ग ${l}–${l + h} की बारंबारता ${f1} है, उससे पहले वाले वर्ग की ${f0} और बाद वाले की ${f2} है, और यही बहुलक वर्ग है। बहुलक का सूत्र लगाकर मान निकालिए। सोचिए — बहुलक वर्ग के अंदर ही क्यों आता है?`,
+      textEn: `Modal class ${l}–${l + h}, f1=${f1}, f0=${f0}, f2=${f2}: mode?`,
+      solutionHi: `बहुलक = ${l} + ((${f1}−${f0})/(2×${f1}−${f0}−${f2})) × ${h} = ${mode}। यह बहुलक वर्ग ${l}–${l + h} के अंदर है।` }; },
+  (r) => { const l = pick(r, [0, 10, 20, 30]), h = 10, total = pick(r, [40, 50, 60, 80, 100]);
+    const cf = Math.floor(total / 2) - ri(r, 3, 12), f = ri(r, 12, 25);
+    const median = round2(l + ((total / 2 - cf) / f) * h);
+    return { topicId: "ch14-median", answer: String(median),
+      textHi: `कुल बारंबारता ${total} है। माध्यिका वर्ग ${l}–${l + h} है, उससे पहले की संचयी बारंबारता ${cf} और माध्यिका वर्ग की बारंबारता ${f} है। माध्यिका का सूत्र लगाकर मान निकालिए। सोचिए — सूत्र में ${total}/2 क्यों आता है?`,
+      textEn: `N=${total}, median class ${l}–${l + h}, cf=${cf}, f=${f}: median?`,
+      solutionHi: `माध्यिका = ${l} + ((${total}/2 − ${cf})/${f}) × ${h} = ${median}। ${total}/2 बीच वाला स्थान बताता है।` }; },
+  (r) => { const vals = [ri(r, 2, 9), ri(r, 3, 10), ri(r, 4, 12), ri(r, 5, 15), ri(r, 6, 18)].sort((a, b) => a - b);
+    return { topicId: "ch14-median", answer: String(vals[2]),
+      textHi: `पाँच विद्यार्थियों के अंक ${vals.join(", ")} हैं (बढ़ते क्रम में)। माध्यिका निकालिए। सोचिए — माध्यिका निकालने से पहले क्रम में लगाना क्यों ज़रूरी है?`,
+      textEn: `Median of ${vals.join(", ")}; why sort first?`,
+      solutionHi: `5 मानों में बीच वाला तीसरा मान है: माध्यिका = ${vals[2]}। क्रम बिना बीच का मान गलत निकल सकता है।` }; },
+  (r) => { const modeVal = ri(r, 3, 20), times = ri(r, 3, 8), others = [ri(r, 1, 25), ri(r, 1, 25), ri(r, 1, 25)].filter((v) => v !== modeVal);
+    const data = [...Array(times).fill(modeVal), ...others];
+    return { topicId: "ch14-mode", answer: String(modeVal),
+      textHi: `आँकड़े हैं: ${data.join(", ")}। बहुलक निकालिए। सोचिए — सबसे बड़ा मान ही बहुलक क्यों नहीं होता?`,
+      textEn: `Mode of ${data.join(", ")}; why isn't the largest value the mode?`,
+      solutionHi: `${modeVal} सबसे ज़्यादा (${times} बार) आया है, इसलिए बहुलक = ${modeVal}। बहुलक बारंबारता से तय होता है, आकार से नहीं।` }; },
+);
+
 // Enrichment templates (labelled separately, never mixed silently)
 TEMPLATES["enrichment"] = [
   (r, d) => { const n = ri(r, 5, 12 + d * 2), sum = (n * (n + 1)) / 2;
@@ -1110,6 +1295,13 @@ export function generateQuestions(args: {
   const r = rng(args.seed ?? Date.now() % 2147483647);
   const chapters = (args.chapterIds.length ? args.chapterIds : CHAPTERS.map((c) => c.id))
     .map(chapterById).filter(Boolean) as NonNullable<ReturnType<typeof chapterById>>[];
+  // Stale/foreign topic guard ("other topic" confusion): a topic id left over
+  // from another chapter must never silently starve generation to zero.
+  // Keep only topics that belong to the selected chapters; if none remain,
+  // fall back to the whole chapter instead of failing.
+  const validTopicIds = (args.topicIds ?? []).filter((id) =>
+    chapters.some((c) => c.topics.some((t) => t.id === id)));
+  const topicIds = validTopicIds.length ? validTopicIds : undefined;
   // Difficulty slots from distribution (percent -> counts, largest remainder)
   const slots: Difficulty[] = [];
   ([1, 2, 3, 4, 5] as Difficulty[]).forEach((d) => {
@@ -1123,19 +1315,26 @@ export function generateQuestions(args: {
   for (const difficulty of slots.slice(0, config.count)) {
     let placed = false;
     let slotAttempts = 0;
-    while (!placed && slotAttempts < 400) {
+    while (!placed && slotAttempts < 1500) {
       attempts++; slotAttempts++;
       const useEnrichment = config.layer === "enrichment";
       const chapter = pick(r, chapters);
-      const basePool = TEMPLATES[chapter.id] ?? [];
-      const thinkPool = THINKING_TEMPLATES[chapter.id] ?? [];
+      // Topic DPP: pre-filter the pool to the chosen topic instead of
+      // randomly picking then rejecting — with 1-2 templates for a topic,
+      // pick-then-reject wasted the whole attempt budget and the DPP
+      // "did not generate" (Coordinate Geometry Advance feedback).
+      const byTopic = (pool: Template[]) => topicIds
+        ? pool.filter((t) => topicIds.includes(t(rng(999), difficulty).topicId))
+        : pool;
+      const basePool = byTopic(TEMPLATES[chapter.id] ?? []);
+      const thinkPool = byTopic(THINKING_TEMPLATES[chapter.id] ?? []);
       // Medium/Advance/Mixed: about half the questions force thinking.
       const pool = useEnrichment ? TEMPLATES["enrichment"]
         : difficulty >= 3 && thinkPool.length && r() < 0.5 ? thinkPool
         : [...basePool, ...thinkPool];
       if (!pool.length) break;
       const draft = pick(r, pool)(r, difficulty);
-      if (args.topicIds?.length && !args.topicIds.includes(draft.topicId)) continue;
+      if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
       const isMcq = config.includeMcq && r() < 0.3 && /^-?\d+(\.\d+)?$/.test(draft.answer);
       const base: Omit<Question, "validation" | "status"> = {
         id: `Q-${Date.now().toString(36)}-${++counter}`,
