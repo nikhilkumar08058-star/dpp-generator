@@ -37,12 +37,25 @@ function questionHtml(q: Question, i: number, answerKey: boolean): string {
   return `<div style="margin-bottom:18px;"><div><strong>${i + 1}.</strong> ${esc(q.textHi)}</div>${options}${key}</div>`;
 }
 
-export async function downloadDppPdf(args: {
+export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }
+
+// Phone par html2canvas kabhi atak jata tha aur download chupchaap fail
+// ho jata tha. Har page par timeout rakho: atke to saaf error mile,
+// caller ek baar halke scale par dobara try karega.
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} me zyada time laga — phone slow hai`)), ms)),
+  ]);
+}
+
+async function buildOnce(args: {
   title: string;
   questions: Question[];
   answerKey?: boolean;
   filename: string;
-}): Promise<void> {
+}, scale: number, quality: number): Promise<DppPdfResult> {
   const { title, questions, filename } = args;
   if (!questions.length) throw new Error("No questions in this DPP — PDF not made.");
   const answerKey = Boolean(args.answerKey);
@@ -115,9 +128,11 @@ export async function downloadDppPdf(args: {
         (p === 0 ? headerHtml(title, answerKey) : "") +
         pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey)).join("");
       stage.appendChild(page);
-      const canvas = await html2canvas(page, {
-        scale: 2, backgroundColor: "#ffffff", logging: false,
-      });
+      // Scale 1.5 (pehle 2): phone memory par halka, print ke liye kaafi
+      // saaf (~150dpi). Scale 2 par bada canvas phone ko maar deta tha.
+      const canvas = await withTimeout(html2canvas(page, {
+        scale, backgroundColor: "#ffffff", logging: false,
+      }), 30000, "PDF page");
       stage.removeChild(page);
       const chunkH = Math.round(canvas.width * (297 / 210));
       // Canvas rounding se 2-4px ki safed patti bach jati thi jo alag
@@ -137,14 +152,63 @@ export async function downloadDppPdf(args: {
         // hui slice (2 sawal) poore A4 par kheench jati thi, akshar
         // lambe/distorted dikhte the (Manish ke screenshot wala bug).
         const imgH = Math.min(297, (slice.height / slice.width) * 210);
-        pdf.addImage(slice.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, imgH);
+        pdf.addImage(slice.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, imgH);
+        slice.width = 0; slice.height = 0; // memory turant chhodo
         pdfPage++;
       }
+      canvas.width = 0; canvas.height = 0; // memory turant chhodo
     }
-    pdf.save(filename);
+    const blob = pdf.output("blob") as Blob;
+    if (!blob || blob.size < 1000) throw new Error("PDF khaali bana — dobara try karo");
+    return { blob, filename, size: blob.size, pages: pdfPage };
   } finally {
     stage.remove();
   }
+}
+
+// PDF banao; pehli koshish fail/atke to ek baar aur halke scale par
+// apne aap dobara try karo. Dono fail hon to error upar jayega —
+// chupchaap fail kabhi nahi.
+export async function buildDppPdf(args: {
+  title: string;
+  questions: Question[];
+  answerKey?: boolean;
+  filename: string;
+}): Promise<DppPdfResult> {
+  try {
+    return await buildOnce(args, 1.5, 0.82);
+  } catch (first) {
+    try {
+      return await buildOnce(args, 1.15, 0.72);
+    } catch {
+      throw first instanceof Error ? first : new Error(String(first));
+    }
+  }
+}
+
+// Download pakka trigger karo aur fallback link ke liye URL wapas do:
+// auto-download na chale to user usi link ko dabakar PDF le sakta hai.
+export function triggerPdfDownload(result: DppPdfResult): string {
+  const url = URL.createObjectURL(result.blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = result.filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return url;
+}
+
+export async function downloadDppPdf(args: {
+  title: string;
+  questions: Question[];
+  answerKey?: boolean;
+  filename: string;
+}): Promise<DppPdfResult> {
+  const result = await buildDppPdf(args);
+  triggerPdfDownload(result);
+  return result;
 }
 
 export const dppPdfFilename = (title: string, answerKey = false) =>

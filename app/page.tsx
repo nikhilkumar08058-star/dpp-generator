@@ -18,7 +18,7 @@ const FeedbackAssistant = dynamic(
 // fast on a phone even before/without any login code downloading.
 const loadDb = () => import("@/lib/db");
 
-type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print" | "feedback";
+type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print" | "feedback" | "download";
 const STATUS_COLOR: Record<QuestionStatus, string> = {
   generated: "bg-slate-200", approved: "bg-green-200", used: "bg-blue-200",
   rejected: "bg-red-200", quarantined: "bg-amber-200", archived: "bg-slate-300",
@@ -44,7 +44,20 @@ export default function Home() {
   const [justGeneratedId, setJustGeneratedId] = useState("");
   const [readyBarDismissed, setReadyBarDismissed] = useState(false);
   const readyRef = useRef<HTMLDivElement | null>(null);
+  const downloadRef = useRef<HTMLElement | null>(null);
   const [pdfBusy, setPdfBusy] = useState<"dpp" | "key" | "">("");
+  // ONE-TAP flow overlay: level dabate hi DPP bane aur PDF download ho.
+  // Har step bade aksharon me dikhe; fail ho to saaf message + retry.
+  // Chupchaap fail kabhi nahi (Manish phone par yahi dikkat thi).
+  type FlowStage = "generating" | "pdf" | "done" | "error";
+  const [flow, setFlow] = useState<{ stage: FlowStage; title: string; detail?: string;
+    fallbackUrl?: string; fallbackName?: string } | null>(null);
+  const flowRetryRef = useRef<(() => void) | null>(null);
+  // DPP bante hi pura alag download page: bada button, kahin chhupa nahi.
+  const [lastMade, setLastMade] = useState<{ dpp: Dpp; questions: Question[];
+    chapterId: string; level: string; fallbackUrl?: string; fallbackName?: string;
+    pdfInfo?: string; pdfError?: string } | null>(null);
+  const flowUrlRef = useRef("");
   const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
   const [printDppId, setPrintDppId] = useState("");
   const [showKey, setShowKey] = useState(false);
@@ -162,7 +175,21 @@ export default function Home() {
     return () => timers.forEach(clearTimeout);
   }, [justGeneratedId, tab, state.dpps.length]);
 
-  async function generate(weekly = false) {
+  // Download page khulte hi bada button screen par laao — header ke
+  // neeche chhupa na rahe, naya insaan turant dekhe.
+  useEffect(() => {
+    if (tab !== "download") return;
+    const timers = [0, 120, 400].map((ms) => setTimeout(
+      () => downloadRef.current?.scrollIntoView({ behavior: "auto", block: "start" }), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [tab, lastMade?.dpp.id]);
+
+  async function generate(weekly = false, over?: { chapterId: string; level: string }):
+    Promise<{ dpp: Dpp; questions: Question[] } | null> {
+    const effChapter = over?.chapterId ?? selChapter;
+    const effLevel = over?.level ?? difficultyPreset;
+    const effConfig: DppConfig = over
+      ? { ...config, distribution: DIFFICULTY_PRESETS[over.level] } : config;
     // Every chapter and every topic can make a DPP (teacher free hand):
     // whole-chapter = NCERT common-core topics; an explicitly chosen topic
     // (incl. Bihar-book-only / Enrichment / Constructions) always works.
@@ -170,38 +197,54 @@ export default function Home() {
       ? Math.min(60, Math.max(5, Math.round(config.count))) : 30;
     if (safeCount !== config.count) setConfig({ ...config, count: safeCount });
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
-    const selIdx = CHAPTERS.findIndex((c) => c.id === selChapter);
+    const selIdx = CHAPTERS.findIndex((c) => c.id === effChapter);
     const previousChapters = CHAPTERS.slice(0, Math.max(0, selIdx))
       .filter((c) => DPP_CHAPTERS.some((d) => d.id === c.id)).map((c) => c.id);
     const weeklyChapters = completedChapters.length ? completedChapters
       : CHAPTERS.slice(0, selIdx + 1).filter((c) => DPP_CHAPTERS.some((d) => d.id === c.id)).map((c) => c.id);
     const chapterIds = weekly ? weeklyChapters
+      : over ? [effChapter]
       : dppType === "topic" ? [selChapter]
       : dppType === "revision" ? (completedChapters.length ? completedChapters : [selChapter])
       : [...new Set([selChapter, ...completedChapters])];
-    const topicIds = !weekly && dppType === "topic" && selTopic !== "all" ? [selTopic] : undefined;
+    const topicIds = !weekly && !over && dppType === "topic" && selTopic !== "all" ? [selTopic] : undefined;
     const topicName = topicIds ? chapterById(selChapter)?.topics.find((t) => t.id === selTopic)?.nameEn : undefined;
     const levelName = weekly ? "Weekly Test"
-      : { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed" }[difficultyPreset] ?? "Medium";
+      : { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed" }[effLevel] ?? "Medium";
     const dppTitle = weekly
       ? `Weekly Test — ${weeklyChapters.map((id) => chapterById(id)?.nameEn).join(", ")}`
       : (topicName
-        ? `${chapterById(selChapter)?.nameEn} — ${topicName}`
+        ? `${chapterById(effChapter)?.nameEn} — ${topicName}`
         : chapterIds.map((id) => chapterById(id)?.nameEn).join(", ")) + ` (${levelName})`;
     // Specific topic chosen => ONLY that topic. Revision mix would silently
     // add other chapters' questions ("other topic" confusion in feedback),
     // so it applies only to whole-chapter DPPs.
-    const useRevisionMix = revisionMix && !weekly && dppType === "topic" && selTopic === "all" && previousChapters.length > 0;
+    const useRevisionMix = revisionMix && !weekly && (over ? true : dppType === "topic" && selTopic === "all") && previousChapters.length > 0;
     const revisionCount = useRevisionMix ? Math.round(safeCount * 0.2) : 0; // 6 of 30
     const mainCount = safeCount - revisionCount;
     try {
       const fetchGen = async (chIds: string[], count: number, bank: Question[], tIds?: string[]) => {
-        const res = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chapterIds: chIds, topicIds: tIds, config: { ...config, count },
-          // Slim bank: duplicate check needs only these fields. Sending the
-          // whole year bank (answers/solutions) made Generate slow on phone.
-          bank: bank.map((q) => ({ id: q.id, textHi: q.textHi, topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
-        return res.json();
+        // Timeout + ek auto-retry: phone network atke to DPP chupchaap
+        // fail na ho, ya to bane ya saaf error mile.
+        let lastErr: unknown = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 30000);
+            const res = await fetch("/api/generate", { method: "POST", signal: ctrl.signal,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ chapterIds: chIds, topicIds: tIds, config: { ...effConfig, count },
+              // Slim bank: duplicate check needs only these fields. Sending the
+              // whole year bank (answers/solutions) made Generate slow on phone.
+              bank: bank.map((q) => ({ id: q.id, textHi: q.textHi, topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
+            clearTimeout(timer);
+            if (!res.ok) throw new Error(`Server jawab nahi de raha (${res.status})`);
+            return await res.json();
+          } catch (e) { lastErr = e; }
+        }
+        throw lastErr instanceof Error && lastErr.name === "AbortError"
+          ? new Error(L("Internet slow hai — DPP banne me zyada time laga.","Internet slow hai — DPP banne me zyada time laga."))
+          : lastErr;
       };
       const data = await fetchGen(chapterIds, mainCount, state.bank, topicIds);
       let fresh: Question[] = data.questions ?? [];
@@ -215,7 +258,7 @@ export default function Home() {
       }
       // Order easy -> hard inside the DPP; Mixed is shuffled on purpose.
       const approvedSorted = fresh.filter((q) => q.status === "approved")
-        .sort((a, b) => difficultyPreset === "mixed" && !weekly
+        .sort((a, b) => effLevel === "mixed" && !weekly
           ? Math.random() - 0.5
           : a.difficulty - b.difficulty);
       fresh = [...approvedSorted, ...fresh.filter((q) => q.status !== "approved")];
@@ -226,12 +269,12 @@ export default function Home() {
       if (approved.length < safeCount) {
         setMsg(L(`Only ${approved.length} of ${safeCount} new questions could be made — no DPP was created, and old questions were not repeated. Try another level/topic, or fewer questions.`,
           `Sirf ${approved.length}/${safeCount} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Dusra level/topic try karo, ya sawal kam rakho.`));
-        setBusy(false); setGenBusy(false); return;
+        setBusy(false); setGenBusy(false); return null;
       }
       if (remote && session) {
         const saved = await (await loadDb()).saveGeneratedDpp({
           fresh, title: dppTitle,
-          type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], config: { ...config, count: safeCount }, userId: session.user.id });
+          type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], config: { ...effConfig, count: safeCount }, userId: session.user.id });
         update((s) => {
           s.bank.push(...saved.savedQuestions);
           if (saved.dpp) s.dpps.push(saved.dpp);
@@ -243,16 +286,20 @@ export default function Home() {
           + (fresh.some((q) => q.status === "quarantined")
             ? L(" Some questions stopped in checking (quarantine) — teacher, please review them in the Question Bank."," Kuch sawal check me ruke (quarantine) — Sawal Bank me dekhkar teacher faisla karein.") : ""));
         if (saved.dpp) { setPrintDppId(saved.dpp.id); setJustGeneratedId(saved.dpp.id); }
-        setTab("print"); setBusy(false); setGenBusy(false); return;
+        setBusy(false); setGenBusy(false);
+        if (saved.dpp) setLastMade({ dpp: saved.dpp, questions: approved, chapterId: effChapter, level: effLevel });
+        if (!over) setTab("download");
+        return saved.dpp ? { dpp: saved.dpp, questions: approved } : null;
       }
       const newDppId = uid("dpp");
+      const newDpp: Dpp = { id: newDppId, title: dppTitle,
+        type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], questionIds: approved.map((q) => q.id),
+        scheduledFor: new Date().toISOString().slice(0, 10), published: false,
+        createdAt: new Date().toISOString(), config: { ...effConfig, count: safeCount } };
       update((s) => {
         s.bank.push(...fresh);
         if (approved.length) {
-          const dpp: Dpp = { id: newDppId, title: dppTitle,
-            type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], questionIds: approved.map((q) => q.id),
-            scheduledFor: new Date().toISOString().slice(0, 10), published: false,
-            createdAt: new Date().toISOString(), config: { ...config, count: safeCount } };
+          const dpp = newDpp;
           s.dpps.push(dpp);
           // No-repeat: used questions leave the eligible pool forever; history retained.
           s.bank = s.bank.map((q) => approved.some((a) => a.id === q.id)
@@ -263,31 +310,120 @@ export default function Home() {
       setMsg(message + (fresh.some((q) => q.status === "quarantined")
         ? L(" Some questions stopped in checking (quarantine) — teacher, please review them in the Question Bank."," Kuch sawal check me ruke (quarantine) — Sawal Bank me dekhkar teacher faisla karein.") : ""));
       if (approved.length) { setPrintDppId(newDppId); setJustGeneratedId(newDppId); }
-      setTab("print");
-    } catch (e) { setMsg(L(`Something went wrong: ${String(e)}`,`Galti hui: ${String(e)}`)); }
-    setBusy(false); setGenBusy(false);
+      if (approved.length) setLastMade({ dpp: newDpp, questions: approved, chapterId: effChapter, level: effLevel });
+      if (!over) setTab("download");
+      setBusy(false); setGenBusy(false);
+      return approved.length ? { dpp: newDpp, questions: approved } : null;
+    } catch (e) {
+      setMsg(L(`Something went wrong: ${e instanceof Error ? e.message : String(e)}`,`Galti hui: ${e instanceof Error ? e.message : String(e)}`));
+      setBusy(false); setGenBusy(false);
+      if (over) throw e; // one-tap overlay saaf error + retry dikhayega
+      return null;
+    }
   }
 
-  // Big real-file download: DPP paper PDF and a separate Answer Key PDF.
+  // PDF banao + download trigger karo. Overlay har step dikhata hai;
+  // fail ho to saaf message + "Dobara try karo" (sirf PDF dobara,
+  // naya DPP nahi banta). Auto-download na chale to fallback link
+  // overlay me bada dikhta hai — user wahi dabakar PDF le le.
+  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean) {
+    setFlow({ stage: "pdf", title });
+    const pdf = await import("@/lib/pdf");
+    const result = await pdf.buildDppPdf({
+      title, questions: qs, answerKey,
+      filename: pdf.dppPdfFilename(title, answerKey),
+    });
+    if (flowUrlRef.current) URL.revokeObjectURL(flowUrlRef.current);
+    const url = pdf.triggerPdfDownload(result);
+    flowUrlRef.current = url;
+    setFlow({ stage: "done", title,
+      detail: `${result.pages} page · ${(result.size / 1024 / 1024).toFixed(1)} MB`,
+      fallbackUrl: url, fallbackName: result.filename });
+    return { ...result, url };
+  }
+
   async function downloadPdf(answerKey: boolean, dpp = printDpp) {
     const qs = dpp ? dpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
-    if (!dpp || !qs.length) return;
+    if (!dpp || !qs.length) {
+      setFlow({ stage: "error", title: dpp?.title ?? "DPP",
+        detail: L("This DPP has no questions — make a new DPP from Home.","Is DPP me sawal nahi hain — Home se naya DPP banao.") });
+      flowRetryRef.current = () => { setFlow(null); setTab("home"); };
+      return;
+    }
     if (qs.length !== dpp.questionIds.length) {
-      setMsg(L(`This DPP's record is incomplete (${qs.length}/${dpp.questionIds.length} questions found) — PDF was not made, so a partial paper never goes to students.`,
-        `Is DPP ka record adhoora hai (${qs.length}/${dpp.questionIds.length} sawal mile) — PDF nahi bana, taaki aadha paper students tak na jaye.`));
+      setFlow({ stage: "error", title: dpp.title,
+        detail: L(`This DPP's record is incomplete (${qs.length}/${dpp.questionIds.length} questions) — PDF was not made, so a partial paper never goes to students. Make a new DPP from Home.`,
+          `Is DPP ka record adhoora hai (${qs.length}/${dpp.questionIds.length} sawal) — PDF nahi bana, taaki aadha paper students tak na jaye. Home se naya DPP banao.`) });
+      flowRetryRef.current = () => { setFlow(null); setTab("home"); };
       return;
     }
     setPdfBusy(answerKey ? "key" : "dpp"); setMsg("");
     try {
-      await (await import("@/lib/pdf")).downloadDppPdf({
-        title: dpp.title, questions: qs, answerKey,
-        filename: (await import("@/lib/pdf")).dppPdfFilename(dpp.title, answerKey),
-      });
+      await makeAndDownloadPdf(dpp.title, qs, answerKey);
       setMsg(answerKey
         ? L("Answer Key PDF downloaded — keep it with the teacher, do not give it to students.","Answer Key PDF download ho gaya — ye teacher ke paas rakho, students ko mat do.")
         : L("DPP PDF downloaded. Send it to students or print it.","DPP PDF download ho gaya. Students ko bhej do ya print kar lo."));
     } catch (e) {
-      setMsg(L(`PDF could not be made: ${String(e)} — try the Print button below.`,"PDF nahi ban paya — neeche Print wala button try karo."));
+      setFlow({ stage: "error", title: dpp.title,
+        detail: L(`PDF could not be made: ${e instanceof Error ? e.message : String(e)}`,
+                  `PDF nahi ban paya: ${e instanceof Error ? e.message : String(e)}`) });
+      flowRetryRef.current = () => { void downloadPdf(answerKey, dpp); };
+    }
+    setPdfBusy("");
+  }
+
+  // ONE-TAP: Home par chapter ke saamne level dabao — DPP bane aur PDF
+  // apne aap download ho. Beech me builder/Generate/Download ke step nahi.
+  async function oneTapDpp(chapterId: string, level: string) {
+    if (busy || pdfBusy) return;
+    const chName = chapterById(chapterId)?.nameEn ?? chapterId;
+    const lvName = { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed" }[level] ?? level;
+    const title = `${chName} (${lvName})`;
+    setRole("teacher"); setSelChapter(chapterId); setSelChapters([chapterId]);
+    setSelTopic("all"); setDifficultyPreset(level);
+    setConfig({ ...config, distribution: DIFFICULTY_PRESETS[level] });
+    setFlow({ stage: "generating", title });
+    flowRetryRef.current = () => { void oneTapDpp(chapterId, level); };
+    try {
+      const made = await generate(false, { chapterId, level });
+      if (!made) {
+        setFlow({ stage: "error", title,
+          detail: L("New questions could not be made for this level — old questions were not repeated. Try another level.",
+                    "Is level ke naye sawal nahi ban paye — purana sawal repeat nahi kiya gaya. Dusra level try karo.") });
+        return;
+      }
+      setPdfBusy("dpp");
+      try {
+        const res = await makeAndDownloadPdf(made.dpp.title, made.questions, false);
+        setLastMade({ dpp: made.dpp, questions: made.questions, chapterId, level,
+          fallbackUrl: res.url, fallbackName: res.filename,
+          pdfInfo: `${res.pages} page · ${(res.size / 1024 / 1024).toFixed(1)} MB` });
+        setFlow(null); setTab("download"); window.scrollTo({ top: 0 });
+      } catch (e) {
+        setLastMade({ dpp: made.dpp, questions: made.questions, chapterId, level,
+          pdfError: e instanceof Error ? e.message : String(e) });
+        setFlow(null); setTab("download"); window.scrollTo({ top: 0 });
+      }
+      setPdfBusy("");
+    } catch (e) {
+      setFlow({ stage: "error", title,
+        detail: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  // Download page ka bada button: PDF banao/download karo, fail ho to
+  // wahi page par saaf error + dobara wahi bada button.
+  async function downloadLastMade(answerKey: boolean) {
+    if (!lastMade || pdfBusy) return;
+    setPdfBusy(answerKey ? "key" : "dpp");
+    try {
+      const res = await makeAndDownloadPdf(lastMade.dpp.title, lastMade.questions, answerKey);
+      if (!answerKey) setLastMade({ ...lastMade, fallbackUrl: res.url, fallbackName: res.filename,
+        pdfInfo: `${res.pages} page · ${(res.size / 1024 / 1024).toFixed(1)} MB`, pdfError: undefined });
+      setFlow(null); setTab("download");
+    } catch (e) {
+      setFlow(null);
+      setLastMade({ ...lastMade, pdfError: e instanceof Error ? e.message : String(e) });
     }
     setPdfBusy("");
   }
@@ -418,10 +554,9 @@ export default function Home() {
         </div>
       </header>
       {!ready && <p role="status" className="mb-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-3 font-bold text-brand">⏳ {L("Website is loading… buttons will work in a moment.","Website khul rahi hai… ek pal me button kaam karenge.")}</p>}
-      {genBusy && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L("Building your DPP… please wait, download button is coming.","Tumhara DPP ban raha hai… thoda ruko, download button aa raha hai.")}</p>}
-      {guest && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">
-        {L("Works fully without login — build, print and practise DPPs. Login only to save your record permanently and let students join from their phones. Guest data stays in this browser.",
-            "Bina login bhi website puri chalegi — DPP banao, print karo, practice karo. Login karne se record hamesha ke liye database me bachega aur student apne phone se jud sakenge. Bina login data isi phone/browser me rehta hai.")}</p>}
+      {genBusy && !flow && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L("Building your DPP… please wait, download button is coming.","Tumhara DPP ban raha hai… thoda ruko, download button aa raha hai.")}</p>}
+      {guest && tab !== "download" && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">
+        {L("No login needed — tap a level below, PDF downloads by itself.","Login ki zaroorat nahi — neeche level dabao, PDF apne aap download hoga.")}</p>}
       {session && <p className="mb-3 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
         {L("Database connected — your data is saved permanently.","Database juda hai — aapka data hamesha ke liye safe rahega.")}</p>}
       {remote && guest && showAuth && (
@@ -456,40 +591,22 @@ export default function Home() {
             {L("Continue without login ✕","Bina login chalao ✕")}</button>
         </section>
       )}
-      {msg && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
-      {/* Phone / tablet top chips (desktop uses sidebar) */}
-      {<nav className="mb-4 flex flex-wrap gap-2 lg:hidden">
-        {visibleTabs.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "btn-primary" : "btn-ghost"}><span aria-hidden>{t.icon}</span> {t.label}</button>
-        ))}
-      </nav>}
-
+      {msg && tab !== "download" && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {tab === "home" && (
         <section className="space-y-4">
           {/* HERO: the main job — DPP PDF, whenever the teacher asks. */}
           <div className="card border-2" style={{ borderColor: "#FFD93D" }}>
             <h2 className="text-2xl font-black text-brand sm:text-3xl">
-              {L("Get DPP PDF","DPP PDF lo")}</h2>
-            <p className="mt-1 text-slate-600">{L(
-              "Taught a chapter or topic? Get its DPP as a PDF file — questions for students, answer key separate for the teacher. Questions force thinking: reverse questions, find-the-mistake, pattern/logic, real-life reasoning and \"why\" proofs — not just calculation.",
-              "Chapter ya topic padha diya? Uska DPP PDF file me lo — sawal students ke liye, answer key alag teacher ke liye.")}</p>
-            <ol className="mt-4 grid gap-2 sm:grid-cols-3">
-              {[
-                L("1. Choose chapter / topic","1. Chapter / topic chuno"),
-                L("2. Tap Generate","2. Generate dabao"),
-                L("3. Download PDF","3. PDF download karo"),
-              ].map((s) => (
-                <li key={s} className="rounded-xl bg-brand-light px-4 py-3 font-bold text-brand">{s}</li>
-              ))}
-            </ol>
-            <button className="btn-gold mt-4 w-full py-4 text-xl" onClick={() => { setRole("teacher"); setTab("builder"); }}>
-              ⬇ {L("Get DPP PDF","DPP PDF lo")}</button>
+              {L("DPP PDF — one tap","DPP PDF — ek tap me")}</h2>
+            <p className="mt-1 text-lg font-semibold text-slate-700">{L(
+              "Tap Basic / Medium / Advance / Mixed in front of the chapter. The DPP will be made and the PDF will download by itself. Nothing else to do.",
+              "Chapter ke saamne Basic / Medium / Advance / Mixed dabao. DPP banega aur PDF apne aap download ho jayega. Aur kuch nahi karna hai.")}</p>
             {printDpp && printQuestions.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn-primary flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false)}>
-                  {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download last DPP PDF","Pichla DPP PDF download karo")} (${printDpp.title})`}</button>
+                  {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download last DPP PDF again","Pichla DPP PDF dobara download karo")} (${printDpp.title})`}</button>
                 <button className="btn-ghost flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(true)}>
-                  {pdfBusy === "key" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download Answer Key PDF","Answer Key PDF download karo")}`}</button>
+                  {pdfBusy === "key" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Answer Key PDF (teacher)","Answer Key PDF (teacher)")}`}</button>
               </div>
             )}
           </div>
@@ -497,26 +614,29 @@ export default function Home() {
           <div className="card">
             <h3 className="text-lg font-black text-brand">{L(
               "Class 10 Maths — every chapter has 4 DPPs","Class 10 Maths — har chapter me 4 DPP")}</h3>
-            <p className="mb-3 text-sm text-slate-600">{L(
-              "Basic, Medium, Advance and Mixed (all levels together). Tap a level, then Generate and download the PDF.",
-              "Basic, Medium, Advance aur Mixed (sab level ek saath). Level dabao, phir Generate karke PDF download karo.")}</p>
+            <p className="mb-3 font-semibold text-slate-700">{L(
+              "Tap a level — PDF downloads by itself.",
+              "Level dabao — PDF apne aap download hoga.")}</p>
             <div className="space-y-2">
               {CHAPTERS.map((c) => (
-                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: "#DCE6F5" }}>
+                <div key={c.id} className="flex flex-col gap-2 rounded-xl border px-3 py-3 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "#DCE6F5" }}>
                   <span className="font-semibold">{c.biharNo}. {c.nameEn}
                     <span className="font-normal text-slate-500">{c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.length} {L("topics","topic")}{c.ncertNo ? "" : L(" · Bihar Board only"," · sirf Bihar Board")}</span></span>
-                  <span className="flex flex-wrap gap-1">
+                  <span className="grid w-full grid-cols-4 gap-1.5 sm:w-auto">
                     {(["basic","medium","advance","mixed"] as const).map((lv) => (
-                      <button key={lv} className="btn-ghost px-3 py-1 text-sm"
-                        onClick={() => { setRole("teacher"); setSelChapter(c.id); setSelChapters([c.id]); setSelTopic("all");
-                          setDifficultyPreset(lv); setConfig({ ...config, distribution: DIFFICULTY_PRESETS[lv] }); setTab("builder"); }}>
-                        {lv === "basic" ? "Basic" : lv === "medium" ? "Medium" : lv === "advance" ? "Advance" : "Mixed"}</button>
+                      <button key={lv} disabled={busy || Boolean(pdfBusy)}
+                        className="btn-gold min-h-[52px] px-2 py-2 text-base font-black disabled:opacity-50"
+                        onClick={() => { void oneTapDpp(c.id, lv); }}>
+                        ⬇ {lv === "basic" ? "Basic" : lv === "medium" ? "Medium" : lv === "advance" ? "Advance" : "Mixed"}</button>
                     ))}
                   </span>
                 </div>
               ))}
             </div>
           </div>
+          <details className="card">
+            <summary className="cursor-pointer text-lg font-black text-brand">{L("More — DPP History, record and progress","Aur cheezein — DPP History, record aur progress")}</summary>
+            <div className="mt-4 space-y-4">
           <p className="text-sm text-slate-600">{L(
             "Every chapter and every topic can make a DPP — choose any topic, any time. Whole-chapter DPP uses NCERT topics; Bihar-book-only and Enrichment topics are labelled in the Topic list and work when you choose them. Constructions (Bihar Ch 11) is Bihar Board only.",
             "Har chapter aur har topic ka DPP ban sakta hai — koi bhi topic, kabhi bhi chuno. Pure chapter ka DPP NCERT topics se banta hai; sirf-Bihar-kitab aur Enrichment topic Topic list me label ke saath hain aur chunne par chalte hain. Constructions (Bihar Ch 11) sirf Bihar Board me hai.")}</p>
@@ -590,11 +710,61 @@ export default function Home() {
               ))}
             </div>
           </div>
-          {role === "teacher"
-            ? <button className="btn-gold sticky-action w-full py-4 text-lg" onClick={() => setTab("builder")}>⬇ {L("Get DPP PDF","DPP PDF lo")}</button>
-            : <button className="btn-gold sticky-action w-full py-4 text-lg" onClick={() => setTab("practice")}>▶ {L("Start practice","Practice shuru karo")}</button>}
-          {!state.dpps.length && <div className="empty-state"><p className="text-lg font-semibold text-brand">{L("Just getting started","Abhi shuruaat hai")}</p>
-            <p>{L("Choose the chapter/topic you taught, tap Generate, download the PDF.","Jo chapter/topic padhaya hai use chuno, Generate dabao, PDF download karo.")}</p></div>}
+            </div>
+          </details>
+        </section>
+      )}
+
+      {tab === "download" && (
+        <section ref={downloadRef} className="mx-auto max-w-2xl scroll-mt-2 space-y-4 py-2 text-center">
+          {lastMade ? (<>
+            <div className="text-7xl" aria-hidden>{lastMade.pdfError ? "⚠️" : "✅"}</div>
+            <h2 className="text-3xl font-black text-brand sm:text-4xl">
+              {lastMade.pdfError
+                ? L("DPP is ready — PDF stopped","DPP taiyaar hai — PDF ruk gaya")
+                : L("Your DPP is ready!","Tumhara DPP taiyaar hai!")}</h2>
+            <p className="text-xl font-bold text-slate-800">{lastMade.dpp.title}</p>
+            <p className="font-semibold text-slate-600">
+              {lastMade.questions.length} {L("questions","sawal")}
+              {lastMade.pdfInfo ? ` · PDF ${lastMade.pdfInfo}` : ""}
+              {lastMade.fallbackUrl ? L(" · Download has started on your phone"," · Phone me download shuru ho gaya hai") : ""}</p>
+            {lastMade.pdfError && (
+              <p role="alert" className="rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-3 text-lg font-bold text-red-800">
+                {L("PDF could not be made: ","PDF nahi ban paya: ")}{lastMade.pdfError}<br/>
+                {L("Tap the big button below to try again.","Neeche wala bada button dabakar dobara try karo.")}</p>
+            )}
+            {lastMade.fallbackUrl && !lastMade.pdfError ? (
+              <a href={lastMade.fallbackUrl} download={lastMade.fallbackName}
+                className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl">
+                ⬇ {L("Download DPP PDF","DPP PDF download karo")}</a>
+            ) : (
+              <button className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl"
+                disabled={Boolean(pdfBusy)} onClick={() => { void downloadLastMade(false); }}>
+                {pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
+                  : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
+            )}
+            <p className="text-slate-600">{L(
+              "If download did not start, tap the big yellow button above.",
+              "Agar download shuru nahi hua, to upar wala bada peela button dabao.")}</p>
+            <button className="btn-primary w-full py-5 text-xl font-black"
+              disabled={Boolean(pdfBusy)} onClick={() => { void downloadLastMade(true); }}>
+              {pdfBusy === "key" ? `⏳ ${L("Making Answer Key PDF…","Answer Key PDF ban raha hai…")}`
+                : `⬇ ${L("Answer Key PDF (teacher only)","Answer Key PDF (sirf teacher)")}`}</button>
+            <button className="btn-ghost w-full py-5 text-xl font-black"
+              disabled={busy || Boolean(pdfBusy)}
+              onClick={() => { void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
+              ↻ {L("Make a NEW DPP (new questions)","NAYA DPP banao (naye sawal)")}</button>
+            <button className="btn-ghost w-full py-5 text-xl font-black" onClick={() => setTab("home")}>
+              ⌂ {L("Back to Home — all chapters","Home par wapas — saare chapter")}</button>
+            <button className="py-2 font-semibold text-brand underline"
+              onClick={() => { setPrintDppId(lastMade.dpp.id); setTab("print"); }}>
+              {L("See the paper on screen","Paper screen par dekho")}</button>
+          </>) : (<>
+            <h2 className="text-3xl font-black text-brand">{L("No DPP yet","Abhi koi DPP nahi bana")}</h2>
+            <p className="text-lg text-slate-600">{L("Go Home and tap a level in front of a chapter.","Home par jao aur chapter ke saamne level dabao.")}</p>
+            <button className="btn-gold w-full py-6 text-2xl font-black" onClick={() => setTab("home")}>
+              ⌂ {L("Back to Home","Home par wapas")}</button>
+          </>)}
         </section>
       )}
 
@@ -911,7 +1081,7 @@ export default function Home() {
         </div>
       </aside>}
       {/* Phone sticky download bar: visible as soon as a DPP is ready */}
-      {justGeneratedDpp && !readyBarDismissed && role === "teacher" && (
+      {justGeneratedDpp && !readyBarDismissed && !flow && tab !== "download" && role === "teacher" && (
         <div className="fixed bottom-[72px] left-2 right-2 z-[70] flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:bottom-4 lg:left-auto lg:right-4 lg:w-[480px]" role="status">
           <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {justGeneratedDpp.title}</span>
           <button className="btn-gold shrink-0 px-5 py-4 text-lg" disabled={Boolean(pdfBusy)}
@@ -919,6 +1089,59 @@ export default function Home() {
             {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download PDF","PDF download karo")}`}</button>
           <button className="btn-ghost shrink-0 px-2 py-2" aria-label={L("Close","Band karo")}
             onClick={() => setReadyBarDismissed(true)}>✕</button>
+        </div>
+      )}
+      {/* ONE-TAP progress overlay: har step bada aur saaf.
+          Generating -> PDF -> Done (fallback link ke saath) / Error (retry). */}
+      {flow && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-live="polite">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-card">
+            {(flow.stage === "generating" || flow.stage === "pdf") && (
+              <div className="mx-auto mb-4 h-16 w-16 animate-spin rounded-full border-8 border-brand-light border-t-brand" aria-hidden />
+            )}
+            {flow.stage === "done" && <div className="mb-3 text-6xl" aria-hidden>✅</div>}
+            {flow.stage === "error" && <div className="mb-3 text-6xl" aria-hidden>⚠️</div>}
+            <p className="text-2xl font-black text-brand">
+              {flow.stage === "generating" && L("DPP is being made…","DPP ban raha hai…")}
+              {flow.stage === "pdf" && L("PDF is downloading…","PDF download ho raha hai…")}
+              {flow.stage === "done" && L("PDF downloaded!","PDF download ho gaya!")}
+              {flow.stage === "error" && L("Something stopped","Kuch ruk gaya")}
+            </p>
+            <p className="mt-1 font-bold text-slate-700">{flow.title}</p>
+            <ol className="mx-auto mt-4 max-w-xs space-y-1 text-left font-semibold">
+              <li>{flow.stage === "generating" ? "⏳" : flow.stage === "error" ? "•" : "✓"} {L("Questions ready (30, new, checked)","Sawal taiyaar (30, naye, check hue)")}</li>
+              <li>{flow.stage === "pdf" ? "⏳" : flow.stage === "done" ? "✓" : "•"} {L("PDF file made","PDF file bani")}</li>
+              <li>{flow.stage === "done" ? "✓" : "•"} {L("Download started on your phone","Phone me download shuru")}</li>
+            </ol>
+            {flow.detail && <p className="mt-3 text-slate-600">{flow.detail}</p>}
+            {(flow.stage === "generating" || flow.stage === "pdf") && (
+              <p className="mt-3 font-semibold text-slate-500">{L("Please wait — do not press back.","Thoda ruko — back mat dabao.")}</p>
+            )}
+            {flow.stage === "done" && flow.fallbackUrl && (
+              <>
+                <p className="mt-3 text-slate-600">{L(
+                  "If the download did not start, tap this big button:",
+                  "Agar download shuru nahi hua, to ye bada button dabao:")}</p>
+                <a href={flow.fallbackUrl} download={flow.fallbackName}
+                  className="btn-gold mt-2 w-full py-4 text-xl font-black">
+                  ⬇ {L("Tap here to download PDF","PDF yahan dabakar download karo")}</a>
+                <button className="btn-primary mt-3 w-full py-3 text-lg"
+                  onClick={() => { setFlow(null); void downloadPdf(true); }}>
+                  ⬇ {L("Answer Key PDF (teacher only)","Answer Key PDF (sirf teacher)")}</button>
+                <button className="btn-ghost mt-3 w-full py-3 text-lg" onClick={() => setFlow(null)}>
+                  {L("Done — close","Ho gaya — band karo")}</button>
+              </>
+            )}
+            {flow.stage === "error" && (
+              <>
+                <button className="btn-gold mt-4 w-full py-4 text-xl font-black"
+                  onClick={() => flowRetryRef.current?.()}>
+                  ↻ {L("Try again","Dobara try karo")}</button>
+                <button className="btn-ghost mt-3 w-full py-3 text-lg" onClick={() => setFlow(null)}>
+                  {L("Close","Band karo")}</button>
+              </>
+            )}
+          </div>
         </div>
       )}
       <FeedbackAssistant lang={lang} page={tab}
