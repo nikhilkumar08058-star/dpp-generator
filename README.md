@@ -14,10 +14,20 @@ download. Dobara DPP banane par naye sawal, purana repeat kabhi nahi.
 Paper par sirf STUDY POINT + AKBARNAGAR + "DPP — chapter" header hai;
 marks/time/name nahi.
 
-**Study Dost — Website Assistant (chatbot):** Neeche gol **"Study Dost se baat karo"**
-chat button hai. Dabane par WhatsApp jaisi chat khulti hai — koi form nahi,
-user khul ke apni problem apne shabdon me bolta hai, Study Dost follow-up puch
-kar gehrai se samajhta hai aur turant tip bhi deta hai. **Sirf problem ka
+**Study Dost — Website Assistant (chatbot):** Neeche-dayein kone me gol
+**"Study Dost"** chat button hai (character avatar + chat nishan + online dot;
+phone par bottom-nav ke upar). Dabane par WhatsApp jaisi chat khulti hai —
+koi form nahi, user khul ke apni problem apne shabdon me bolta hai, Study
+Dost follow-up puch kar gehrai se samajhta hai aur turant tip bhi deta hai.
+Chat me **📎 button se photo/screenshot bhi bhej sakte hain** (ChatGPT jaise;
+max 5 MB, website use compress karke 1280px JPEG banati hai, preview dikhta
+hai, hata bhi sakte hain). Gemini key ho to AI screenshot dekh kar problem
+samajhta hai; key na ho to photo milne ki baat bol kar puchega ki screenshot
+me kya dikh raha hai. Photo private Supabase Storage bucket
+`feedback-images` me save hoti hai (guest sirf upload, teacher hi dekh sakta
+hai) aur uska path summary me likha rehta hai — iske liye ek baar Supabase
+SQL Editor me `supabase/feedback_images.sql` chalana hai. Photo sirf problem
+samajhne ke liye hai. **Sirf problem ka
 chhota saar (summary)** Supabase `feedback` table me save hokar Ren/Manish
 tak jata hai — puri casual baat-cheet kabhi save nahi hoti. Logged-in
 teacher ko **"Feedback received"** section me date/type/summary dikhta hai;

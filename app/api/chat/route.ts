@@ -32,19 +32,42 @@ Tumhara kaam:
 4. Kabhi mat bolo ki website badal di / change ho gaya. Saaf rakho: change Manish sir ki haan ke baad Ren karega.
 5. Jab problem saaf samajh aa jaye (kya problem/change hai, kahan hai, chapter/level agar sambandhit hai) YA user bole "bhej do", tab summaryReady=true karo aur summary me sirf problem ka chhota saar likho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem Ren tak jayegi.
 6. Summary bhejne ke baad user ko batao ki sirf saar Ren ko gaya hai, puri baat-cheet nahi.
+7. User photo/screenshot bheje to use dhyaan se dekho: screenshot me kya dikh raha hai (kaun sa page, chapter, level, error ya atka hua hissa) woh samajh kar problem pakdo, user ko batao tumhe photo me kya dikha, aur summary me likho ki photo/screenshot bheji thi aur usme kya tha. Photo sirf problem samajhne ke liye hai.
 
 Jawab hamesha is JSON me do, iske bahar kuch nahi:
 {"reply":"user ko dikhne wala jawab","summaryReady":true/false,"summary":"sirf problem ka saar, summaryReady false ho to khaali","type":"problem|change|liked","chapter":"chapter ka naam ya khaali","level":"basic|medium|advance|mixed ya khaali"}`;
 
+const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMAGE_B64 = 2_800_000; // ~2 MB image, client compress karke bhejta hai
+
 function cleanMessages(raw: unknown): ChatMsg[] {
   if (!Array.isArray(raw)) return [];
-  return raw
+  const msgs = raw
     .filter((m): m is ChatMsg =>
       !!m && typeof m === "object"
       && ((m as ChatMsg).role === "user" || (m as ChatMsg).role === "assistant")
-      && typeof (m as ChatMsg).text === "string" && (m as ChatMsg).text.trim().length > 0)
+      && typeof (m as ChatMsg).text === "string"
+      && ((m as ChatMsg).text.trim().length > 0 || Boolean((m as ChatMsg).image || (m as ChatMsg).hasImage)))
     .slice(-20)
-    .map((m) => ({ role: m.role, text: m.text.slice(0, 1000) }));
+    .map((m) => {
+      const img = m.image;
+      const validImage = img && typeof img === "object"
+        && IMAGE_MIMES.includes(img.mimeType)
+        && typeof img.data === "string" && img.data.length > 0
+        && img.data.length <= MAX_IMAGE_B64
+        && /^[A-Za-z0-9+/=]+$/.test(img.data)
+        ? { mimeType: img.mimeType, data: img.data } : undefined;
+      return {
+        role: m.role,
+        text: (m.text.trim() || (validImage || m.hasImage ? "[Photo/screenshot bheji hai]" : "")).slice(0, 1000),
+        ...(validImage ? { image: validImage } : {}),
+        ...(validImage || m.hasImage ? { hasImage: true } : {}),
+      } as ChatMsg;
+    });
+  // Photo ka bhaari data sirf aakhiri user message par rakho — purani photo
+  // har baar dobara bhejne ki zaroorat nahi, hasImage nishan kaafi hai.
+  const lastUserIdx = msgs.map((m) => m.role).lastIndexOf("user");
+  return msgs.map((m, i) => (i === lastUserIdx ? m : { role: m.role, text: m.text, ...(m.hasImage ? { hasImage: true } : {}) }));
 }
 
 function cleanContext(raw: unknown): ChatContext {
@@ -59,7 +82,11 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const contents = messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.text }],
+    parts: [
+      { text: m.text },
+      // Screenshot/photo — Gemini vision use dekh kar problem samjhega.
+      ...(m.image ? [{ inlineData: { mimeType: m.image.mimeType, data: m.image.data } }] : []),
+    ],
   }));
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,

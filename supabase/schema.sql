@@ -306,3 +306,24 @@ create policy "teacher reads feedback" on public.feedback
   using (is_teacher());
 
 -- No update/delete policies: feedback record stays as sent.
+
+-- Study Dost chat photo/screenshot: private Storage bucket, guest upload
+-- only, teacher read only. (supabase/feedback_images.sql me bhi hai —
+-- purane project par wahi ek baar chalana hai.)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('feedback-images', 'feedback-images', false, 2097152,
+        array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update
+  set public = false,
+      file_size_limit = 2097152,
+      allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+
+drop policy if exists "anyone can upload feedback image" on storage.objects;
+create policy "anyone can upload feedback image" on storage.objects
+  for insert to anon, authenticated
+  with check (bucket_id = 'feedback-images');
+
+drop policy if exists "teacher reads feedback image" on storage.objects;
+create policy "teacher reads feedback image" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'feedback-images' and is_teacher());

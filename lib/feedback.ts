@@ -39,6 +39,24 @@ export async function submitFeedback(input: FeedbackInput): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * Chat me bheji photo/screenshot Supabase Storage bucket `feedback-images`
+ * me save karo (private bucket — guest sirf upload, teacher hi dekh sakta hai;
+ * setup supabase/feedback_images.sql me hai). Return: bucket ke andar ka path,
+ * jo summary line me likha jata hai. Fail ho to error — caller summary phir
+ * bhi save karta hai, text kabhi nahi khota.
+ */
+export async function uploadFeedbackImage(blob: Blob): Promise<string> {
+  const sb = db();
+  if (!sb) throw new Error("Supabase configured nahi hai");
+  const rand = Math.random().toString(36).slice(2, 10);
+  const path = `${new Date().toISOString().slice(0, 10)}/${Date.now()}-${rand}.jpg`;
+  const { error } = await sb.storage.from("feedback-images")
+    .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (error) throw new Error(error.message);
+  return path;
+}
+
 /** Teacher only — RLS returns rows only when is_teacher(). */
 export async function listFeedback(): Promise<FeedbackRow[]> {
   const sb = db();

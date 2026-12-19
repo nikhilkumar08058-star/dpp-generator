@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  feedbackCopyText, queueFeedbackLocally, submitFeedback, type FeedbackInput,
+  feedbackCopyText, queueFeedbackLocally, submitFeedback, uploadFeedbackImage,
+  type FeedbackInput,
 } from "@/lib/feedback";
 import { fallbackChat, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
 import type { Lang } from "@/lib/i18n";
@@ -13,7 +14,40 @@ import type { Lang } from "@/lib/i18n";
 // kabhi save nahi hoti. Real AI /api/chat se aata hai jab GEMINI_API_KEY
 // env me ho; na ho to smart rule-based chat wahi kaam karta hai.
 
-interface Bubble extends ChatMsg { time: string; note?: boolean }
+interface Bubble extends ChatMsg { time: string; note?: boolean; imageUrl?: string }
+
+interface PendingImage { dataUrl: string; blob: Blob; base64: string }
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // original photo max ~5 MB
+const MAX_PHOTO_PX = 1280; // compress karke itna bada rakho, JPEG
+
+/** Photo ko browser me hi chhota karo — upload/AI dono tez, data bhi bache. */
+async function compressPhoto(file: File): Promise<PendingImage> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("photo khuli nahi"));
+      el.src = url;
+    });
+    const scale = Math.min(1, MAX_PHOTO_PX / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const cx = canvas.getContext("2d");
+    if (!cx) throw new Error("canvas nahi mila");
+    cx.fillStyle = "#FFFFFF"; // PNG ki transparent jagah safed ho jaye
+    cx.fillRect(0, 0, canvas.width, canvas.height);
+    cx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("photo bani nahi"))), "image/jpeg", 0.82));
+    return { dataUrl, blob, base64: dataUrl.split(",")[1] ?? "" };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 const nowTime = () =>
   new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -51,14 +85,20 @@ export function FeedbackAssistant(props: {
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState(false);
   const [savedSummaries, setSavedSummaries] = useState<string[]>([]);
+  const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  // Bheji gayi photo jo summary ke saath record me jayegi. Summary bante hi
+  // upload hokar path summary line me jud jata hai; tab tak yahi rehti hai.
+  const sentPhotoRef = useRef<PendingImage | null>(null);
 
   const greet = (): Bubble => ({
     role: "assistant", time: nowTime(),
     text: L(
-      "Hello boss, I am Study Dost — the website one. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
-      "Namaste boss, main Study Dost hoon — website wala. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
+      "Hello boss, I am Study Dost — the website one. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? You can also attach a photo/screenshot with the 📎 button. Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
+      "Namaste boss, main Study Dost hoon — website wala. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? 📎 button se photo/screenshot bhi bhej sakte ho. Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
   });
 
   function start() {
@@ -75,8 +115,21 @@ export function FeedbackAssistant(props: {
     if (!reply.summaryReady || !reply.summary) return;
     if (savedSummaries.includes(reply.summary)) return;
     setSavedSummaries((s) => [...s, reply.summary]);
+    // Photo bheji thi to pehle Storage me save karo, path summary me jodo.
+    // Upload fail ho jaye to bhi summary pakka jayega — text kabhi nahi khota.
+    let message = reply.summary;
+    const photo = sentPhotoRef.current;
+    if (photo) {
+      try {
+        const path = await uploadFeedbackImage(photo.blob);
+        message += ` | Photo: feedback-images/${path}`;
+      } catch {
+        message += " | Photo chat me bheji thi, record me save nahi ho payi";
+      }
+      sentPhotoRef.current = null;
+    }
     const input: FeedbackInput = {
-      name: "", type: reply.type, message: reply.summary,
+      name: "", type: reply.type, message,
       page: props.page, chapter: reply.chapter || props.chapter,
       level: reply.level || props.level,
     };
@@ -97,15 +150,54 @@ export function FeedbackAssistant(props: {
     }
   }
 
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+        text: L("Only a photo/screenshot can be attached.", "Sirf photo/screenshot hi lag sakti hai.") }]);
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+        text: L("Photo is too big (over 5 MB). Please send a smaller screenshot.",
+                "Photo bahut badi hai (5 MB se zyada). Chhota screenshot bhejo.") }]);
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      setPendingImage(await compressPhoto(file));
+      inputRef.current?.focus();
+    } catch {
+      setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+        text: L("That photo could not be opened. Try another screenshot.",
+                "Woh photo khuli nahi. Dusra screenshot try karo.") }]);
+    } finally {
+      setPhotoBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
   async function send(textRaw: string) {
     const text = textRaw.trim();
-    if (!text || typing) return;
+    const photo = pendingImage;
+    if ((!text && !photo) || typing) return;
     setDraft("");
+    setPendingImage(null);
+    if (photo) sentPhotoRef.current = photo;
+    const shownText = text || L("📷 Photo/screenshot bheji hai", "📷 Photo/screenshot bheji hai");
     const history: ChatMsg[] = [
-      ...msgs.filter((m) => !m.note).map(({ role, text: t }) => ({ role, text: t })),
-      { role: "user", text },
+      ...msgs.filter((m) => !m.note).map(({ role, text: t, imageUrl }) => ({
+        role, text: t, ...(imageUrl ? { hasImage: true } : {}),
+      })),
+      {
+        role: "user", text: shownText,
+        ...(photo ? { hasImage: true, image: { mimeType: "image/jpeg", data: photo.base64 } } : {}),
+      },
     ];
-    setMsgs((m) => [...m, { role: "user", text, time: nowTime() }]);
+    setMsgs((m) => [...m, {
+      role: "user", text, time: nowTime(),
+      ...(photo ? { imageUrl: photo.dataUrl, hasImage: true } : {}),
+    }]);
     setTyping(true);
     const ctx = { page: props.page, chapter: props.chapter, level: props.level, lang: props.lang };
     let reply: ChatReply;
@@ -137,21 +229,31 @@ export function FeedbackAssistant(props: {
 
   return (
     <>
-      {/* Floating round chat button — Study Dost character ke saath */}
-      <button onClick={start} aria-label={L("Talk to Study Dost — Website Assistant", "Study Dost se baat karo — Website Assistant")}
-        className="fixed bottom-[150px] right-3 z-50 flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 shadow-card lg:bottom-6 lg:right-6"
-        style={{ background: "#0A2E6E" }}>
-        <StudyDostAvatar />
-        <span className="text-left leading-tight">
-          <span className="block text-[15px] font-bold text-white">{L("Talk to Study Dost", "Study Dost se baat karo")}</span>
-          <span className="block text-xs" style={{ color: "#B9D2F5" }}>{L("Website Assistant", "Website Assistant")}</span>
-        </span>
-      </button>
+      {/* Floating chat button — neeche-dayein kone me gol agent button.
+          Phone par bottom-nav ke upar rehta hai, content nahi dhakta. */}
+      {!open && (
+        <button onClick={start}
+          aria-label={L("Talk to Study Dost — Website Assistant", "Study Dost se baat karo — Website Assistant")}
+          className="group fixed bottom-[84px] right-4 z-50 flex flex-col items-center gap-1 lg:bottom-6 lg:right-6">
+          <span className="relative flex h-16 w-16 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-transform group-hover:scale-105 group-active:scale-95"
+            style={{ background: "#0A2E6E" }}>
+            {/* Ek baar halki pulse — dhyaan jaye, pareshan na kare */}
+            <span className="absolute inset-0 animate-ping rounded-full opacity-25"
+              style={{ background: "#FFD93D", animationIterationCount: 1, animationDuration: "1.2s" }} />
+            <StudyDostAvatar size={52} />
+            {/* Chat bubble nishan — saaf pata chale ye chatbot hai */}
+            <span className="absolute -left-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full text-[13px] shadow ring-2 ring-white"
+              style={{ background: "#FFD93D" }} aria-hidden="true">💬</span>
+          </span>
+          <span className="rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow"
+            style={{ background: "#0A2E6E" }}>Study Dost</span>
+        </button>
+      )}
 
       {open && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center"
+        <div className="fixed inset-0 z-[60] flex items-end justify-end bg-black/40 sm:bg-transparent"
           role="dialog" aria-modal="true" aria-label="Study Dost — Website Assistant">
-          <div className="flex h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl shadow-card sm:h-[640px] sm:max-h-[92dvh] sm:rounded-3xl">
+          <div className="flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl shadow-card sm:mb-6 sm:mr-6 sm:h-[640px] sm:max-h-[calc(100dvh-3rem)] sm:w-[400px] sm:rounded-3xl sm:ring-1 sm:ring-black/10">
             {/* Chat header — navy/gold, Study Dost character */}
             <div className="hero flex items-center gap-3 px-4 py-3">
               <StudyDostAvatar />
@@ -170,8 +272,8 @@ export function FeedbackAssistant(props: {
               style={{ background: "#ECE5DD" }}>
               <p className="mx-auto mb-2 w-fit rounded-lg px-3 py-1 text-center text-xs font-semibold text-slate-600 shadow-sm"
                 style={{ background: "#FDF3C6" }}>
-                {L("Only the problem summary reaches Ren — full chat stays here",
-                   "Sirf problem ka saar Ren tak jayega — puri baat-cheet yahi rahegi")}
+                {L("Only the problem summary reaches Ren — full chat stays here. Photo is only to understand the problem; its summary goes to Ren/Manish sir.",
+                   "Sirf problem ka saar Ren tak jayega — puri baat-cheet yahi rahegi. Photo sirf problem samajhne ke liye hai, saar Ren/Manish sir tak jayega.")}
               </p>
               {msgs.map((m, i) => m.note ? (
                 <p key={i} className="mx-auto w-fit max-w-[92%] whitespace-pre-wrap rounded-lg px-3 py-1.5 text-center text-[13px] font-semibold text-slate-700 shadow-sm"
@@ -180,7 +282,12 @@ export function FeedbackAssistant(props: {
                 <div key={i} className={m.role === "assistant" ? "flex justify-start" : "flex justify-end"}>
                   <div className="max-w-[82%] rounded-xl px-3 py-2 shadow-sm"
                     style={{ background: m.role === "assistant" ? "#FFFFFF" : "#DCF8C6" }}>
-                    <p className="whitespace-pre-wrap text-[15px] leading-snug text-slate-900">{m.text}</p>
+                    {m.imageUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={m.imageUrl} alt={L("Photo you sent", "Tumhari bheji photo")}
+                        className="mb-1 max-h-64 w-full rounded-lg object-cover" />
+                    )}
+                    {m.text && <p className="whitespace-pre-wrap text-[15px] leading-snug text-slate-900">{m.text}</p>}
                     <p className="mt-0.5 text-right text-[11px] text-slate-500">
                       {m.time}{m.role === "user" ? " ✓✓" : ""}
                     </p>
@@ -210,8 +317,33 @@ export function FeedbackAssistant(props: {
               </div>
             )}
 
-            {/* Free text input — khul ke bolo */}
+            {/* Photo preview — bhejne se pehle dikhe, hata bhi sakte ho */}
+            {pendingImage && (
+              <div className="flex items-center gap-3 px-3 py-2" style={{ background: "#F0F0F0" }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={pendingImage.dataUrl} alt={L("Selected photo", "Chuni hui photo")}
+                  className="h-16 w-16 rounded-xl object-cover shadow" />
+                <p className="min-w-0 flex-1 text-[13px] font-semibold text-slate-600">
+                  {L("Photo ready. Write something with it if you want, then tap send. Photo is only to understand the problem.",
+                     "Photo taiyaar hai. Chaaho to saath me kuch likho, phir send dabao. Photo sirf problem samajhne ke liye hai.")}
+                </p>
+                <button onClick={() => setPendingImage(null)}
+                  aria-label={L("Remove photo", "Photo hatao")}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 shadow">✕</button>
+              </div>
+            )}
+
+            {/* Free text input — khul ke bolo, photo bhi lagao */}
             <div className="flex items-end gap-2 px-3 py-2.5" style={{ background: "#F0F0F0" }}>
+              <input ref={fileRef} type="file" accept="image/*" className="hidden"
+                aria-label={L("Attach photo or screenshot", "Photo ya screenshot lagao")}
+                onChange={(e) => void pickPhoto(e.target.files?.[0])} />
+              <button onClick={() => fileRef.current?.click()} disabled={photoBusy || typing}
+                aria-label={L("Attach photo or screenshot", "Photo ya screenshot lagao")}
+                title={L("Attach photo/screenshot", "Photo/screenshot lagao")}
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-xl shadow-sm disabled:opacity-40">
+                {photoBusy ? "…" : "📎"}
+              </button>
               <textarea ref={inputRef} rows={1} value={draft}
                 className="max-h-28 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-3 text-[15px] shadow-sm focus:outline-none"
                 placeholder={L("Message Study Dost…", "Study Dost ko message karo…")}
@@ -219,7 +351,7 @@ export function FeedbackAssistant(props: {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(draft); }
                 }} />
-              <button onClick={() => void send(draft)} disabled={!draft.trim() || typing}
+              <button onClick={() => void send(draft)} disabled={(!draft.trim() && !pendingImage) || typing || photoBusy}
                 aria-label={L("Send message", "Message bhejo")}
                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl text-white shadow-card disabled:opacity-40"
                 style={{ background: "#0A2E6E" }}>➤</button>

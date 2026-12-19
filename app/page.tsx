@@ -875,7 +875,7 @@ export default function Home() {
       </aside>}
       {/* Phone sticky download bar: visible as soon as a DPP is ready */}
       {justGeneratedDpp && !readyBarDismissed && role === "teacher" && (
-        <div className="fixed inset-x-3 bottom-[76px] z-50 flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:hidden" role="status">
+        <div className="fixed bottom-[76px] left-3 right-[96px] z-50 flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:hidden" role="status">
           <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {L("DPP Ready","DPP Taiyaar hai")}</span>
           <button className="btn-gold shrink-0 px-4 py-3 text-base" disabled={Boolean(pdfBusy)}
             onClick={() => downloadPdf(false, justGeneratedDpp)}>
