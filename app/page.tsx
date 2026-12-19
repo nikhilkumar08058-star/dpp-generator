@@ -11,8 +11,10 @@ import {
   saveScheduleJobs, setDppPublished, setProgress, setQuestionStatus, signIn, signOut,
   signUp, submitAttempt, type SessionInfo,
 } from "@/lib/db";
+import { listFeedback, type FeedbackRow } from "@/lib/feedback";
+import { FeedbackAssistant } from "@/components/FeedbackAssistant";
 
-type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print";
+type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print" | "feedback";
 const STATUS_COLOR: Record<QuestionStatus, string> = {
   generated: "bg-slate-200", approved: "bg-green-200", used: "bg-blue-200",
   rejected: "bg-red-200", quarantined: "bg-amber-200", archived: "bg-slate-300",
@@ -63,6 +65,9 @@ export default function Home() {
   const [authPass, setAuthPass] = useState("");
   const [authName, setAuthName] = useState("");
   const [authRole, setAuthRole] = useState<Role>("student");
+  // Feedback: anyone can send via Website Assistant; only logged-in teacher reads.
+  const [feedbackList, setFeedbackList] = useState<FeedbackRow[]>([]);
+  const [feedbackError, setFeedbackError] = useState("");
 
   useEffect(() => {
     // Dashboard first, login later (optional): local guest data shows at once.
@@ -115,6 +120,16 @@ export default function Home() {
     setBusy(false);
   }
   const update = (fn: (s: AppState) => AppState) => setState((s) => fn(structuredClone(s)));
+
+  const isTeacherSession = Boolean(session && session.role === "teacher");
+  useEffect(() => {
+    if (tab !== "feedback" || !isTeacherSession) return;
+    let alive = true;
+    listFeedback()
+      .then((rows) => { if (alive) { setFeedbackList(rows); setFeedbackError(""); } })
+      .catch((e) => { if (alive) setFeedbackError(String(e)); });
+    return () => { alive = false; };
+  }, [tab, isTeacherSession]);
 
   const completedChapters = useMemo(() => DPP_CHAPTERS.filter((c) =>
     c.topics.some((t) => ["completed", "revision"].includes(state.progress[t.id] ?? "not_started"))).map((c) => c.id),
@@ -331,7 +346,7 @@ export default function Home() {
     return { chapter: c, total: atts.length, correct, pct: atts.length ? Math.round((correct / atts.length) * 100) : null };
   }).filter((x) => x.total > 0);
 
-  const tabs: { id: Tab; label: string; icon: string; teacherOnly?: boolean }[] = [
+  const tabs: { id: Tab; label: string; icon: string; teacherOnly?: boolean; teacherSessionOnly?: boolean }[] = [
     { id: "home", label: L("Home","Home"), icon: "⌂" },
     { id: "progress", label: tr(lang, "progress"), icon: "▦" },
     { id: "builder", label: tr(lang, "builder"), icon: "✎", teacherOnly: true },
@@ -340,7 +355,10 @@ export default function Home() {
     { id: "practice", label: tr(lang, "practice"), icon: "▶" },
     { id: "results", label: tr(lang, "results"), icon: "◔" },
     { id: "print", label: tr(lang, "print"), icon: "⎙", teacherOnly: true },
+    { id: "feedback", label: L("Feedback received","Aaya hua feedback"), icon: "✉", teacherSessionOnly: true },
   ];
+  const visibleTabs = tabs.filter((t) =>
+    (role === "teacher" || !t.teacherOnly) && (!t.teacherSessionOnly || isTeacherSession));
 
   return (
     <div className="mx-auto flex max-w-[1440px] gap-5 px-3 py-4 sm:px-6"><main className="min-w-0 flex-1">
@@ -408,7 +426,7 @@ export default function Home() {
       {msg && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {/* Phone / tablet top chips (desktop uses sidebar) */}
       {<nav className="mb-4 flex flex-wrap gap-2 lg:hidden">
-        {tabs.filter((t) => role === "teacher" || !t.teacherOnly).map((t) => (
+        {visibleTabs.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "btn-primary" : "btn-ghost"}><span aria-hidden>{t.icon}</span> {t.label}</button>
         ))}
       </nav>}
@@ -808,6 +826,37 @@ export default function Home() {
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
         </section>
       )}
+      {tab === "feedback" && isTeacherSession && (
+        <section className="space-y-3">
+          <div className="card">
+            <h2 className="text-2xl font-black text-brand">{L("Feedback received","Aaya hua feedback")} ({feedbackList.length})</h2>
+            <p className="text-sm text-slate-600">{L(
+              "Everything users sent from the Feedback button, newest first. Nothing changes on the website by itself — work happens only after your approval.",
+              "Feedback button se jo bhi baat aayi hai, nayi wali sabse upar. Website apne aap kuch nahi badlegi — kaam sirf tumhari haan ke baad hoga.")}</p>
+            <button className="btn-ghost mt-2" onClick={() =>
+              listFeedback().then(setFeedbackList).catch((e) => setFeedbackError(String(e)))}>
+              ↻ {L("Refresh","Dobara dekho")}</button>
+          </div>
+          {feedbackError && <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm">
+            {L("Feedback list could not load — feedback.sql may still need to run in Supabase. ","Feedback list nahi khuli — Supabase me feedback.sql chalana baki ho sakta hai. ")}{feedbackError}</p>}
+          {!feedbackList.length && !feedbackError && <p className="card text-slate-500">
+            {L("No feedback yet. When someone sends from the Feedback button, it will appear here with date, type and message.",
+                "Abhi koi feedback nahi aaya hai. Koi Feedback button se bhejega to date, type aur baat ke saath yahan dikhega.")}</p>}
+          {feedbackList.map((f) => (
+            <div key={f.id} className="card">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className={`badge ${f.type === "liked" ? "bg-green-200" : f.type === "problem" ? "bg-red-200" : "bg-amber-200"}`}>
+                  {f.type === "liked" ? L("Liked","Achha laga") : f.type === "problem" ? L("Problem","Problem") : L("Change wanted","Change chahiye")}</span>
+                <span className="badge bg-brand-light">{new Date(f.created_at).toLocaleString("en-IN")}</span>
+                {f.name && <span className="badge bg-slate-100">{f.name}</span>}
+                {f.chapter && <span className="badge bg-slate-100">{f.chapter}{f.level ? ` · ${f.level}` : ""}</span>}
+                {f.page && <span className="badge bg-slate-100">{L("Page","Page")}: {f.page}</span>}
+              </div>
+              <p className="mt-2 whitespace-pre-wrap">{f.message}</p>
+            </div>
+          ))}
+        </section>
+      )}
       <footer className="mt-6 text-center text-sm text-slate-500">
         {L("Study Point, Akbarnagar · Questions are original, not copied from any book · Students never get the answer key with the DPP","Study Point, Akbarnagar · Sawal original hain, kisi kitab se copy nahi · Answer key students ko DPP ke saath nahi milti")}
       </footer>
@@ -815,7 +864,7 @@ export default function Home() {
       {/* Desktop sidebar */}
       {<aside className="order-first sticky top-4 hidden h-fit w-64 shrink-0 lg:block">
         <div className="card space-y-1 p-3">
-          {tabs.filter((t) => role === "teacher" || !t.teacherOnly).map((t) => (
+          {visibleTabs.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)} className={`nav-item ${tab === t.id ? "active" : ""}`}>
               <span aria-hidden className="text-lg">{t.icon}</span>{t.label}
             </button>
@@ -835,9 +884,11 @@ export default function Home() {
             onClick={() => setReadyBarDismissed(true)}>✕</button>
         </div>
       )}
+      <FeedbackAssistant lang={lang} page={tab}
+        chapter={chapterById(selChapter)?.nameEn ?? selChapter} level={difficultyPreset} />
       {/* Phone bottom navigation */}
       {<nav className="bottom-nav" aria-label="Main">
-        {tabs.filter((t) => role === "teacher" || !t.teacherOnly).slice(0, 5).map((t) => (
+        {visibleTabs.slice(0, 5).map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "active" : ""}>
             <span aria-hidden className="text-lg leading-none">{t.icon}</span>{t.label.split(" ")[0]}
           </button>

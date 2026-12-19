@@ -1,0 +1,77 @@
+import { db } from "./db";
+
+// Feedback: anyone (guest, no login) can send; only a logged-in teacher can
+// read the list (RLS in supabase/feedback.sql). Feedback never changes the
+// website by itself — it is stored for Manish to see and approve work on.
+
+export type FeedbackType = "liked" | "problem" | "change";
+
+export interface FeedbackInput {
+  name: string;
+  type: FeedbackType;
+  message: string;
+  page: string;
+  chapter: string;
+  level: string;
+}
+
+export interface FeedbackRow extends FeedbackInput {
+  id: string;
+  created_at: string;
+  user_agent: string;
+}
+
+const QUEUE_KEY = "dpp-feedback-queue";
+
+/** Save one feedback to Supabase. Works guest with the publishable key. */
+export async function submitFeedback(input: FeedbackInput): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Supabase configured nahi hai");
+  const { error } = await sb.from("feedback").insert({
+    name: input.name.slice(0, 100),
+    type: input.type,
+    message: input.message.slice(0, 2000),
+    page: input.page.slice(0, 100),
+    chapter: input.chapter.slice(0, 200),
+    level: input.level.slice(0, 50),
+    user_agent: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 500) : "",
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Teacher only — RLS returns rows only when is_teacher(). */
+export async function listFeedback(): Promise<FeedbackRow[]> {
+  const sb = db();
+  if (!sb) return [];
+  const { data, error } = await sb
+    .from("feedback")
+    .select("id, created_at, name, type, message, page, chapter, level, user_agent")
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as FeedbackRow[];
+}
+
+/** Fallback when Supabase save fails: keep it in this browser, never lose it. */
+export function queueFeedbackLocally(input: FeedbackInput): void {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    const queue = raw ? JSON.parse(raw) : [];
+    queue.push({ ...input, queuedAt: new Date().toISOString() });
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+  } catch { /* storage full/blocked — copy text is still shown to the user */ }
+}
+
+/** WhatsApp-style plain text the user can copy and send to Manish/Ren. */
+export function feedbackCopyText(input: FeedbackInput): string {
+  const typeLabel = { liked: "Kya achha laga", problem: "Problem hai", change: "Change chahiye" }[input.type];
+  return [
+    "DPP Website Feedback",
+    input.name ? `Naam: ${input.name}` : null,
+    `Type: ${typeLabel}`,
+    `Baat: ${input.message}`,
+    input.chapter ? `Chapter: ${input.chapter}` : null,
+    input.level ? `Level: ${input.level}` : null,
+    input.page ? `Page: ${input.page}` : null,
+  ].filter(Boolean).join("\n");
+}

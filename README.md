@@ -14,6 +14,16 @@ download. Dobara DPP banane par naye sawal, purana repeat kabhi nahi.
 Paper par sirf STUDY POINT + AKBARNAGAR + "DPP — chapter" header hai;
 marks/time/name nahi.
 
+**Feedback / Website Assistant:** Neeche **"Feedback / Apni baat batao"**
+button hai. Dabane par Website Assistant baat-cheet karke poochta hai — kahan
+atke, kya kami lagi, kya change chahiye — keyword par turant tip bhi deta hai
+(download, login, sawal mushkil/aasan, repeat, chapter). Puri baat-cheet
+Supabase `feedback` table me save hoti hai; logged-in teacher ko website me
+**"Feedback received"** section me date/type/message ke saath dikhti hai.
+Guest/student dusron ka feedback nahi dekh sakte. Assistant khud website
+nahi badalta — change sirf Manish ki haan ke baad hota hai. Chalane ke liye
+ek baar Supabase SQL Editor me `supabase/feedback.sql` chalana hai.
+
 **Language:** Website UI default **English** hai. Upar **"WhatsApp Hindi"** button
 se Roman Hindi (jaise "DPP banao", "Bina login bhi chalega") me badal sakte hain,
 phir "English" button se wapas. DPP ke sawal Hindi-medium hi rehte hain
