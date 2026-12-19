@@ -38,10 +38,15 @@ export default function Home() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [revealed, setRevealed] = useState<Record<string, { answer: string; solutionHi: string }>>({});
-  // Supabase mode (env present): real login + permanent DB. Else local demo.
+  // Guest-first: site opens straight to the dashboard, no login needed.
+  // Login is OPTIONAL — only to save the record permanently in Supabase.
+  // Guest (not logged in) = teacher/demo, full local mode (localStorage).
+  // Logged in = Supabase sync; answer-key protection applies to logged-in
+  // students only.
   const remote = dbConfigured();
   const [session, setSession] = useState<SessionInfo | null>(null);
-  const [authReady, setAuthReady] = useState(!remote);
+  const [showAuth, setShowAuth] = useState(false);
+  const guest = !session;
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [authEmail, setAuthEmail] = useState("");
   const [authPass, setAuthPass] = useState("");
@@ -49,29 +54,42 @@ export default function Home() {
   const [authRole, setAuthRole] = useState<Role>("student");
 
   useEffect(() => {
-    if (!remote) { setState(loadState()); setReady(true); return; }
+    // Dashboard first, login later (optional): local guest data shows at once.
+    setState(loadState()); setReady(true);
+    if (!remote) return;
     let alive = true;
+    let lastUserId: string | null | undefined = undefined;
     const refresh = async () => {
       try {
         const sess = await currentSession();
         if (!alive) return;
+        // Skip repeat auth events (token refresh etc.) for the same user so
+        // guest work / current tab is never reset under the user's feet.
+        const uidNow = sess?.user.id ?? null;
+        if (uidNow === lastUserId) return;
+        const wasLoggedIn = lastUserId !== undefined && lastUserId !== null;
+        lastUserId = uidNow;
         setSession(sess);
         if (sess) {
+          setShowAuth(false);
           setRole(sess.role);
           if (sess.role === "student") setTab("practice");
           setState(await loadRemoteState(sess));
           if (sess.teacherPending)
             setMsg("आपका खाता बन गया है। शिक्षक (teacher) अनुमति अभी बाकी है — तब तक विद्यार्थी के रूप में दिखेगा।");
-        } else setState(emptyState);
-      } catch (e) { if (alive) setMsg(`Database से जुड़ने में गलती: ${String(e)}`); }
-      if (alive) { setReady(true); setAuthReady(true); }
+        } else if (wasLoggedIn) {
+          // Logged out: back to guest/local mode, nothing is blocked.
+          setRole("teacher"); setTab("home"); setState(loadState());
+        }
+        // First load with no session: stay in guest mode with local data.
+      } catch (e) { if (alive) setMsg(`Database से जुड़ने में गलती: ${String(e)} — बिना login भी website चलेगी।`); }
     };
     refresh();
     const off = onAuthChange(refresh);
     return () => { alive = false; off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { if (ready && !remote) saveState(state); }, [state, ready, remote]);
+  useEffect(() => { if (ready && guest) saveState(state); }, [state, ready, guest]);
 
   async function doAuth() {
     setBusy(true); setMsg("");
@@ -236,11 +254,13 @@ export default function Home() {
             <p className="text-sm text-blue-100">{tr(lang, "subtitle")}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {!remote && <>
+            {guest && <>
               <button className={role === "teacher" ? "btn-gold" : "btn-ghost"} onClick={() => setRole("teacher")}>{tr(lang, "teacher")}</button>
               <button className={role === "student" ? "btn-gold" : "btn-ghost"} onClick={() => { setRole("student"); setTab("practice"); }}>{tr(lang, "student")}</button>
+              {remote && <button className="btn-ghost" onClick={() => setShowAuth(!showAuth)}>
+                {lang === "hi" ? "Login (record बचाने के लिए)" : "Login (to save your record)"}</button>}
             </>}
-            {remote && session && <>
+            {session && <>
               <span className="badge bg-white/20 text-white">{role === "teacher" ? tr(lang, "teacher") : tr(lang, "student")} · {session.displayName}</span>
               <button className="btn-ghost" onClick={() => signOut()}>{lang === "hi" ? "बाहर निकलें (Logout)" : "Logout"}</button>
             </>}
@@ -248,11 +268,13 @@ export default function Home() {
           </div>
         </div>
       </header>
-      {!remote && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">{tr(lang, "demoNote")}</p>}
-      {remote && session && <p className="mb-3 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
+      {guest && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">
+        {lang === "hi"
+          ? "बिना login भी website पूरी चलेगी — DPP बनाइए, छापिए, अभ्यास कीजिए। Login करने से आपका record हमेशा के लिए database में बचेगा और विद्यार्थी अपने phone से जुड़ सकेंगे। बिना login data इसी phone/browser में रहता है।"
+          : "Works fully without login — build, print and practise DPPs. Login only to save your record permanently and let students join from their phones. Guest data stays in this browser."}</p>}
+      {session && <p className="mb-3 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
         {lang === "hi" ? "Database जुड़ा है — आपका data हमेशा के लिए सुरक्षित रहेगा।" : "Database connected — your data is saved permanently."}</p>}
-      {remote && !authReady && <p className="card">Login जाँच हो रही है…</p>}
-      {remote && authReady && !session && (
+      {remote && guest && showAuth && (
         <section className="card mx-auto max-w-md space-y-3">
           <h2 className="text-xl font-bold text-brand">{authMode === "login"
             ? (lang === "hi" ? "Login कीजिए" : "Login")
@@ -278,19 +300,21 @@ export default function Home() {
               ? (lang === "hi" ? "खाता नहीं है? नया बनाइए" : "No account? Sign up")
               : (lang === "hi" ? "खाता है? Login कीजिए" : "Have an account? Login")}</button>
           <p className="text-sm text-slate-600">{lang === "hi"
-            ? "विद्यार्थी अपने phone से login करके DPP हल कर सकते हैं। उत्तर कुंजी विद्यार्थियों को नहीं दिखती।"
-            : "Students log in from their own phone. The answer key is never shown to students."}</p>
+            ? "Login सिर्फ़ record हमेशा बचाने के लिए है — बिना login भी सब चलेगा। विद्यार्थी login करके DPP हल करें तो उत्तर कुंजी उन्हें नहीं दिखती।"
+            : "Login only saves your record permanently — everything works without it. Logged-in students never see the answer key."}</p>
+          <button className="btn-ghost w-full" onClick={() => setShowAuth(false)}>
+            {lang === "hi" ? "बिना login चलाइए ✕" : "Continue without login ✕"}</button>
         </section>
       )}
       {msg && <p className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {/* Phone / tablet top chips (desktop uses sidebar) */}
-      {(!remote || session) && <nav className="mb-4 flex flex-wrap gap-2 lg:hidden">
+      {<nav className="mb-4 flex flex-wrap gap-2 lg:hidden">
         {tabs.filter((t) => role === "teacher" || !t.teacherOnly).map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "btn-primary" : "btn-ghost"}><span aria-hidden>{t.icon}</span> {t.label}</button>
         ))}
       </nav>}
 
-      {(!remote || session) && tab === "home" && (
+      {tab === "home" && (
         <section className="space-y-4">
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {[
@@ -336,7 +360,7 @@ export default function Home() {
         </section>
       )}
 
-      {(!remote || session) && tab === "progress" && (
+      {tab === "progress" && (
         <section className="space-y-3">
           <p className="text-sm text-slate-600">सिर्फ़ शिक्षक "पढ़ाकर ख़त्म" कर सकते हैं। तारीख़ बीतने से topic अपने-आप पूरा नहीं माना जाएगा। NCERT अध्याय संख्या साथ में दी है; <strong>उन्नत (Enrichment)</strong> अलग से लिखा है, official syllabus में चुपचाप नहीं मिलता।</p>
           {CHAPTERS.map((c) => (
@@ -368,7 +392,7 @@ export default function Home() {
         </section>
       )}
 
-      {(!remote || session) && tab === "builder" && role === "teacher" && (
+      {tab === "builder" && role === "teacher" && (
         <section className="card space-y-4">
           <div className="flex flex-wrap gap-2">
             {(["topic", "revision", "mixed"] as DppType[]).map((t) => (
@@ -419,7 +443,7 @@ export default function Home() {
         </section>
       )}
 
-      {(!remote || session) && tab === "bank" && role === "teacher" && (
+      {tab === "bank" && role === "teacher" && (
         <section className="space-y-3">
           <select className="input w-auto" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
             <option value="all">सभी ({state.bank.length})</option>
@@ -460,7 +484,7 @@ export default function Home() {
         </section>
       )}
 
-      {(!remote || session) && tab === "schedule" && role === "teacher" && (
+      {tab === "schedule" && role === "teacher" && (
         <section className="card space-y-3">
           <div className="flex flex-wrap items-end gap-3">
             <label>कितने दिन का कार्यक्रम?
@@ -482,12 +506,14 @@ export default function Home() {
         </section>
       )}
 
-      {(!remote || session) && tab === "practice" && (
+      {tab === "practice" && (
         <section className="space-y-3">
-          {!remote && <label className="block max-w-sm">विद्यार्थी का नाम
+          {guest && <label className="block max-w-sm">विद्यार्थी का नाम
             <input className="input" value={studentName} onChange={(e) => setStudentName(e.target.value)} placeholder="अपना नाम लिखिए" /></label>}
-          {!published.length && <p>अभी कोई DPP प्रकाशित नहीं है। शिक्षक DPP बनाकर "प्रकाशित करें" दबाएँगे, तब यहाँ दिखेगा।</p>}
-          {published.map((dpp) => (
+          {!(guest ? state.dpps : published).length && <p>{guest
+            ? "अभी कोई DPP नहीं बना है — पहले \"DPP बनाइए\" से एक DPP बनाइए, फिर यहाँ अभ्यास होगा।"
+            : "अभी कोई DPP प्रकाशित नहीं है। शिक्षक DPP बनाकर \"प्रकाशित करें\" दबाएँगे, तब यहाँ दिखेगा।"}</p>}
+          {(guest ? state.dpps : published).map((dpp) => (
             <div key={dpp.id} className="card space-y-3">
               <h3 className="font-bold text-brand">DPP — {dpp.title} ({dpp.questionIds.length} सवाल)</h3>
               {dpp.questionIds.map((qid, i) => {
@@ -515,7 +541,7 @@ export default function Home() {
         </section>
       )}
 
-      {(!remote || session) && tab === "results" && (
+      {tab === "results" && (
         <section className="card space-y-2">
           <h3 className="font-bold text-brand">{tr(lang, "results")}</h3>
           {!chapterStats.length && <p>अभी कोई अभ्यास नहीं हुआ है।</p>}
@@ -531,7 +557,7 @@ export default function Home() {
         </section>
       )}
 
-      {(!remote || session) && tab === "print" && role === "teacher" && (
+      {tab === "print" && role === "teacher" && (
         <section className="space-y-3">
           <div className="card flex flex-wrap items-end gap-3">
             <label>कौन-सा DPP?
@@ -560,7 +586,7 @@ export default function Home() {
       </footer>
       </main>
       {/* Desktop sidebar */}
-      {(!remote || session) && <aside className="order-first sticky top-4 hidden h-fit w-64 shrink-0 lg:block">
+      {<aside className="order-first sticky top-4 hidden h-fit w-64 shrink-0 lg:block">
         <div className="card space-y-1 p-3">
           {tabs.filter((t) => role === "teacher" || !t.teacherOnly).map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)} className={`nav-item ${tab === t.id ? "active" : ""}`}>
@@ -572,7 +598,7 @@ export default function Home() {
         </div>
       </aside>}
       {/* Phone bottom navigation */}
-      {(!remote || session) && <nav className="bottom-nav" aria-label="मुख्य">
+      {<nav className="bottom-nav" aria-label="मुख्य">
         {tabs.filter((t) => role === "teacher" || !t.teacherOnly).slice(0, 5).map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "active" : ""}>
             <span aria-hidden className="text-lg leading-none">{t.icon}</span>{t.label.split(" ")[0]}

@@ -3,9 +3,12 @@
 Class 10 गणित (Maths) के लिए DPP (रोज़ की practice) बनाने वाली website.
 बिहार बोर्ड + NCERT, हिंदी माध्यम, उन्नत (Enrichment) सवाल अलग label के साथ.
 
-**सबसे ज़रूरी बात:** बिना कोई account बनाए भी website चलती है (demo mode —
-data उसी browser में रहता है). असली इस्तेमाल के लिए नीचे के कदम से Supabase
-जोड़िए, तब data हमेशा सुरक्षित रहेगा और विद्यार्थी अपने phone से login करेंगे.
+**सबसे ज़रूरी बात:** login ज़रूरी नहीं है — link खोलते ही website सीधे
+dashboard पर खुलती है और बिना login पूरी चलती है (DPP बनाना, छापना,
+उत्तर कुंजी, अभ्यास — सब). ऊपर "Login (record बचाने के लिए)" button है;
+login सिर्फ़ इसलिए है कि record हमेशा के लिए database में बचे और विद्यार्थी
+अपने phone से जुड़ें. बिना login data उसी browser में रहता है (guest mode).
+Supabase जुड़ा होने पर भी यही नियम है — login optional, दीवार नहीं.
 
 ---
 
@@ -87,8 +90,9 @@ npm run build      # production build जाँच
 4. Deploy दबाइए. जो link मिलेगा वही website का पता है — वही विद्यार्थियों
    और client को भेजिए.
 
-### कदम 3: शिक्षक और विद्यार्थी account
-Website खोलकर "नया खाता बनाइए" से email/password से खाता बनाइए.
+### कदम 3: शिक्षक और विद्यार्थी account (optional — record बचाने के लिए)
+Website बिना login चलती है. Record हमेशा बचाना हो तो ऊपर
+"Login (record बचाने के लिए)" दबाकर "नया खाता बनाइए" से खाता बनाइए.
 Founder के email (patch file में लिखे) अपने-आप teacher बन जाते हैं;
 बाकी सब student बनते हैं — किसी और को teacher बनाना हो तो SQL Editor में:
 `update profiles set role='teacher' where id=(select id from auth.users where email='...');`
