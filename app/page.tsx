@@ -27,6 +27,16 @@ const STATUS_COLOR: Record<QuestionStatus, string> = {
 export default function Home() {
   const [lang, setLang] = useState<Lang>("en");
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
+  // Normal insaan ke liye simple error — technical table/database naam kabhi nahi.
+  const friendlyError = (e: unknown) => {
+    const raw = e instanceof Error ? e.message : String(e);
+    if (/permission|table|database|supabase|rls|policy|relation|column|schema/i.test(raw))
+      return L("Record could not be saved right now. Your DPP is still ready to download.",
+               "Record abhi save nahi ho paya. Tumhara DPP download ke liye taiyaar hai.");
+    if (/fetch|network|internet|abort|timeout/i.test(raw))
+      return L("Internet is slow. Please try once more.", "Internet slow hai. Ek baar phir try karo.");
+    return L("Something stopped. Please try once more.", "Kuch ruk gaya. Ek baar phir try karo.");
+  };
   const [role, setRole] = useState<Role>("teacher");
   const [tab, setTab] = useState<Tab>("home");
   const [state, setState] = useState<AppState>(emptyState);
@@ -56,7 +66,7 @@ export default function Home() {
   // DPP bante hi pura alag download page: bada button, kahin chhupa nahi.
   const [lastMade, setLastMade] = useState<{ dpp: Dpp; questions: Question[];
     chapterId: string; level: string; fallbackUrl?: string; fallbackName?: string;
-    pdfInfo?: string; pdfError?: string } | null>(null);
+    pdfInfo?: string; pdfError?: string; recordNote?: string } | null>(null);
   const flowUrlRef = useRef("");
   const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
   const [printDppId, setPrintDppId] = useState("");
@@ -119,7 +129,7 @@ export default function Home() {
           setRole("teacher"); setTab("home"); setState(loadState());
         }
         // First load with no session: stay in guest mode with local data.
-      } catch (e) { if (alive) setMsg(L(`Database connection error: ${String(e)} — the website still works without login.`,`Database se judne me galti: ${String(e)} — bina login bhi website chalegi.`)); }
+      } catch (e) { if (alive) setMsg(L("Record could not be loaded — the website still works, DPP download will work.","Record load nahi ho paya — website chalegi, DPP download hoga.")); }
     };
     refresh();
     loadDb().then((db) => { if (alive) off = db.onAuthChange(refresh); }).catch(() => {});
@@ -185,7 +195,7 @@ export default function Home() {
   }, [tab, lastMade?.dpp.id]);
 
   async function generate(weekly = false, over?: { chapterId: string; level: string }):
-    Promise<{ dpp: Dpp; questions: Question[] } | null> {
+    Promise<{ dpp: Dpp; questions: Question[]; recordNote?: string } | null> {
     const effChapter = over?.chapterId ?? selChapter;
     const effLevel = over?.level ?? difficultyPreset;
     const effConfig: DppConfig = over
@@ -271,25 +281,34 @@ export default function Home() {
           `Sirf ${approved.length}/${safeCount} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Dusra level/topic try karo, ya sawal kam rakho.`));
         setBusy(false); setGenBusy(false); return null;
       }
+      // DB record save kabhi DPP/PDF download block nahi karega:
+      // save fail ho to bhi neeche local DPP bankar download page milega,
+      // sirf chhota note dikhega ki record save nahi hua.
+      let recordNote = "";
       if (remote && session) {
-        const saved = await (await loadDb()).saveGeneratedDpp({
-          fresh, title: dppTitle,
-          type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], config: { ...effConfig, count: safeCount }, userId: session.user.id });
-        update((s) => {
-          s.bank.push(...saved.savedQuestions);
-          if (saved.dpp) s.dpps.push(saved.dpp);
-          return s;
-        });
-        setMsg((saved.dpp ? message
-          : L("Not enough questions — no new DPP made, old questions were not repeated.","Sawal kam pad gaye — naya DPP nahi bana, purana sawal repeat nahi kiya gaya."))
-          + (saved.skippedDuplicates ? L(` ${saved.skippedDuplicates} duplicate questions were already in the bank and were skipped.`,` ${saved.skippedDuplicates} duplicate sawal bank me pehle se the, chhod diye gaye.`) : "")
-          + (fresh.some((q) => q.status === "quarantined")
-            ? L(" Some questions stopped in checking (quarantine) — teacher, please review them in the Question Bank."," Kuch sawal check me ruke (quarantine) — Sawal Bank me dekhkar teacher faisla karein.") : ""));
-        if (saved.dpp) { setPrintDppId(saved.dpp.id); setJustGeneratedId(saved.dpp.id); }
-        setBusy(false); setGenBusy(false);
-        if (saved.dpp) setLastMade({ dpp: saved.dpp, questions: approved, chapterId: effChapter, level: effLevel });
-        if (!over) setTab("download");
-        return saved.dpp ? { dpp: saved.dpp, questions: approved } : null;
+        try {
+          const saved = await (await loadDb()).saveGeneratedDpp({
+            fresh, title: dppTitle,
+            type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], config: { ...effConfig, count: safeCount }, userId: session.user.id });
+          if (saved.dpp) {
+            update((s) => { s.bank.push(...saved.savedQuestions); s.dpps.push(saved.dpp!); return s; });
+            setMsg(message
+              + (saved.skippedDuplicates ? L(` ${saved.skippedDuplicates} duplicate questions were already in the bank and were skipped.`,` ${saved.skippedDuplicates} duplicate sawal bank me pehle se the, chhod diye gaye.`) : "")
+              + (fresh.some((q) => q.status === "quarantined")
+                ? L(" Some questions stopped in checking — teacher, please review them in the Question Bank."," Kuch sawal check me ruke — Sawal Bank me dekhkar teacher faisla karein.") : ""));
+            setPrintDppId(saved.dpp.id); setJustGeneratedId(saved.dpp.id);
+            setBusy(false); setGenBusy(false);
+            setLastMade({ dpp: saved.dpp, questions: approved, chapterId: effChapter, level: effLevel });
+            if (!over) setTab("download");
+            return { dpp: saved.dpp, questions: approved };
+          }
+          recordNote = L("Note: record could not be saved, but your DPP PDF is ready below.",
+                         "Note: record save nahi ho paya, lekin tumhara DPP PDF neeche taiyaar hai.");
+        } catch (saveErr) {
+          console.warn("DPP record save failed, download continues", saveErr);
+          recordNote = L("Note: record could not be saved, but your DPP PDF is ready below.",
+                         "Note: record save nahi ho paya, lekin tumhara DPP PDF neeche taiyaar hai.");
+        }
       }
       const newDppId = uid("dpp");
       const newDpp: Dpp = { id: newDppId, title: dppTitle,
@@ -307,17 +326,17 @@ export default function Home() {
         }
         return s;
       });
-      setMsg(message + (fresh.some((q) => q.status === "quarantined")
-        ? L(" Some questions stopped in checking (quarantine) — teacher, please review them in the Question Bank."," Kuch sawal check me ruke (quarantine) — Sawal Bank me dekhkar teacher faisla karein.") : ""));
+      setMsg(message + (recordNote ? ` ${recordNote}` : "") + (fresh.some((q) => q.status === "quarantined")
+        ? L(" Some questions stopped in checking — teacher, please review them in the Question Bank."," Kuch sawal check me ruke — Sawal Bank me dekhkar teacher faisla karein.") : ""));
       if (approved.length) { setPrintDppId(newDppId); setJustGeneratedId(newDppId); }
-      if (approved.length) setLastMade({ dpp: newDpp, questions: approved, chapterId: effChapter, level: effLevel });
+      if (approved.length) setLastMade({ dpp: newDpp, questions: approved, chapterId: effChapter, level: effLevel, recordNote: recordNote || undefined });
       if (!over) setTab("download");
       setBusy(false); setGenBusy(false);
-      return approved.length ? { dpp: newDpp, questions: approved } : null;
+      return approved.length ? { dpp: newDpp, questions: approved, recordNote: recordNote || undefined } : null;
     } catch (e) {
-      setMsg(L(`Something went wrong: ${e instanceof Error ? e.message : String(e)}`,`Galti hui: ${e instanceof Error ? e.message : String(e)}`));
+      setMsg(friendlyError(e));
       setBusy(false); setGenBusy(false);
-      if (over) throw e; // one-tap overlay saaf error + retry dikhayega
+      if (over) throw new Error(friendlyError(e)); // one-tap overlay simple error + retry
       return null;
     }
   }
@@ -365,8 +384,7 @@ export default function Home() {
         : L("DPP PDF downloaded. Send it to students or print it.","DPP PDF download ho gaya. Students ko bhej do ya print kar lo."));
     } catch (e) {
       setFlow({ stage: "error", title: dpp.title,
-        detail: L(`PDF could not be made: ${e instanceof Error ? e.message : String(e)}`,
-                  `PDF nahi ban paya: ${e instanceof Error ? e.message : String(e)}`) });
+        detail: friendlyError(e) });
       flowRetryRef.current = () => { void downloadPdf(answerKey, dpp); };
     }
     setPdfBusy("");
@@ -395,19 +413,19 @@ export default function Home() {
       setPdfBusy("dpp");
       try {
         const res = await makeAndDownloadPdf(made.dpp.title, made.questions, false);
-        setLastMade({ dpp: made.dpp, questions: made.questions, chapterId, level,
+        setLastMade({ dpp: made.dpp, questions: made.questions, chapterId, level, recordNote: made.recordNote,
           fallbackUrl: res.url, fallbackName: res.filename,
           pdfInfo: `${res.pages} page · ${(res.size / 1024 / 1024).toFixed(1)} MB` });
         setFlow(null); setTab("download"); window.scrollTo({ top: 0 });
       } catch (e) {
-        setLastMade({ dpp: made.dpp, questions: made.questions, chapterId, level,
-          pdfError: e instanceof Error ? e.message : String(e) });
+        setLastMade({ dpp: made.dpp, questions: made.questions, chapterId, level, recordNote: made.recordNote,
+          pdfError: friendlyError(e) });
         setFlow(null); setTab("download"); window.scrollTo({ top: 0 });
       }
       setPdfBusy("");
     } catch (e) {
       setFlow({ stage: "error", title,
-        detail: e instanceof Error ? e.message : String(e) });
+        detail: friendlyError(e) });
     }
   }
 
@@ -423,7 +441,7 @@ export default function Home() {
       setFlow(null); setTab("download");
     } catch (e) {
       setFlow(null);
-      setLastMade({ ...lastMade, pdfError: e instanceof Error ? e.message : String(e) });
+      setLastMade({ ...lastMade, pdfError: friendlyError(e) });
     }
     setPdfBusy("");
   }
@@ -478,7 +496,7 @@ export default function Home() {
           const r = await (await loadDb()).submitAttempt(dpp.id, qid, (answers[qid] ?? "").trim());
           results[qid] = r.correct; rev[qid] = { answer: r.answer, solutionHi: r.solutionHi };
         }
-      } catch (e) { setMsg(L(`Answers not saved: ${e instanceof Error ? e.message : String(e)}`,`Jawab save nahi hua: ${e instanceof Error ? e.message : String(e)}`)); return; }
+      } catch (e) { setMsg(friendlyError(e)); return; }
       setChecked(results); setRevealed(rev);
       const score = Object.values(results).filter(Boolean).length;
       setMsg(L(`Result: ${score} / ${dpp.questionIds.length} correct. Correct answer and solution for every question are shown below.`,`Result: ${score} / ${dpp.questionIds.length} sahi. Neeche har sawal ka sahi jawab aur hal dikh raha hai.`));
@@ -728,9 +746,13 @@ export default function Home() {
               {lastMade.questions.length} {L("questions","sawal")}
               {lastMade.pdfInfo ? ` · PDF ${lastMade.pdfInfo}` : ""}
               {lastMade.fallbackUrl ? L(" · Download has started on your phone"," · Phone me download shuru ho gaya hai") : ""}</p>
+            {lastMade.recordNote && (
+              <p className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2 font-semibold text-amber-900">
+                {lastMade.recordNote}</p>
+            )}
             {lastMade.pdfError && (
               <p role="alert" className="rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-3 text-lg font-bold text-red-800">
-                {L("PDF could not be made: ","PDF nahi ban paya: ")}{lastMade.pdfError}<br/>
+                {lastMade.pdfError}<br/>
                 {L("Tap the big button below to try again.","Neeche wala bada button dabakar dobara try karo.")}</p>
             )}
             {lastMade.fallbackUrl && !lastMade.pdfError ? (
@@ -786,7 +808,7 @@ export default function Home() {
                         update((s) => { s.progress[t.id] = v; return s; });
                         if (remote && session) {
                           try { await (await loadDb()).setProgress(t.id, v, session.user.id); }
-                          catch (err) { setMsg(L(`Progress not saved: ${String(err)}`,`Progress save nahi hua: ${String(err)}`)); }
+                          catch (err) { setMsg(friendlyError(err)); }
                         }
                       }}>
                       {(Object.keys(PROGRESS_LABELS) as ProgressStatus[]).map((k) =>
