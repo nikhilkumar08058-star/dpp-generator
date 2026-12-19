@@ -151,6 +151,15 @@ export function FeedbackAssistant(props: {
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [listening, setListening] = useState(false);
   const [micOk, setMicOk] = useState(false);
+  const [ttsOk, setTtsOk] = useState(false);
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
+  const autoSpeakRef = useRef(false);
+  const voiceModeRef = useRef(false);
+  const speakSessionRef = useRef(0);
+  const msgsRef = useRef<Bubble[]>([]);
+  const typingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const streamTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stoppedRef = useRef(false);
@@ -184,7 +193,16 @@ export function FeedbackAssistant(props: {
     } catch { /* purana kharab data — history khaali se shuru */ }
     const w = window as unknown as Record<string, unknown>;
     setMicOk(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    setTtsOk("speechSynthesis" in window);
+    try {
+      const saved = localStorage.getItem("talkme-autospeak") === "1";
+      setAutoSpeak(saved); autoSpeakRef.current = saved;
+    } catch { /* ignore */ }
+    return () => { try { window.speechSynthesis?.cancel(); } catch { /* ignore */ } };
   }, []);
+
+  useEffect(() => { msgsRef.current = msgs; }, [msgs]);
+  useEffect(() => { typingRef.current = typing; }, [typing]);
 
   useEffect(() => {
     if (!sessionId || !msgs.some((m) => m.role === "user")) return;
@@ -198,6 +216,7 @@ export function FeedbackAssistant(props: {
   }, [msgs, sessionId]);
 
   function newChat() {
+    stopSpeaking(); setVoiceMode(false); voiceModeRef.current = false;
     stopGenerating();
     setSessionId(String(Date.now()));
     setMsgs([greet()]); setDraft(""); setPendingImages([]);
@@ -205,6 +224,7 @@ export function FeedbackAssistant(props: {
     setTimeout(() => inputRef.current?.focus(), 60);
   }
   function openSession(sess: ChatSession) {
+    stopSpeaking(); setVoiceMode(false); voiceModeRef.current = false;
     stopGenerating();
     setSessionId(sess.id); setMsgs(sess.msgs); setShowHistory(false);
     setDraft(""); setPendingImages([]);
@@ -347,7 +367,15 @@ export function FeedbackAssistant(props: {
       }, 24);
     });
     setTyping(false);
-    if (!stoppedRef.current) void saveSummary(reply);
+    if (!stoppedRef.current) {
+      void saveSummary(reply);
+      if (voiceModeRef.current || autoSpeakRef.current) {
+        // Jawab bol kar sunao; voice mode me bolne ke baad mic phir khul jaye
+        setTimeout(() => speakText(reply.reply, null, () => {
+          if (voiceModeRef.current) startListening(true);
+        }), 80);
+      }
+    }
   }
 
   const historyOf = (list: Bubble[]): ChatMsg[] =>
@@ -359,13 +387,13 @@ export function FeedbackAssistant(props: {
   async function send(textRaw: string) {
     const text = textRaw.trim();
     const photos = pendingImages;
-    if ((!text && !photos.length) || typing) return;
+    if ((!text && !photos.length) || typingRef.current) return;
     setDraft("");
     setPendingImages([]);
     if (photos.length) sentPhotosRef.current = [...sentPhotosRef.current, ...photos];
     const shownText = text || `📷 ${photos.length} photo/screenshot bheji hai`;
     const history: ChatMsg[] = [
-      ...historyOf(msgs),
+      ...historyOf(msgsRef.current),
       {
         role: "user", text: shownText,
         ...(photos.length ? {
@@ -407,9 +435,99 @@ export function FeedbackAssistant(props: {
     } catch { /* clipboard band ho to chup raho */ }
   }
 
-  /** Mic se bolo, likha jayega (Hindi). Browser support kare tabhi dikhta hai. */
-  function toggleMic() {
-    if (listening) { recogRef.current?.stop(); return; }
+  /** Awaaz saaf karo bolne ke liye — emoji/markdown/link hata do. */
+  function cleanForSpeech(text: string): string {
+    return text
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/\/(dpp-website-guide\.pdf)/g, "")
+      .replace(/[*_#>`~|]/g, "")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function stopSpeaking() {
+    speakSessionRef.current++;
+    try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+    setSpeakingIdx(null);
+  }
+
+  /** Jawab bol kar sunao — Hindi awaaz pehle (hi-IN), na mile to en-IN.
+   *  Lambe jawab ko tukdon me bolo (Chrome lambi awaaz beech me kaat deta hai). */
+  function speakText(text: string, idx: number | null, onDone?: () => void) {
+    if (!("speechSynthesis" in window)) { onDone?.(); return; }
+    const clean = cleanForSpeech(text);
+    if (!clean) { onDone?.(); return; }
+    stopSpeaking();
+    const session = ++speakSessionRef.current;
+    const isHindi = /[\u0900-\u097F]/.test(clean) || props.lang !== "en";
+    const voices = window.speechSynthesis.getVoices();
+    const voice =
+      voices.find((v) => v.lang.toLowerCase() === "hi-in") ||
+      voices.find((v) => v.lang.toLowerCase().startsWith("hi")) ||
+      voices.find((v) => v.lang.toLowerCase() === "en-in") ||
+      voices.find((v) => v.lang.toLowerCase().startsWith("en")) || null;
+    const chunks: string[] = [];
+    let rest = clean;
+    while (rest.length > 180) {
+      let cut = Math.max(rest.lastIndexOf("।", 180), rest.lastIndexOf(". ", 180), rest.lastIndexOf(" ", 180));
+      if (cut < 60) cut = 180;
+      chunks.push(rest.slice(0, cut + 1).trim());
+      rest = rest.slice(cut + 1).trim();
+    }
+    if (rest) chunks.push(rest);
+    setSpeakingIdx(idx ?? -1);
+    chunks.forEach((chunk, ci) => {
+      const u = new SpeechSynthesisUtterance(chunk);
+      u.lang = voice?.lang || (isHindi ? "hi-IN" : "en-IN");
+      if (voice) u.voice = voice;
+      u.rate = 0.98;
+      if (ci === chunks.length - 1) {
+        u.onend = () => {
+          if (speakSessionRef.current !== session) return;
+          setSpeakingIdx(null);
+          onDone?.();
+        };
+        u.onerror = () => {
+          if (speakSessionRef.current !== session) return;
+          setSpeakingIdx(null);
+          onDone?.();
+        };
+      }
+      window.speechSynthesis.speak(u);
+    });
+  }
+
+  function toggleAutoSpeak() {
+    const next = !autoSpeak;
+    setAutoSpeak(next); autoSpeakRef.current = next;
+    try { localStorage.setItem("talkme-autospeak", next ? "1" : "0"); } catch { /* ignore */ }
+    if (!next && !voiceModeRef.current) stopSpeaking();
+  }
+
+  /** Voice conversation: bolo -> jawab bole -> mic phir khule. */
+  function toggleVoiceMode() {
+    if (voiceMode) {
+      setVoiceMode(false); voiceModeRef.current = false;
+      stopSpeaking(); recogRef.current?.stop(); setListening(false);
+      return;
+    }
+    if (!micOk) {
+      setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+        text: L("Voice talk needs Chrome on phone/computer — mic is not available in this browser. You can type, and tap 🔊 to hear replies.",
+                "Awaaz se baat ke liye phone/computer par Chrome chahiye — is browser me mic nahi hai. Likh kar baat karo, jawab sunne ke liye 🔊 dabao.") }]);
+      return;
+    }
+    setVoiceMode(true); voiceModeRef.current = true;
+    setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+      text: L("🎙 Voice talk ON — speak now, I will reply by voice, then listen again. Tap 🎙 again to stop.",
+              "🎙 Awaaz wali baat ON — ab bolo, main awaaz me jawab dunga, phir sununga. Band karne ke liye 🎙 phir dabao.") }]);
+    setTimeout(() => startListening(true), 250);
+  }
+
+  /** Mic se bolo, likha jayega (Hindi). autoSend=true par bolte hi bhej dega. */
+  function startListening(autoSend: boolean) {
+    if (listening) { if (!autoSend) recogRef.current?.stop(); return; }
     const w = window as unknown as Record<string, new () => {
       lang: string; interimResults: boolean; continuous: boolean;
       onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
@@ -418,20 +536,41 @@ export function FeedbackAssistant(props: {
     }>;
     const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Rec) return;
+    stopSpeaking();
     const rec = new Rec();
     rec.lang = props.lang === "en" ? "en-IN" : "hi-IN";
     rec.interimResults = true;
     rec.continuous = false;
+    let heard = "";
     rec.onresult = (e) => {
-      let t = "";
-      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
-      setDraft(t);
+      heard = "";
+      for (let i = 0; i < e.results.length; i++) heard += e.results[i][0].transcript;
+      setDraft(heard);
     };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
+    rec.onend = () => {
+      setListening(false);
+      const t = heard.trim();
+      if (autoSend && t) { setDraft(""); void send(t); }
+      else if (autoSend && voiceModeRef.current) {
+        // Kuch suna nahi — voice mode band karke bata do, loop me mat phanso
+        setVoiceMode(false); voiceModeRef.current = false;
+        setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
+          text: L("I could not hear you, voice talk stopped. Tap 🎙 to try again.",
+                  "Awaaz sunai nahi di, awaaz wali baat band kar di. Dobara ke liye 🎙 dabao.") }]);
+      }
+    };
+    rec.onerror = () => {
+      setListening(false);
+      if (voiceModeRef.current) { setVoiceMode(false); voiceModeRef.current = false; }
+    };
     recogRef.current = rec;
     setListening(true);
     try { rec.start(); } catch { setListening(false); }
+  }
+
+  function toggleMic() {
+    if (listening) { recogRef.current?.stop(); return; }
+    startListening(false);
   }
 
   const chips = [
@@ -475,15 +614,26 @@ export function FeedbackAssistant(props: {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[17px] font-black text-white">{L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}</p>
                 <p className="text-[13px]" style={{ color: "#B9D2F5" }}>
-                  {typing ? L("typing…", "likh raha hai…") : L("online • replies instantly", "online • turant jawab")}
+                  {listening ? L("🎤 listening… speak now", "🎤 sun raha hoon… bolo")
+                    : speakingIdx !== null ? L("🔊 speaking…", "🔊 bol raha hoon…")
+                    : typing ? L("typing…", "likh raha hai…") : L("online • replies instantly", "online • turant jawab")}
                 </p>
               </div>
+              {ttsOk && (
+                <button className="rounded-full px-2 py-2 text-lg text-white" aria-label={L("Auto-speak replies", "Jawab apne aap bolo")}
+                  title={L("Auto-speak replies ON/OFF", "Jawab apne aap bolo ON/OFF")} onClick={toggleAutoSpeak}
+                  style={{ opacity: autoSpeak ? 1 : 0.55 }}>{autoSpeak ? "🔊" : "🔇"}</button>
+              )}
+              <button className="rounded-full px-2 py-2 text-lg text-white" aria-label={L("Voice conversation", "Awaaz se baat karo")}
+                title={L("Voice conversation: speak, hear reply, speak again", "Awaaz se baat: bolo, jawab suno, phir bolo")}
+                onClick={toggleVoiceMode}
+                style={{ background: voiceMode ? "#DC2626" : "transparent" }}>🎙</button>
               <button className="rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("Chat history", "Purani baat-cheet")}
                 title={L("Chat history", "Purani baat-cheet")} onClick={() => setShowHistory((v) => !v)}>☰</button>
               <button className="rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("New chat", "Nayi baat-cheet")}
                 title={L("New chat", "Nayi baat-cheet")} onClick={newChat}>＋</button>
               <button className="rounded-full px-3 py-2 text-lg text-white" aria-label={L("Close", "Band karo")}
-                onClick={() => setOpen(false)}>✕</button>
+                onClick={() => { stopSpeaking(); setVoiceMode(false); voiceModeRef.current = false; recogRef.current?.stop(); setOpen(false); }}>✕</button>
             </div>
 
             {showHistory && (
@@ -541,6 +691,11 @@ export function FeedbackAssistant(props: {
                     </p>
                     {m.text && !typing && (
                       <div className="mt-1 flex gap-3 text-[12px] font-semibold" style={{ color: "#0A2E6E" }}>
+                        {m.role === "assistant" && ttsOk && (
+                          speakingIdx === i
+                            ? <button onClick={stopSpeaking}>{L("⏹ Stop", "⏹ Roko")}</button>
+                            : <button onClick={() => speakText(m.text, i)}>{L("🔊 Listen", "🔊 Suno")}</button>
+                        )}
                         {m.role === "assistant" && (
                           <button onClick={() => void copyReply(m.text, i)}>
                             {copiedIdx === i ? L("✓ Copied", "✓ Copy ho gaya") : L("⧉ Copy", "⧉ Copy karo")}
