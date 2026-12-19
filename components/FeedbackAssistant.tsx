@@ -53,23 +53,74 @@ const nowTime = () =>
   new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 
-/** Study Dost character — dost jaisa teacher chehra, navy/gold. */
-function StudyDostAvatar({ size = 44 }: { size?: number }) {
+/** Study Dost character — Ren jaisa mast, energetic dost: bada smile, gaal
+ *  gulaabi, baalon ka tuft, ek haath wave karta, dusre me kitab-pencil.
+ *  Animation sirf CSS (globals.css .sd-*) — blink, wave, bounce, sparkle,
+ *  head tilt. typing=true par tez bounce + pencil scribble. */
+function StudyDostAvatar({ size = 44, typing = false }: { size?: number; typing?: boolean }) {
   return (
-    <span className="relative shrink-0" style={{ width: size, height: size }}>
+    <span className={`sd-avatar relative shrink-0 ${typing ? "sd-typing" : ""}`}
+      style={{ width: size, height: size }}>
       <svg viewBox="0 0 64 64" width={size} height={size} role="img" aria-label="Study Dost"
-        className="rounded-full" style={{ background: "#FFD93D" }}>
-        <path d="M8 64c2-11 12-16 24-16s22 5 24 16z" fill="#0A2E6E" />
-        <path d="M26 49l6 7 6-7-6-2z" fill="#FFD93D" />
-        <circle cx="32" cy="30" r="17" fill="#F2C49B" />
-        <path d="M15 29c-1-11 7-18 17-18s18 7 17 18c-3-7-8-9-17-9s-14 2-17 9z" fill="#2B2118" />
-        <circle cx="25.5" cy="31" r="2.1" fill="#2B2118" />
-        <circle cx="38.5" cy="31" r="2.1" fill="#2B2118" />
-        <path d="M25 38c2.5 3 11.5 3 14 0" fill="none" stroke="#2B2118" strokeWidth="2.4" strokeLinecap="round" />
-        <circle cx="20.5" cy="36" r="2.6" fill="#F0A868" opacity="0.75" />
-        <circle cx="43.5" cy="36" r="2.6" fill="#F0A868" opacity="0.75" />
-        <rect x="44" y="46" width="13" height="15" rx="2" fill="#FFFFFF" stroke="#0A2E6E" strokeWidth="2" transform="rotate(8 50 53)" />
-        <path d="M47 51h7M47 55h7" stroke="#0A2E6E" strokeWidth="1.6" strokeLinecap="round" transform="rotate(8 50 53)" />
+        className="sd-svg rounded-full">
+        <defs>
+          <radialGradient id="sd-bg" cx="50%" cy="38%" r="75%">
+            <stop offset="0%" stopColor="#FFE873" />
+            <stop offset="100%" stopColor="#FFC93D" />
+          </radialGradient>
+          <clipPath id="sd-clip"><circle cx="32" cy="32" r="32" /></clipPath>
+        </defs>
+        <circle cx="32" cy="32" r="32" fill="url(#sd-bg)" />
+        <g clipPath="url(#sd-clip)">
+          {/* Sparkle taare — chamakte rehte hain */}
+          <path className="sd-spark sd-spark-a" d="M9 14l1.4 3.4L14 19l-3.6 1.6L9 24l-1.4-3.4L4 19l3.6-1.6z" fill="#FFF7CC" />
+          <path className="sd-spark sd-spark-b" d="M55 10l1.1 2.7 2.9 1.3-2.9 1.3L55 18l-1.1-2.7L51 14l2.9-1.3z" fill="#FFFFFF" />
+          <circle className="sd-spark sd-spark-c" cx="57" cy="30" r="1.8" fill="#FFF7CC" />
+          <circle className="sd-spark sd-spark-a" cx="6" cy="36" r="1.5" fill="#FFFFFF" />
+          <g className="sd-float">
+            {/* Shareer — navy shirt, gold collar */}
+            <path d="M6 64c2-12 13-18 26-18s24 6 26 18z" fill="#0A2E6E" />
+            <path d="M25 47l7 8 7-8-7-2.4z" fill="#FFD93D" />
+            {/* Kitab + pencil (neeche-dayein) — pencil scribble karti hai */}
+            <g className="sd-book">
+              <rect x="42" y="45" width="15" height="17" rx="2.5" fill="#FFFFFF" stroke="#0A2E6E" strokeWidth="2" transform="rotate(9 49 53)" />
+              <path d="M46 50.5h7M46 54.5h7" stroke="#0B3D91" strokeWidth="1.7" strokeLinecap="round" transform="rotate(9 49 53)" />
+            </g>
+            <g className="sd-pencil">
+              <path d="M40 58l8.5-8.5 3 3L43 61l-3.8.8z" fill="#FFD93D" stroke="#B8860B" strokeWidth="1.2" strokeLinejoin="round" />
+              <path d="M48.5 49.5l1.8-1.8 3 3-1.8 1.8z" fill="#F28BA8" />
+            </g>
+            {/* Wave karta haath (baayein) */}
+            <g className="sd-wave">
+              <path d="M13 52c-4-3-6-8-5-13" fill="none" stroke="#0A2E6E" strokeWidth="6" strokeLinecap="round" />
+              <circle cx="8.5" cy="36" r="4.4" fill="#F2C49B" />
+              <path d="M5.5 32.5v-3M9 31.5v-3.4M12.3 32.8l1.6-2.8" stroke="#F2C49B" strokeWidth="2.4" strokeLinecap="round" />
+            </g>
+            {/* Sir — halka tilt, baal tuft, blink karti aankhein, bada smile */}
+            <g className="sd-head">
+              <circle cx="32" cy="29" r="17.5" fill="#F6C79B" />
+              <circle cx="15" cy="31" r="3.2" fill="#F6C79B" />
+              <circle cx="49" cy="31" r="3.2" fill="#F6C79B" />
+              <path d="M14.5 28c-1.5-11.5 7-18.5 17.5-18.5S49 16.5 49.5 28c-3.2-7.4-8.6-9.6-17.5-9.6S17.7 20.6 14.5 28z" fill="#2B2118" />
+              <path className="sd-tuft" d="M30 11c-.5-4.5 2.5-7.5 6.5-8-1 2.6-1 4.4.2 6.4C34.6 8.2 32.4 9.4 30 11z" fill="#2B2118" />
+              <path d="M21 25.5c1.6-1.2 3.8-1.2 5.4 0M37.6 25.5c1.6-1.2 3.8-1.2 5.4 0" fill="none" stroke="#2B2118" strokeWidth="1.9" strokeLinecap="round" />
+              <g className="sd-eye">
+                <ellipse cx="24" cy="30" rx="2.5" ry="3" fill="#2B2118" />
+                <circle cx="24.9" cy="28.9" r="0.95" fill="#FFFFFF" />
+              </g>
+              <g className="sd-eye">
+                <ellipse cx="40" cy="30" rx="2.5" ry="3" fill="#2B2118" />
+                <circle cx="40.9" cy="28.9" r="0.95" fill="#FFFFFF" />
+              </g>
+              <path d="M31 33.5c.6.8 1.4.8 2 0" fill="none" stroke="#D98E5F" strokeWidth="1.6" strokeLinecap="round" />
+              <path d="M23.5 37c2.8 4.6 14.2 4.6 17 0-1.2 5.8-4.4 8.6-8.5 8.6S24.7 42.8 23.5 37z" fill="#8C3B2E" />
+              <path d="M25.4 37.6c4 2.2 9.2 2.2 13.2 0-.6 1.9-1.6 3-3 3.8H28.4c-1.4-.8-2.4-1.9-3-3.8z" fill="#FFFFFF" />
+              <ellipse cx="28.6" cy="43.6" rx="3" ry="1.7" fill="#F28BA8" />
+              <circle className="sd-cheek" cx="19" cy="36.5" r="3.4" fill="#F49BB4" opacity="0.8" />
+              <circle className="sd-cheek" cx="45" cy="36.5" r="3.4" fill="#F49BB4" opacity="0.8" />
+            </g>
+          </g>
+        </g>
       </svg>
       <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white" style={{ background: "#25D366" }} />
     </span>
@@ -234,7 +285,7 @@ export function FeedbackAssistant(props: {
       {!open && (
         <button onClick={start}
           aria-label={L("Talk to Study Dost — Website Assistant", "Study Dost se baat karo — Website Assistant")}
-          className="group fixed bottom-[84px] right-4 z-50 flex flex-col items-center gap-1 lg:bottom-6 lg:right-6">
+          className="sd-chat-btn group fixed bottom-[84px] right-4 z-50 flex flex-col items-center gap-1 lg:bottom-6 lg:right-6">
           <span className="relative flex h-16 w-16 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-transform group-hover:scale-105 group-active:scale-95"
             style={{ background: "#0A2E6E" }}>
             {/* Ek baar halki pulse — dhyaan jaye, pareshan na kare */}
@@ -256,7 +307,7 @@ export function FeedbackAssistant(props: {
           <div className="flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl shadow-card sm:mb-6 sm:mr-6 sm:h-[640px] sm:max-h-[calc(100dvh-3rem)] sm:w-[400px] sm:rounded-3xl sm:ring-1 sm:ring-black/10">
             {/* Chat header — navy/gold, Study Dost character */}
             <div className="hero flex items-center gap-3 px-4 py-3">
-              <StudyDostAvatar />
+              <StudyDostAvatar typing={typing} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[17px] font-black text-white">Study Dost — Website Assistant</p>
                 <p className="text-[13px]" style={{ color: "#B9D2F5" }}>

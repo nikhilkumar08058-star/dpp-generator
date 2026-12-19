@@ -49,3 +49,70 @@ body { background: #F4F7FC; color: #12233F; @apply antialiased; }
 .sticky-action { @apply lg:sticky lg:bottom-4 z-30; }
 .skeleton { @apply animate-pulse rounded-xl; background:#E8EFFA; }
 @media (max-width:1023px){ body{ padding-bottom:76px; } }
+
+/* Study Dost character animation — sirf CSS, halka. Blink, wave, bounce,
+   sparkle, head tilt, pencil scribble. Typing par tez, hover par wave tez. */
+.sd-avatar { display: inline-block; }
+.sd-svg { display: block; }
+.sd-float, .sd-head, .sd-wave, .sd-eye, .sd-pencil, .sd-spark, .sd-tuft, .sd-cheek {
+  transform-box: fill-box; will-change: transform;
+}
+.sd-float { animation: sd-bounce 2.6s ease-in-out infinite; }
+.sd-head { transform-origin: 50% 85%; animation: sd-tilt 4.4s ease-in-out infinite; }
+.sd-eye { transform-origin: 50% 50%; animation: sd-blink 4.2s ease-in-out infinite; }
+.sd-wave { transform-origin: 85% 95%; animation: sd-wave 2.2s ease-in-out infinite; }
+.sd-tuft { transform-origin: 20% 100%; animation: sd-tuft 2.6s ease-in-out infinite; }
+.sd-cheek { transform-origin: 50% 50%; animation: sd-cheek 2.6s ease-in-out infinite; }
+.sd-pencil { transform-origin: 15% 90%; animation: sd-scribble 3.4s ease-in-out infinite; }
+.sd-spark { transform-origin: 50% 50%; animation: sd-sparkle 1.9s ease-in-out infinite; }
+.sd-spark-b { animation-delay: .55s; }
+.sd-spark-c { animation-delay: 1.05s; }
+/* Hover/focus: dost khush hokar tez wave + bounce kare */
+.sd-chat-btn:hover .sd-wave, .sd-chat-btn:focus-visible .sd-wave { animation-duration: .55s; }
+.sd-chat-btn:hover .sd-float, .sd-chat-btn:focus-visible .sd-float { animation-duration: .9s; }
+.sd-chat-btn:hover .sd-head, .sd-chat-btn:focus-visible .sd-head { animation-duration: 1.4s; }
+/* Typing: tez bounce, pencil tez scribble — kaam karte dikhe */
+.sd-typing .sd-float { animation-duration: .65s; }
+.sd-typing .sd-pencil { animation-duration: .45s; }
+.sd-typing .sd-head { animation-duration: 1.1s; }
+.sd-typing .sd-wave { animation-duration: 1.1s; }
+@keyframes sd-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.2px); }
+}
+@keyframes sd-tilt {
+  0%, 100% { transform: rotate(-2.4deg); }
+  50% { transform: rotate(2.4deg); }
+}
+@keyframes sd-blink {
+  0%, 91%, 100% { transform: scaleY(1); }
+  94%, 97% { transform: scaleY(.08); }
+}
+@keyframes sd-wave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-17deg); }
+  55% { transform: rotate(9deg); }
+  78% { transform: rotate(-11deg); }
+}
+@keyframes sd-tuft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(7deg); }
+}
+@keyframes sd-cheek {
+  0%, 100% { transform: scale(1); opacity: .75; }
+  50% { transform: scale(1.14); opacity: .95; }
+}
+@keyframes sd-scribble {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  30% { transform: rotate(-6deg) translate(-1px, .6px); }
+  60% { transform: rotate(4deg) translate(1px, -.4px); }
+}
+@keyframes sd-sparkle {
+  0%, 100% { transform: scale(.55) rotate(0deg); opacity: .35; }
+  50% { transform: scale(1.15) rotate(24deg); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-float, .sd-head, .sd-eye, .sd-wave, .sd-pencil, .sd-spark, .sd-tuft, .sd-cheek {
+    animation: none !important;
+  }
+}
