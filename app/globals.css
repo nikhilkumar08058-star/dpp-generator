@@ -50,7 +50,7 @@ body { background: #F4F7FC; color: #12233F; @apply antialiased; }
 .skeleton { @apply animate-pulse rounded-xl; background:#E8EFFA; }
 @media (max-width:1023px){ body{ padding-bottom:76px; } }
 
-/* Study Dost character animation — sirf CSS, halka. Blink, wave, bounce,
+/* Talk Me character animation — sirf CSS, halka. Blink, wave, bounce,
    sparkle, head tilt, pencil scribble. Typing par tez, hover par wave tez. */
 .sd-avatar { display: inline-block; }
 .sd-svg { display: block; }

@@ -7,8 +7,8 @@ import {
 import { fallbackChat, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
 import type { Lang } from "@/lib/i18n";
 
-// Study Dost — Website Assistant: open chatbot, WhatsApp jaisi baat-cheet. Koi form
-// nahi, koi step nahi — user khul ke apni problem bolta hai, Study Dost samajhta
+// Talk Me — Website Assistant: open chatbot, WhatsApp jaisi baat-cheet. Koi form
+// nahi, koi step nahi — user khul ke apni problem bolta hai, Talk Me samajhta
 // hai, follow-up puchta hai, tip deta hai. Sirf problem ka SAAR (summary)
 // Ren/Manish tak jata hai (Supabase feedback table) — puri casual baat-cheet
 // kabhi save nahi hoti. Real AI /api/chat se aata hai jab GEMINI_API_KEY
@@ -53,15 +53,15 @@ const nowTime = () =>
   new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 
-/** Study Dost character — Ren jaisa mast, energetic dost: bada smile, gaal
+/** Talk Me character — Ren jaisa mast, energetic dost: bada smile, gaal
  *  gulaabi, baalon ka tuft, ek haath wave karta, dusre me kitab-pencil.
  *  Animation sirf CSS (globals.css .sd-*) — blink, wave, bounce, sparkle,
  *  head tilt. typing=true par tez bounce + pencil scribble. */
-function StudyDostAvatar({ size = 44, typing = false }: { size?: number; typing?: boolean }) {
+function TalkMeAvatar({ size = 44, typing = false }: { size?: number; typing?: boolean }) {
   return (
     <span className={`sd-avatar relative shrink-0 ${typing ? "sd-typing" : ""}`}
       style={{ width: size, height: size }}>
-      <svg viewBox="0 0 64 64" width={size} height={size} role="img" aria-label="Study Dost"
+      <svg viewBox="0 0 64 64" width={size} height={size} role="img" aria-label="Talk Me"
         className="sd-svg rounded-full">
         <defs>
           <radialGradient id="sd-bg" cx="50%" cy="38%" r="75%">
@@ -148,8 +148,8 @@ export function FeedbackAssistant(props: {
   const greet = (): Bubble => ({
     role: "assistant", time: nowTime(),
     text: L(
-      "Hello boss, I am Study Dost — the website one. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? You can also attach a photo/screenshot with the 📎 button. Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
-      "Namaste boss, main Study Dost hoon — website wala. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? 📎 button se photo/screenshot bhi bhej sakte ho. Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
+      "Hello boss, I am Talk Me — I will understand your problem. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Want me to teach you how to use this website / generate a DPP? Just ask, or tap the chip below. You can also attach a photo/screenshot with the 📎 button. Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
+      "Namaste boss, main Talk Me hoon — tumhari problem samjhega. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Website chalana / DPP generate karna sikhna hai to bas bolo, ya neeche wala chip dabao. 📎 button se photo/screenshot bhi bhej sakte ho. Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
   });
 
   function start() {
@@ -272,6 +272,7 @@ export function FeedbackAssistant(props: {
   }
 
   const chips = [
+    L("Teach me: how to generate a DPP?", "Website chalana sikhao / DPP kaise generate karun?"),
     L("DPP download is not working", "DPP download nahi ho raha"),
     L("Questions are too hard", "Sawal bahut mushkil hain"),
     L("I want a change", "Ek change chahiye"),
@@ -284,32 +285,32 @@ export function FeedbackAssistant(props: {
           Phone par bottom-nav ke upar rehta hai, content nahi dhakta. */}
       {!open && (
         <button onClick={start}
-          aria-label={L("Talk to Study Dost — Website Assistant", "Study Dost se baat karo — Website Assistant")}
+          aria-label={L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}
           className="sd-chat-btn group fixed bottom-[84px] right-4 z-50 flex flex-col items-center gap-1 lg:bottom-6 lg:right-6">
           <span className="relative flex h-16 w-16 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-transform group-hover:scale-105 group-active:scale-95"
             style={{ background: "#0A2E6E" }}>
             {/* Ek baar halki pulse — dhyaan jaye, pareshan na kare */}
             <span className="absolute inset-0 animate-ping rounded-full opacity-25"
               style={{ background: "#FFD93D", animationIterationCount: 1, animationDuration: "1.2s" }} />
-            <StudyDostAvatar size={52} />
+            <TalkMeAvatar size={52} />
             {/* Chat bubble nishan — saaf pata chale ye chatbot hai */}
             <span className="absolute -left-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full text-[13px] shadow ring-2 ring-white"
               style={{ background: "#FFD93D" }} aria-hidden="true">💬</span>
           </span>
           <span className="rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow"
-            style={{ background: "#0A2E6E" }}>Study Dost</span>
+            style={{ background: "#0A2E6E" }}>Talk Me</span>
         </button>
       )}
 
       {open && (
         <div className="fixed inset-0 z-[60] flex items-end justify-end bg-black/40 sm:bg-transparent"
-          role="dialog" aria-modal="true" aria-label="Study Dost — Website Assistant">
+          role="dialog" aria-modal="true" aria-label={L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}>
           <div className="flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl shadow-card sm:mb-6 sm:mr-6 sm:h-[640px] sm:max-h-[calc(100dvh-3rem)] sm:w-[400px] sm:rounded-3xl sm:ring-1 sm:ring-black/10">
-            {/* Chat header — navy/gold, Study Dost character */}
+            {/* Chat header — navy/gold, Talk Me character */}
             <div className="hero flex items-center gap-3 px-4 py-3">
-              <StudyDostAvatar typing={typing} />
+              <TalkMeAvatar typing={typing} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[17px] font-black text-white">Study Dost — Website Assistant</p>
+                <p className="truncate text-[17px] font-black text-white">{L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}</p>
                 <p className="text-[13px]" style={{ color: "#B9D2F5" }}>
                   {typing ? L("typing…", "likh raha hai…") : L("online • replies instantly", "online • turant jawab")}
                 </p>
@@ -326,6 +327,11 @@ export function FeedbackAssistant(props: {
                 {L("Only the problem summary reaches Ren — full chat stays here. Photo is only to understand the problem; its summary goes to Ren/Manish sir.",
                    "Sirf problem ka saar Ren tak jayega — puri baat-cheet yahi rahegi. Photo sirf problem samajhne ke liye hai, saar Ren/Manish sir tak jayega.")}
               </p>
+              <a href="/dpp-website-guide.pdf" download
+                className="mx-auto mb-2 flex w-fit items-center gap-2 rounded-full px-4 py-2 text-[13px] font-bold text-white shadow"
+                style={{ background: "#0A2E6E" }}>
+                ⬇ {L("Download photo guide PDF — how to use the website", "Photo wali guide PDF download karo — website kaise chalaye")}
+              </a>
               {msgs.map((m, i) => m.note ? (
                 <p key={i} className="mx-auto w-fit max-w-[92%] whitespace-pre-wrap rounded-lg px-3 py-1.5 text-center text-[13px] font-semibold text-slate-700 shadow-sm"
                   style={{ background: "#D9FDD3" }}>{m.text}</p>
@@ -347,7 +353,7 @@ export function FeedbackAssistant(props: {
               ))}
               {typing && (
                 <div className="flex justify-start">
-                  <div className="flex items-center gap-1 rounded-xl bg-white px-3 py-2.5 shadow-sm" aria-label={L("Study Dost is typing", "Study Dost likh raha hai")}>
+                  <div className="flex items-center gap-1 rounded-xl bg-white px-3 py-2.5 shadow-sm" aria-label={L("Talk Me is typing", "Talk Me likh raha hai")}>
                     {[0, 1, 2].map((d) => (
                       <span key={d} className="h-2 w-2 animate-bounce rounded-full bg-slate-400"
                         style={{ animationDelay: `${d * 0.15}s` }} />
@@ -397,7 +403,7 @@ export function FeedbackAssistant(props: {
               </button>
               <textarea ref={inputRef} rows={1} value={draft}
                 className="max-h-28 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-3 text-[15px] shadow-sm focus:outline-none"
-                placeholder={L("Message Study Dost…", "Study Dost ko message karo…")}
+                placeholder={L("Message Talk Me…", "Talk Me ko message karo…")}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(draft); }

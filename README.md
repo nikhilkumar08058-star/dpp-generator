@@ -14,8 +14,8 @@ download. Dobara DPP banane par naye sawal, purana repeat kabhi nahi.
 Paper par sirf STUDY POINT + AKBARNAGAR + "DPP — chapter" header hai;
 marks/time/name nahi.
 
-**Study Dost — Website Assistant (chatbot):** Neeche-dayein kone me gol
-**"Study Dost"** chat button hai (character avatar + chat nishan + online dot;
+**Talk Me — tumhari problem samjhega (chatbot):** Website chalana bhi sikhata hai ("Website chalana sikhao / DPP kaise generate karun?" chip ya chat me pucho to pura roadmap), photo wali guide PDF chat ke upar button se (`/dpp-website-guide.pdf`, file `public/dpp-website-guide.pdf`). Neeche-dayein kone me gol
+**"Talk Me"** chat button hai (character avatar + chat nishan + online dot;
 phone par bottom-nav ke upar). Dabane par WhatsApp jaisi chat khulti hai —
 koi form nahi, user khul ke apni problem apne shabdon me bolta hai, Study
 Dost follow-up puch kar gehrai se samajhta hai aur turant tip bhi deta hai.

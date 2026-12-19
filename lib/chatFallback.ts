@@ -111,6 +111,38 @@ const isGreetingOnly = (t: string) =>
 const wantsSend = (t: string) =>
   /bhej do|bhej dijiye|send it|send karo|bas itna|itna hi|summary|note kar lo|likh lo|done|ho gaya bas/i.test(t);
 
+
+const wantsTeach = (t: string) =>
+  /website chalana sikhao|chalana sikha|kaise (generate|bana|chalau|use)|dpp kaise|generate karun|generate karna|roadmap|guide|sikhao|teach me|how to (generate|use|make)/i.test(t);
+
+function roadmapReply(hi: boolean): string {
+  return hi
+    ? ["Bilkul boss, pura roadmap deta hoon — DPP generate karna bahut aasan hai:",
+       "1. Chapter chuno — home par Class 10 Maths ke 14 NCERT chapter ki list hai, jo chapter padha kar khatm kiya wahi chuno.",
+       "2. Level dabao — chapter ke saamne Basic / Medium / Advance / Mixed button hain. Basic aasan, Medium board level, Advance sabse tough soch-wale, Mixed teeno mile hue.",
+       "3. Generate DPP dabao — bada peela button. 30 solve-with-pen sawal banenge (24 naye chapter + 6 purane revision ke).",
+       "4. Hara banner dekho — 'Your DPP is ready' aate hi samjho DPP ban gaya, page khud wahan chala jayega.",
+       "5. Download DPP PDF dabao — PDF phone me download ho jayegi, bachchon ko bhejo ya print karo.",
+       "6. Answer Key alag PDF hai — sirf teacher ke liye, usme hal + aam galti wali line hai. Bachchon ko mat dena.",
+       "7. Purana DPP phir chahiye to DPP History se dobara download kar lo. Har baar naya DPP naye sawalon ka banta hai, repeat nahi hota.",
+       "8. Login zaroori nahi — bina login sab chalta hai. Login karne se record hamesha ke liye database me bachta hai.",
+       "9. Kahin atko to yahi chat me 📎 se screenshot bhej do, main dekh kar bata dunga.",
+       "Photo wali guide PDF bhi hai — chat ke upar 'Photo wali guide PDF download karo' button se download kar lo, har step photo ke saath hai.",
+       "Ab ek chapter chun kar try karo, jahan atko wahi bolo — main yahi hoon."].join("\n")
+    : ["Of course boss, here is the full roadmap — generating a DPP is very easy:",
+       "1. Choose a chapter — home lists all 14 Class 10 NCERT Maths chapters; pick the one you finished teaching.",
+       "2. Tap a level — Basic / Medium / Advance / Mixed beside the chapter. Basic is easy, Medium is board level, Advance is toughest thinking questions, Mixed combines all three.",
+       "3. Tap Generate DPP — the big yellow button. 30 solve-with-pen questions are made (24 current chapter + 6 revision).",
+       "4. Look for the green banner — 'Your DPP is ready' means it is done; the page scrolls there itself.",
+       "5. Tap Download DPP PDF — the PDF downloads to your phone; send it to students or print it.",
+       "6. Answer Key is a separate PDF — teacher only, with solutions + common-mistake line. Do not give it to students.",
+       "7. Need an old DPP again? Download it from DPP History. Every new DPP has new questions, never repeat.",
+       "8. Login is optional — everything works without it. Login saves your record permanently in the database.",
+       "9. Stuck anywhere? Send a screenshot here with 📎 and I will look and tell you.",
+       "There is also a photo guide PDF — tap 'Download photo guide PDF' at the top of this chat; every step has a photo.",
+       "Now pick one chapter and try; tell me where you get stuck — I am right here."].join("\n");
+}
+
 /** One open-chat turn. `messages` includes the latest user message last. */
 export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   const userMsgs = messages.filter((m) => m.role === "user");
@@ -124,8 +156,12 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
 
   if (isGreetingOnly(last) && userMsgs.length === 1 && !userMsgs[0].hasImage && !userMsgs[0].image) {
     return { ...base, reply: hi
-      ? "Namaste boss! Main Study Dost hoon, website wala. Khul ke batao — DPP banane me kahan atke, kya kami lagi, ya kya change chahiye? Jaise mujhse WhatsApp par baat karte ho, waise hi bolo."
-      : "Hello! I am Study Dost, from the website side. Talk freely — where did you get stuck making a DPP, what shortcoming did you feel, or what change do you want?" };
+      ? "Namaste boss! Main Talk Me hoon — tumhari problem samjhega. Khul ke batao — DPP banane me kahan atke, kya kami lagi, ya kya change chahiye? Jaise mujhse WhatsApp par baat karte ho, waise hi bolo."
+      : "Hello! I am Talk Me — I will understand your problem. Talk freely — where did you get stuck making a DPP, what shortcoming did you feel, or what change do you want?" };
+  }
+
+  if (wantsTeach(last)) {
+    return { ...base, reply: roadmapReply(hi) };
   }
 
   const substantive = userMsgs.filter((m) => !isGreetingOnly(m.text) || m.hasImage || m.image);
