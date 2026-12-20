@@ -8,8 +8,12 @@ import { THINKING_EXTRA_C } from "./thinking-extra-c";
 import { THINKING_EXTRA_D } from "./thinking-extra-d";
 import { THINKING_EXTRA_E } from "./thinking-extra-e";
 import { THINKING_EXTRA_F } from "./thinking-extra-f";
+import { THINKING_EXTRA_G } from "./thinking-extra-g";
+import { THINKING_EXTRA_H } from "./thinking-extra-h";
+import { THINKING_EXTRA_I } from "./thinking-extra-i";
 import { CLASS_TEMPLATES } from "./classes";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
+import { applyVariantTransform } from "./variant";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -334,7 +338,9 @@ const THINKING_TEMPLATES: Record<string, Template[]> = {
 // digits changed): 165 new thinking-angle templates across all 15 chapters
 // (reverse / find-mistake / pattern / real-life / why / concept-mixing),
 // each with a full English version for the language toggle.
-for (const extra of [THINKING_EXTRA_A, THINKING_EXTRA_B, THINKING_EXTRA_C, THINKING_EXTRA_D, THINKING_EXTRA_E, THINKING_EXTRA_F]) {
+// Set G/H/I (Dec 2026, 100-question fix): har chapter me 60 naye pattern,
+// bank 100+ alag pattern/chapter, taaki 100 sawal me bhi repeat ~zero rahe.
+for (const extra of [THINKING_EXTRA_A, THINKING_EXTRA_B, THINKING_EXTRA_C, THINKING_EXTRA_D, THINKING_EXTRA_E, THINKING_EXTRA_F, THINKING_EXTRA_G, THINKING_EXTRA_H, THINKING_EXTRA_I]) {
   for (const [ch, tpls] of Object.entries(extra)) {
     THINKING_TEMPLATES[ch] = [...(THINKING_TEMPLATES[ch] ?? []), ...(tpls as Template[])];
   }
@@ -1779,6 +1785,17 @@ export function generateQuestions(args: {
   const allPoolTemplates = new Set<Template>();
   for (const c of usableChapters) { const pp = pools.get(c.id)!;
     for (const t of [...pp.base, ...pp.think]) allPoolTemplates.add(t); }
+  // Session-history pool fix: purane bank me kaun-sa pattern kitni baar aa
+  // chuka hai. Naye pattern wale template pehle chune jate hain, aur jo
+  // pattern pehle aa chuka hai woh variant-transform ke saath alag roop me
+  // aata hai (sirf number badal kar nahi) — isiliye dusri baar bhi 50/100
+  // sawal bante hain, pool khatm hone par refuse nahi hota.
+  const bankPatternCounts = new Map<string, number>();
+  for (const q of bank) bankPatternCounts.set(q.structuralKey, (bankPatternCounts.get(q.structuralKey) ?? 0) + 1);
+  const bankFresh = (tpls: Template[]) => {
+    const fresh = tpls.filter((t) => !bankPatternCounts.has(templatePatternKey(t)));
+    return fresh.length ? fresh : tpls;
+  };
   const slotList = slots.slice(0, count);
   for (let slotIdx = 0; slotIdx < slotList.length; slotIdx++) {
     const difficulty = slotList[slotIdx];
@@ -1797,8 +1814,8 @@ export function generateQuestions(args: {
       // Olympiad mostly thinking-angle (user complaint: digit-change only).
       const thinkShare = difficulty >= 5 ? 0.85 : difficulty === 4 ? 0.75
         : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.12;
-      const freshThink = thinkPool.filter((t) => !usedTemplates.has(t));
-      const freshBase = basePool.filter((t) => !usedTemplates.has(t));
+      const freshThink = bankFresh(thinkPool.filter((t) => !usedTemplates.has(t)));
+      const freshBase = bankFresh(basePool.filter((t) => !usedTemplates.has(t)));
       let tpl: Template;
       if (freshThink.length && freshBase.length)
         tpl = pick(r, r() < thinkShare ? freshThink : freshBase);
@@ -1811,7 +1828,17 @@ export function generateQuestions(args: {
         const minUse = Math.min(...union.map((t) => templateUse.get(t) ?? 0));
         tpl = pick(r, union.filter((t) => (templateUse.get(t) ?? 0) === minUse));
       }
-      const draft = tpl(r, difficulty);
+      let draft = tpl(r, difficulty);
+      // Variant-transform: pattern pehle aa chuka ho (is DPP me template
+      // reuse, ya purane session bank me wahi pattern) to chhote sachche
+      // badlav se alag karo — puchha gaya hissa, roop, unit, variable/naam.
+      const origPatKey = structuralKey(draft.textHi, draft.topicId);
+      const priorPattern = (templateUse.get(tpl) ?? 0)
+        + (bankPatternCounts.get(origPatKey) ?? 0);
+      if (priorPattern > 0) {
+        let h = 0; for (let i = 0; i < origPatKey.length; i++) h = (h * 31 + origPatKey.charCodeAt(i)) >>> 0;
+        draft = applyVariantTransform(draft, priorPattern, h);
+      }
       if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
       if (!topic) continue;
@@ -1891,6 +1918,14 @@ const templateTopicCache = new Map<Template, string>();
 function templateTopicId(tpl: Template): string {
   let hit = templateTopicCache.get(tpl);
   if (!hit) { hit = tpl(rng(999), 3).topicId; templateTopicCache.set(tpl, hit); }
+  return hit;
+}
+// Template -> structural pattern probe (cached), session-history preference
+// ke liye: jo pattern purane bank me hai use peeche rakho, naya pehle lao.
+const templatePatternCache = new Map<Template, string>();
+function templatePatternKey(tpl: Template): string {
+  let hit = templatePatternCache.get(tpl);
+  if (!hit) { const d = tpl(rng(999), 3); hit = structuralKey(d.textHi, d.topicId); templatePatternCache.set(tpl, hit); }
   return hit;
 }
 function answerDistractors(ans: string): string[] {
