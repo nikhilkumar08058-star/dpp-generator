@@ -47,7 +47,7 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
     opts.questionCount ? `${opts.questionCount} Questions` : ""].filter(Boolean).join(" &nbsp;·&nbsp; ");
   const meta = isTest && !answerKey
     ? `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:8px;">
-         <span>Maximum Marks: ${opts.testMarks ?? 50}</span><span>Time: ${opts.testMinutes ?? 60} minutes</span></div>
+         <span>Maximum Marks: ${opts.testMarks ?? ""}</span><span>Time: ${opts.testMinutes ?? ""} minutes</span></div>
        <div style="text-align:left;font-size:14px;margin-bottom:12px;">Name: ______________________ &nbsp;&nbsp; Class: ${opts.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</div>`
     : "";
   // Saaf design: ek line institute naam, uske neeche ek chhoti line
@@ -70,7 +70,10 @@ function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOpt
   const key = answerKey
     ? `<div style="margin:4px 0 0 28px;"><div><strong>Answer:${correctIdx >= 0 ? ` (${"abcd"[correctIdx]})` : ""}</strong> ${esc(q.answer)}</div><div>${esc(opts.language === "en" && q.solutionEn ? q.solutionEn : q.solutionHi)}</div><div style="color:#8a5a00;">${esc(commonMistake(q))}</div></div>`
     : "";
-  return `<div style="margin-bottom:18px;"><div><strong>${i + 1}.</strong> ${esc(opts.language === "en" && q.textEn ? q.textEn : q.textHi)}</div>${options}${key}</div>`;
+  // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
+  const marksTag = opts.paperType === "test" && q.marks
+    ? `<span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
+  return `<div style="margin-bottom:18px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${esc(opts.language === "en" && q.textEn ? q.textEn : q.textHi)}</div>${marksTag}</div>${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }

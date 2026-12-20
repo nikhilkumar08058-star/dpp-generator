@@ -33,6 +33,7 @@ export interface Chapter {
 export interface Question {
   id: string; chapterId: string; topicId: string; layer: CurriculumLayer;
   type: QuestionType; difficulty: Difficulty; direction?: string; // thinking direction (rotation)
+  marks?: number; // sirf Test Paper me: MCQ 1 fixed, subjective 2/3/5 teacher set
   textHi: string; textEn: string; options?: string[]; // MCQ only
   answer: string; solutionHi: string; solutionEn?: string;
   status: QuestionStatus; source: "template" | "gemini" | "manual";
@@ -55,6 +56,9 @@ export interface DppConfig {
   language?: QuestionLanguage; // question language; template/header stays English
   paperType?: PaperType; // test = marks/time header; dpp header unchanged
   testMarks?: number; testMinutes?: number;
+  // Test Paper: subjective me 2/3/5 marks ke kitne sawal (teacher bharta hai).
+  // Kul marks = MCQ*1 + two*2 + three*3 + five*5, apne aap judta hai.
+  testSubjectiveMarks?: { two: number; three: number; five: number };
   targetPages?: number; // approximate pages (font/spacing adjusts, never cuts questions)
   layer: CurriculumLayer;
   customTopics?: { name: string; weight: number }[];

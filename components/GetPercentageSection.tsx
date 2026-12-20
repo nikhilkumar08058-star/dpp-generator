@@ -19,6 +19,9 @@ export interface PercentageSubSegment {
   pct: number; count: number;
   levels: { key: LevelKey; pct: number; count: number }[];
 }
+export interface TestMarksPlan {
+  two: number; three: number; five: number; minutes: number; totalMarks: number;
+}
 export interface PercentageSegment {
   chapterName: string; status: string; chapterId: string;
   matchedName: string; pct: number; count: number;
@@ -27,8 +30,8 @@ export interface PercentageSegment {
 }
 
 const TEACHING_KEY = "dpp-teaching-my-topics-v1";
-const PLAN_KEY = "dpp-get-percentage-v4";
-const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2", "dpp-get-percentage-v3"];
+const PLAN_KEY = "dpp-get-percentage-v5";
+const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2", "dpp-get-percentage-v3", "dpp-get-percentage-v4"];
 const EMPTY_ENTRY: Entry = { pct: null, basic: null, moderate: null, advance: null, olympiad: null };
 const LEVEL_LABEL: Record<LevelKey, string> = {
   basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad",
@@ -39,11 +42,9 @@ export function GetPercentageSection(props: {
   lang: Lang; cls: number; onClassChange: (cls: number) => void;
   count: number; onCountChange: (n: number) => void;
   paperType: "dpp" | "test"; onPaperType: (p: "dpp" | "test") => void;
-  testMarks: number; onTestMarks: (n: number) => void;
-  testMinutes: number; onTestMinutes: (n: number) => void;
   qLang: "hi" | "en"; onQLang: (l: "hi" | "en") => void;
   busy: boolean; onGoTeaching: () => void;
-  onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number) => void;
+  onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number, testPlan?: TestMarksPlan) => void;
 }) {
   const { lang, cls } = props;
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
@@ -53,6 +54,10 @@ export function GetPercentageSection(props: {
   // teen button me se ek dabayega. Ren ki taraf se kuch bhara nahi.
   const [split, setSplit] = useState<{ mcq: number | null; subjective: number | null }>(
     { mcq: null, subjective: null });
+  // Test Paper marks: khaali box, teacher bharega. MCQ 1 number fixed.
+  const [marks, setMarks] = useState<{ two: number | null; three: number | null; five: number | null }>(
+    { two: null, three: null, five: null });
+  const [minutes, setMinutes] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
 
@@ -76,14 +81,16 @@ export function GetPercentageSection(props: {
       const raw = localStorage.getItem(PLAN_KEY);
       if (raw) { const x = JSON.parse(raw);
         if (x && typeof x === "object") { setPlan(x.byClass ?? {});
-          if (x.split) setSplit({ mcq: x.split.mcq ?? null, subjective: x.split.subjective ?? null }); } }
+          if (x.split) setSplit({ mcq: x.split.mcq ?? null, subjective: x.split.subjective ?? null });
+          if (x.marks) setMarks({ two: x.marks.two ?? null, three: x.marks.three ?? null, five: x.marks.five ?? null });
+          if (x.minutes != null) setMinutes(x.minutes); } }
     } catch { /* khaali shuru */ }
     setLoaded(true);
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ byClass: plan, split })); } catch { /* quota */ }
-  }, [plan, split, loaded]);
+    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ byClass: plan, split, marks, minutes })); } catch { /* quota */ }
+  }, [plan, split, marks, minutes, loaded]);
 
   const cleanEntry = (raw?: Entry): Entry => !raw ? { ...EMPTY_ENTRY }
     : { pct: raw.pct ?? null, basic: raw.basic ?? null, moderate: raw.moderate ?? null,
@@ -147,6 +154,21 @@ export function GetPercentageSection(props: {
       const diff = safeCount - split.mcq - split.subjective;
       return setError(L(`MCQ ${split.mcq} + Subjective ${split.subjective} = ${split.mcq + split.subjective}, but total questions are ${safeCount} — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. No DPP was made.`,
         `MCQ ${split.mcq} + Subjective ${split.subjective} = ${split.mcq + split.subjective}, par kul sawal ${safeCount} hain — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. DPP nahi bana.`));
+    }
+    // Test Paper marks hisaab (DPP me marks bilkul nahi).
+    let testPlan: TestMarksPlan | undefined;
+    if (props.paperType === "test") {
+      const two = marks.two ?? 0, three = marks.three ?? 0, five = marks.five ?? 0;
+      if (two + three + five !== split.subjective) {
+        const diff = split.subjective - two - three - five;
+        return setError(L(`Subjective marks hisaab: 2 marks ke ${two} + 3 marks ke ${three} + 5 marks ke ${five} = ${two + three + five} sawal, par subjective kul ${split.subjective} hain — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. Test Paper nahi bana.`,
+          `Subjective marks hisaab: 2 marks ke ${two} + 3 marks ke ${three} + 5 marks ke ${five} = ${two + three + five} sawal, par subjective kul ${split.subjective} hain — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. Test Paper nahi bana.`));
+      }
+      if (!minutes || minutes <= 0)
+        return setError(L("Fill Time (minutes) for the Test Paper — kitna time dena hai, ye tumhara command hai. Test Paper nahi bana.",
+          "Test Paper ka Time (minute) bharo — kitna time dena hai, ye tumhara command hai. Test Paper nahi bana."));
+      testPlan = { two, three, five, minutes,
+        totalMarks: split.mcq * 1 + two * 2 + three * 3 + five * 5 };
     }
     for (const r of chosen) {
       if (!r.match)
@@ -235,7 +257,7 @@ export function GetPercentageSection(props: {
       }
     }
     setError("");
-    props.onGenerate(segments, safeCount, split.mcq, split.subjective);
+    props.onGenerate(segments, safeCount, split.mcq, split.subjective, testPlan);
   };
 
   const pctInput = (value: number | null, onChange: (n: number | null) => void, label: string) => (
@@ -487,15 +509,68 @@ export function GetPercentageSection(props: {
             <option value="hi">Hindi (हिंदी माध्यम)</option>
             <option value="en">English</option>
           </select></label>
-        {props.paperType === "test" && <>
-          <label className="font-semibold">{L("Maximum marks", "Kul marks")}
-            <input type="number" min={1} max={200} className="input mt-1" value={props.testMarks}
-              onChange={(e) => props.onTestMarks(Math.max(1, Math.round(Number(e.target.value)) || 50))} /></label>
-          <label className="font-semibold">{L("Time (minutes)", "Time (minute)")}
-            <input type="number" min={5} max={300} className="input mt-1" value={props.testMinutes}
-              onChange={(e) => props.onTestMinutes(Math.max(5, Math.round(Number(e.target.value)) || 60))} /></label>
-        </>}
       </div>
+
+      {props.paperType === "test" && (() => {
+        const two = marks.two ?? 0, three = marks.three ?? 0, five = marks.five ?? 0;
+        const subjSet = split.subjective ?? 0;
+        const marksTotalQ = two + three + five;
+        const kulMarks = (split.mcq ?? 0) * 1 + two * 2 + three * 3 + five * 5;
+        const hisaabOk = split.subjective !== null && marksTotalQ === subjSet;
+        const marksBox = (label: string, value: number | null, key: "two" | "three" | "five") => (
+          <label className="rounded-xl bg-white p-2 text-center font-black shadow-sm">
+            {label}
+            <input type="number" min={0} max={100} value={value ?? ""} aria-label={label}
+              className="input mt-1 w-full text-center text-xl font-black"
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => { setError(""); setMarks((x) => ({ ...x,
+                [key]: e.target.value === "" ? null : Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)) })); }} />
+          </label>
+        );
+        return (
+        <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
+          <p className="text-lg font-black text-brand">{L(
+            "Test Paper marks — subjective me kitne marks ke kitne question?",
+            "Test Paper marks — subjective me kitne marks ke kitne question?")}</p>
+          <p className="text-sm text-slate-600">{L(
+            "MCQ hamesha 1 number ka hai (fixed). Subjective ke teen box khaali hain, tum bharo. Teeno ka kul upar wale subjective sawalo ke barabar hona chahiye. Kul marks apne aap jud jayega.",
+            "MCQ hamesha 1 number ka hai (fixed). Subjective ke teen box khaali hain, tum bharo. Teeno ka kul upar wale subjective sawalo ke barabar hona chahiye. Kul marks apne aap jud jayega.")}</p>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {marksBox(L("2 marks ke kitne question", "2 marks ke kitne question"), marks.two, "two")}
+            {marksBox(L("3 marks ke kitne question", "3 marks ke kitne question"), marks.three, "three")}
+            {marksBox(L("5 marks ke kitne question", "5 marks ke kitne question"), marks.five, "five")}
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="font-semibold">{L("Time (minutes)", "Time (minute)")}
+              <input type="number" min={1} max={600} value={minutes ?? ""} aria-label={L("Time (minutes)", "Time (minute)")}
+                className="input mt-1 text-lg font-black"
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => { setError("");
+                  setMinutes(e.target.value === "" ? null : Math.min(600, Math.max(0, Math.round(Number(e.target.value)) || 0))); }} />
+            </label>
+            <div className="rounded-xl bg-white p-3 shadow-sm">
+              <p className="text-lg font-black text-brand">{L("Kul marks", "Kul marks")}: {kulMarks}</p>
+              <p className="text-sm font-semibold text-slate-600">
+                MCQ {split.mcq ?? 0}×1 + 2 marks×{two} + 3 marks×{three} + 5 marks×{five} = {kulMarks}</p>
+            </div>
+          </div>
+          <p className={`mt-2 font-black ${hisaabOk ? "text-green-700" : "text-red-700"}`}>
+            {L("Subjective hisaab", "Subjective hisaab")}: 2 marks ke {two} + 3 marks ke {three} + 5 marks ke {five} = {marksTotalQ}
+            {" "}/ subjective {split.subjective ?? "—"}
+            {split.subjective !== null && marksTotalQ !== subjSet && (
+              <> — {Math.abs(subjSet - marksTotalQ)} {subjSet - marksTotalQ > 0
+                ? L("kam hai, utna aur bharo", "kam hai, utna aur bharo")
+                : L("zyada hai, utna kam karo", "zyada hai, utna kam karo")}</>)}
+            {split.subjective === null && L(" — pehle upar subjective kitne, woh bharo", " — pehle upar subjective kitne, woh bharo")}
+          </p>
+          {(!minutes || minutes <= 0) && (
+            <p className="mt-1 font-black text-red-700">{L(
+              "Time (minute) bharo — kitna time dena hai, ye tumhara command hai.",
+              "Time (minute) bharo — kitna time dena hai, ye tumhara command hai.")}</p>
+          )}
+        </div>
+        );
+      })()}
 
       {error && <p role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
 

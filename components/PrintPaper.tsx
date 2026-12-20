@@ -60,15 +60,19 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       {isTest && !answerKey && (
         <>
           <div className="mb-2 flex justify-between font-bold">
-            <span>Maximum Marks: {options.testMarks ?? 50}</span>
-            <span>Time: {options.testMinutes ?? 60} minutes</span>
+            <span>Maximum Marks: {options.testMarks ?? ""}</span>
+            <span>Time: {options.testMinutes ?? ""} minutes</span>
           </div>
           <p className="mb-4">Name: ______________________ &nbsp;&nbsp; Class: {options.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</p>
         </>
       )}
       {questions.map((q, i) => (
         <div key={q.id} className="print-q">
-          <p><strong>{i + 1}.</strong> {en && q.textEn ? q.textEn : q.textHi}</p>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
+            <p><strong>{i + 1}.</strong> {en && q.textEn ? q.textEn : q.textHi}</p>
+            {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
+              [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
+          </div>
           {q.type === "mcq" && q.options && (
             <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">{"(abcd)"[j] ?? j + 1} {o}</span>)}</p>
           )}
