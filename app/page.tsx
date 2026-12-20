@@ -141,8 +141,10 @@ export default function Home() {
       levelLabel: level,
       paperNumber: dpp.config.paperNumber,
       sessionName: dpp.config.sessionName,
-      chapterName: dpp.config.chapterName,
-      chapterNumber: dpp.config.chapterNumber };
+      // Purane DPP me chapterName record na ho to pehla chapter hi
+      // badi line me aaye, number ke saath — line kabhi khaali nahi.
+      chapterName: dpp.config.chapterName ?? first?.nameEn,
+      chapterNumber: dpp.config.chapterNumber ?? dpp.config.paperNumber };
   };
   // Numbering (Manish order 20 Dec): class-wise alag. DPP = main session
   // number (kabhi peeche nahi) + Teaching ke ONGOING chapter ke naam ke
@@ -176,7 +178,8 @@ export default function Home() {
     const sess = { sessionId: sessionInfo.id,
       sessionName: sessionInfo.name.trim() || undefined };
     if (type === "test" || !chapterName) return { classNo: cls, paperNumber, ...sess };
-    const sameChapter = same.filter((d) => d.config.chapterName === chapterName);
+    const sameChapter = same.filter((d) => d.config.chapterName === chapterName
+      || (!d.config.chapterName && d.title.includes(chapterName)));
     const chapterNumber = Math.max(sameChapter.length,
       ...sameChapter.map((d) => d.config.chapterNumber ?? 0)) + 1;
     return { classNo: cls, paperNumber, chapterName, chapterNumber, ...sess };
@@ -202,8 +205,8 @@ export default function Home() {
   };
   const numberLabelOf = (cfg: DppConfig) => cfg.paperNumber
     ? `${cfg.paperType === "test" ? "Test" : "DPP"} No. ${cfg.paperNumber}`
-      + (cfg.paperType !== "test" && cfg.chapterName && cfg.chapterNumber
-        ? ` · ${cfg.chapterName} DPP ${cfg.chapterNumber}` : "")
+      + (cfg.paperType !== "test" && cfg.chapterName
+        ? ` · ${cfg.chapterName} DPP ${cfg.chapterNumber ?? cfg.paperNumber ?? 1}` : "")
     : "";
   // Saved class load ho to chapter bhi usi class ka ho — mixing nahi.
   useEffect(() => {
@@ -372,7 +375,8 @@ export default function Home() {
       sessionName: sessionInfo.name.trim() || undefined });
     if (!weekly) Object.assign(effConfig, numberingFor(effClass,
       effConfig.paperType ?? "dpp",
-      (effConfig.paperType ?? "dpp") === "dpp" ? ongoingChapterName(effClass) : undefined));
+      (effConfig.paperType ?? "dpp") === "dpp"
+        ? ongoingChapterName(effClass) ?? chapterById(effChapter)?.nameEn : undefined));
     const classChapters = chaptersOfClass(effClass);
     const selIdx = classChapters.findIndex((c) => c.id === effChapter);
     const previousChapters = classChapters.slice(0, Math.max(0, selIdx)).map((c) => c.id);
@@ -566,7 +570,10 @@ export default function Home() {
       paperDate: paperDate || undefined,
       targetPages: paperPages || undefined,
       ...numberingFor(builderClass, paperType,
-        paperType === "dpp" ? ongoingChapterName(builderClass) : undefined) };
+        paperType === "dpp"
+          ? ongoingChapterName(builderClass)
+            ?? [...segments].sort((a, b) => b.count - a.count)[0]?.chapterName
+          : undefined) };
     try {
       const fresh: Question[] = [];
       for (let i = 0; i < flat.length; i++) {

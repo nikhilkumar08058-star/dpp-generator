@@ -7,6 +7,7 @@
 // file is a normal PDF that can be shared on WhatsApp / printed anywhere.
 import type { Question } from "./types";
 import { extractLogoColor, NAVY } from "./logoColor";
+import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -37,14 +38,42 @@ export interface PaperOptions {
   questionGap?: number; // andar ka layout hisaab (page fit ke liye)
 }
 
+
+// Study Point ka apna logo website me hi rakha hai (Manish 20 Dec):
+// user ne logo upload na kiya ho aur institute Study Point ho to
+// yahi default logo naam ke bagal halka chhapega. Dusra institute
+// apna logo upload kare to wohi lagega.
+export const DEFAULT_LOGO_URL = DEFAULT_LOGO_DATA_URL;
+// Naam ka sahi roop: "Study point akbarnagar" likha ho tab bhi paper
+// par "Study Point Akbarnagar" hi dikhe (header/footer/watermark).
+export const normalizeInstituteName = (name?: string): string => {
+  const clean = (name ?? "").trim().replace(/\s+/g, " ");
+  const key = clean.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+  if (key === "study point akbarnagar" || key === "study point") return "Study Point Akbarnagar";
+  return clean;
+};
+export const isStudyPoint = (opts: PaperOptions = {}): boolean =>
+  !opts.instituteName?.trim() || normalizeInstituteName(opts.instituteName) === "Study Point Akbarnagar";
+export const effectiveLogoUrl = (opts: PaperOptions = {}): string | undefined =>
+  opts.logoDataUrl || (isStudyPoint(opts) ? DEFAULT_LOGO_URL : undefined);
+export const headerInstituteName = (opts: PaperOptions = {}): string =>
+  normalizeInstituteName(opts.instituteName) || "Study Point Akbarnagar";
+export const watermarkText = (opts: PaperOptions = {}): string =>
+  normalizeInstituteName(opts.watermark) || footerName(opts);
+// Chapter DPP number hamesha dikhe: purane paper me chapterNumber
+// record na ho (Teaching me Ongoing nahi tha) to main DPP number hi
+// chapter number ke roop me aaye — badi line kabhi khaali na rahe.
+export const chapterDppNumber = (opts: PaperOptions = {}): number =>
+  opts.chapterNumber || opts.paperNumber || 1;
+
 // Paper par number wali pehchan: DPP = "DPP No. 55 · Real Numbers DPP 1",
 // Test = sirf "Test No. 1" (chapter wala dusra number bilkul nahi).
 export const paperNumberLabel = (opts: PaperOptions = {}, answerKey = false): string => {
   const isTest = opts.paperType === "test";
   const main = opts.paperNumber
     ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : "";
-  const chapter = !isTest && opts.chapterName && opts.chapterNumber
-    ? `${opts.chapterName} DPP ${opts.chapterNumber}` : "";
+  const chapter = !isTest && opts.chapterName
+    ? `${opts.chapterName} DPP ${chapterDppNumber(opts)}` : "";
   const kind = answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key`
     : isTest ? "Test Paper" : "DPP";
   return [main, chapter, kind].filter(Boolean).join(" · ");
@@ -52,7 +81,7 @@ export const paperNumberLabel = (opts: PaperOptions = {}, answerKey = false): st
 // Footer har page par ekdum halka: institute naam + page number.
 // Rang itna halka ki printing ink kam lage, par padha ja sake.
 export const footerName = (opts: PaperOptions = {}): string =>
-  opts.instituteName?.trim() || "Study Point Akbarnagar";
+  normalizeInstituteName(opts.instituteName) || "Study Point Akbarnagar";
 function footerHtml(pageNo: number, answerKey: boolean, opts: PaperOptions = {}): string {
   // Answer Key plain paper (Manish 20 Dec): koi branding/footer nahi,
   // sirf halka page number.
@@ -69,8 +98,8 @@ export function headerParts(title: string, answerKey: boolean, opts: PaperOption
   const chapter = (opts.chapterName?.trim() || opts.chapterLabel?.trim() || title.trim());
   const kind = answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key`
     : isTest ? "Test Paper" : "";
-  const chapterPart = !isTest && opts.chapterNumber
-    ? `${chapter} · DPP ${opts.chapterNumber}` : chapter;
+  const chapterPart = !isTest && chapter
+    ? `${chapter} · DPP ${chapterDppNumber(opts)}` : chapter;
   const prominent = [chapterPart, kind].filter(Boolean).join(" · ");
   const main = opts.paperNumber
     ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : (isTest ? "" : "DPP");
@@ -90,7 +119,7 @@ export function answerKeyHeading(title: string, opts: PaperOptions = {}): string
   const chapter = opts.chapterName?.trim() || opts.chapterLabel?.trim() || title.trim();
   const parts = ["Answer Key",
     opts.paperNumber ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : "",
-    !isTest && chapter && opts.chapterNumber ? `${chapter} DPP ${opts.chapterNumber}` : chapter,
+    !isTest && chapter ? `${chapter} DPP ${chapterDppNumber(opts)}` : chapter,
     opts.classNo ? `Class ${opts.classNo}` : "",
     formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : "",
   ].filter(Boolean);
@@ -165,16 +194,16 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
     <div style="font-size:18px;font-weight:800;color:#000;">${esc(answerKeyHeading(title, opts))}</div>
     <div style="height:1px;background:#999;margin:8px 0 14px;"></div></div>`;
   const isTest = opts.paperType === "test";
-  const custom = opts.instituteName?.trim();
-  const name = esc(custom || "STUDY POINT");
+  const name = esc(headerInstituteName(opts));
   const nameColor = opts.instituteColor || NAVY;
-  const place = custom ? "" :
-    ` <span style="color:${opts.instituteColor || "#B8860B"};font-size:14px;font-weight:800;letter-spacing:4px;">AKBARNAGAR</span>`;
+  const place = "";
   // Manish (20 Dec): logo watermark me NAHI — naam ke bagal me, par
-  // ekdum halka print (footer jaisa) taaki ink kam lage.
-  const logo = opts.logoDataUrl
-    ? `<img src="${opts.logoDataUrl}" style="height:54px;width:54px;object-fit:contain;opacity:0.38;flex:none;" />` : "";
-  const nameLen = (custom || "STUDY POINT").length;
+  // ekdum halka print (footer jaisa) taaki ink kam lage. Upload na
+  // ho to Study Point ka default logo apne aap lagega.
+  const logoUrl = effectiveLogoUrl(opts);
+  const logo = logoUrl
+    ? `<img src="${logoUrl}" style="height:54px;width:54px;object-fit:contain;opacity:0.38;flex:none;" />` : "";
+  const nameLen = headerInstituteName(opts).length;
   const nameSize = nameLen > 30 ? 23 : nameLen > 22 ? 27 : 34;
   const { prominent, small } = headerParts(title, answerKey, opts);
   const meta = isTest && !answerKey
@@ -236,8 +265,9 @@ async function buildOnce(args: {
   const { title, questions, filename } = args;
   if (!questions.length) throw new Error("No questions in this DPP — PDF not made.");
   // Logo ho to uska mukhya rang naam ke liye nikalo (na mile to navy).
-  if (args.logoDataUrl && !args.instituteColor) {
-    args = { ...args, instituteColor: (await extractLogoColor(args.logoDataUrl)) ?? undefined };
+  const effLogo = effectiveLogoUrl(args);
+  if (effLogo && !args.instituteColor) {
+    args = { ...args, instituteColor: (await extractLogoColor(effLogo)) ?? undefined };
   }
   const answerKey = Boolean(args.answerKey);
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -372,7 +402,7 @@ async function buildOnce(args: {
         `padding:${PAD}px;box-sizing:border-box;background:#fff;`;
       // Watermark me institute NAAM ka text (logo nahi — Manish 20 Dec),
       // ekdum halka: footer jitna halka, jitna halka possible par dikhe.
-      const wmText = args.watermark?.trim() || footerName(args);
+      const wmText = watermarkText(args);
       // Answer Key plain paper: watermark bilkul nahi.
       const wm = answerKey ? "" : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;">
              <div style="transform:rotate(-30deg);font-size:52px;font-weight:900;letter-spacing:2px;color:rgba(30,64,120,0.055);white-space:nowrap;">${esc(wmText)}</div></div>`;

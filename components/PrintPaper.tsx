@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
-import { answerKeyHeading, answerKeyLayout, answerText, footerName, headerParts, type PaperOptions } from "@/lib/pdf";
+import { answerKeyHeading, answerKeyLayout, answerText, effectiveLogoUrl, footerName, headerInstituteName, headerParts, watermarkText, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
@@ -13,15 +13,16 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
   const en = options.language === "en";
   // Logo ka mukhya rang — naam usi rang me; na mile to navy.
   const [logoColor, setLogoColor] = useState<string | null>(null);
+  const logoUrl = effectiveLogoUrl(options);
   useEffect(() => {
     let live = true;
-    if (options.logoDataUrl) {
-      extractLogoColor(options.logoDataUrl).then((c) => { if (live) setLogoColor(c); });
+    if (logoUrl) {
+      extractLogoColor(logoUrl).then((c) => { if (live) setLogoColor(c); });
     } else setLogoColor(null);
     return () => { live = false; };
-  }, [options.logoDataUrl]);
+  }, [logoUrl]);
   const nameColor = options.instituteColor || logoColor || NAVY;
-  const nameText = options.instituteName?.trim() || "STUDY POINT";
+  const nameText = headerInstituteName(options);
   const nameSize = nameText.length > 30 ? 23 : nameText.length > 22 ? 27 : 34;
   const { prominent, small } = headerParts(title, answerKey,
     { ...options, questionCount: questions.length });
@@ -56,23 +57,20 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       {/* Watermark: institute naam ka text, ekdum halka (logo nahi). */}
       <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
         <div style={{ transform: "rotate(-30deg)", fontSize: 52, fontWeight: 900, letterSpacing: 2, color: "rgba(30,64,120,0.055)", whiteSpace: "nowrap" }}>
-          {options.watermark?.trim() || footerName(options)}
+          {watermarkText(options)}
         </div>
       </div>
       {/* Saari jaankari header ke upar; line ke neeche seedha sawal. */}
       <div style={{ textAlign: "center", background: "#ffffff" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
-          {options.logoDataUrl && (
+          {logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={options.logoDataUrl} alt="" style={{ height: 54, width: 54, objectFit: "contain", opacity: 0.38, flex: "none" }} />
+            <img src={logoUrl} alt="" style={{ height: 54, width: 54, objectFit: "contain", opacity: 0.38, flex: "none" }} />
           )}
           <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "2px 0" }}>
             <span style={{ color: nameColor, fontSize: nameSize, fontWeight: 900, letterSpacing: 2, lineHeight: 1.3 }}>
               {nameText}
             </span>
-            {!options.instituteName?.trim() && (
-              <span style={{ color: logoColor || options.instituteColor || "#B8860B", fontSize: 14, fontWeight: 800, letterSpacing: 4 }}> AKBARNAGAR</span>
-            )}
           </div>
         </div>
         <div style={{ fontSize: 23, fontWeight: 900, color: "#1e3a5f", marginTop: 6, lineHeight: 1.25 }}>{prominent}</div>
