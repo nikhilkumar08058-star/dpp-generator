@@ -5,13 +5,17 @@ import type { Lang } from "@/lib/i18n";
 // Teaching section (Manish order 20 Dec 2026):
 // Teacher apna Topic/Sub-topic khud add karega — jab chahe, jitni baar chahe,
 // chapter-by-chapter (Real Numbers shuru to woh add, Polynomial par gaya to woh).
-// Topic status: Ongoing / Completed (2).
+// Topic status: Ongoing / Completed (2) — option hamesha yahi do.
+// Session reset ke baad chapter ka koi status nahi hota (andar
+// "not_started", badge par Not Started dikhta hai) jab tak teacher
+// khud Ongoing/Completed na chune. Naam bache rehte hain.
 // Sub-topic status: Not Started / Ongoing / Completed (3).
 // Roz ki class ki photo yahi se bheji jayegi — photo Talk Me wale raste se
 // Supabase bucket `feedback-images` + feedback table row bankar team tak
 // pahunchegi. Record is device ke browser (localStorage) me, class-wise alag.
 
-type TopicStatus = "ongoing" | "completed";
+type TopicChoice = "ongoing" | "completed"; // chapter ke sirf do option
+type TopicStatus = TopicChoice | "not_started"; // reset ke baad ki haalat
 type SubStatus = "not_started" | "ongoing" | "completed";
 interface MySub { id: string; name: string; status: SubStatus }
 interface MyTopic { id: string; name: string; status: TopicStatus; subs: MySub[] }
@@ -20,9 +24,13 @@ type ByClass = Record<string, MyTopic[]>;
 const KEY = "dpp-teaching-my-topics-v1";
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-const TOPIC_LABEL: Record<TopicStatus, { en: string; wa: string }> = {
+const TOPIC_LABEL: Record<TopicChoice, { en: string; wa: string }> = {
   ongoing: { en: "Ongoing", wa: "Ongoing (chal raha hai)" },
   completed: { en: "Completed", wa: "Completed (padha diya)" },
+};
+const TOPIC_BADGE: Record<TopicStatus, { en: string; wa: string }> = {
+  not_started: { en: "Not Started", wa: "Not Started (shuru nahi)" },
+  ...TOPIC_LABEL,
 };
 const SUB_LABEL: Record<SubStatus, { en: string; wa: string }> = {
   not_started: { en: "Not Started", wa: "Not Started (shuru nahi)" },
@@ -69,7 +77,7 @@ export function TeachingSection({ lang, cls }: {
   const [byClass, setByClass] = useState<ByClass>({});
   const [loaded, setLoaded] = useState(false);
   const [newTopic, setNewTopic] = useState("");
-  const [newTopicStatus, setNewTopicStatus] = useState<TopicStatus>("ongoing");
+  const [newTopicStatus, setNewTopicStatus] = useState<TopicChoice>("ongoing");
   const [subDraft, setSubDraft] = useState<Record<string, { name: string; status: SubStatus }>>({});
 
   // Photo
@@ -246,8 +254,8 @@ export function TeachingSection({ lang, cls }: {
             onChange={(e) => setNewTopic(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") addTopic(); }} />
           <select className="input w-auto" value={newTopicStatus} aria-label={L("Topic status", "Topic ka status")}
-            onChange={(e) => setNewTopicStatus(e.target.value as TopicStatus)}>
-            {(Object.keys(TOPIC_LABEL) as TopicStatus[]).map((k) =>
+            onChange={(e) => setNewTopicStatus(e.target.value as TopicChoice)}>
+            {(Object.keys(TOPIC_LABEL) as TopicChoice[]).map((k) =>
               <option key={k} value={k}>{TOPIC_LABEL[k][lang]}</option>)}
           </select>
           <button type="button" className="btn-primary px-5 font-black" onClick={addTopic}>
@@ -266,14 +274,16 @@ export function TeachingSection({ lang, cls }: {
             <div key={t.id} className="rounded-2xl border p-3" style={{ borderColor: "#DCE6F5" }}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 text-lg font-bold text-brand">{t.name}</span>
-                <span className={`badge ${t.status === "completed" ? "bg-green-200" : "bg-amber-200"}`}>
-                  {TOPIC_LABEL[t.status][lang]}</span>
-                <select className="input w-auto" value={t.status}
-                  aria-label={`${t.name} status`}
-                  onChange={(e) => patchTopic(t.id, (x) => ({ ...x, status: e.target.value as TopicStatus }))}>
-                  {(Object.keys(TOPIC_LABEL) as TopicStatus[]).map((k) =>
-                    <option key={k} value={k}>{TOPIC_LABEL[k][lang]}</option>)}
-                </select>
+                <span className={`badge ${t.status === "completed" ? "bg-green-200" : t.status === "ongoing" ? "bg-amber-200" : "bg-slate-200"}`}>
+                  {TOPIC_BADGE[t.status][lang]}</span>
+                {/* Chapter ke sirf do option: Ongoing / Completed.
+                    Reset ke baad dono band (Not Started) jab tak teacher na chune. */}
+                {(Object.keys(TOPIC_LABEL) as TopicChoice[]).map((k) => (
+                  <button key={k} type="button" aria-pressed={t.status === k}
+                    className={t.status === k ? "btn-primary px-3 py-2 text-sm font-black" : "btn-ghost px-3 py-2 text-sm font-black"}
+                    onClick={() => patchTopic(t.id, (x) => ({ ...x, status: k }))}>
+                    {TOPIC_LABEL[k][lang]}</button>
+                ))}
                 <button type="button" className="btn-ghost px-3 py-2 text-sm"
                   onClick={() => setMine(mine.filter((x) => x.id !== t.id))}>
                   {L("Remove", "Hatao")}</button>

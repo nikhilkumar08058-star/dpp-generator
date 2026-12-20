@@ -7,6 +7,10 @@ import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
 import { TeachingSection } from "@/components/TeachingSection";
 import { GetPercentageSection, type PercentageSegment, type PercentageSubSegment, type TestMarksPlan } from "@/components/GetPercentageSection";
+import { SessionSection } from "@/components/SessionSection";
+import { GET_PLAN_KEY, TEACHING_KEY, currentSessionBank, isCurrentSessionDpp,
+  loadSession, newSessionId, resetStateForNewSession, resetTeachingStatuses,
+  saveSession, type SessionInfoLocal } from "@/lib/session";
 import { LEVEL_PRESET, allocate, type LevelKey } from "@/lib/getPlan";
 import { rotateDirections } from "@/lib/direction";
 import dynamic from "next/dynamic";
@@ -97,6 +101,15 @@ export default function Home() {
   const [marksTotal, setMarksTotal] = useState(50);
   const [customTopicName, setCustomTopicName] = useState("");
   const [customTopics, setCustomTopics] = useState<{ name: string; weight: number }[]>([]);
+  // Session (Manish order 20 Dec): naam teacher khud set karega, box
+  // khaali aayega. Reset par numbering/record/status naya, naam aur
+  // bank bache rahenge. Epoch badalne par Teaching/Get dobara padhte hain.
+  const [sessionInfo, setSessionInfo] = useState<SessionInfoLocal>({ id: "initial", name: "" });
+  const [sessionEpoch, setSessionEpoch] = useState(0);
+  useEffect(() => { setSessionInfo(loadSession()); }, []);
+  const setSessionName = (name: string) => {
+    setSessionInfo((cur) => { const next = { ...cur, name }; saveSession(next); return next; });
+  };
   const [sessionStart, setSessionStart] = useState(4); // April
   const [sessionEnd, setSessionEnd] = useState(3); // March
   useEffect(() => {
@@ -113,6 +126,7 @@ export default function Home() {
       JSON.stringify({ qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass })); } catch { /* quota */ }
   }, [qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass]);
   const paperOptions = { language: qLang, paperType,
+    sessionName: sessionInfo.name.trim() || undefined,
     testMarks: testMarks ?? undefined, testMinutes: testMinutes ?? undefined,
     targetPages: targetPages || undefined, logoDataUrl: logoDataUrl || undefined,
     watermark: watermark || undefined, instituteName: instituteName || undefined };
@@ -126,6 +140,7 @@ export default function Home() {
       chapterLabel: dpp.chapterIds.map((id) => chapterById(id)?.nameEn).filter(Boolean).join(", "),
       levelLabel: level,
       paperNumber: dpp.config.paperNumber,
+      sessionName: dpp.config.sessionName,
       chapterName: dpp.config.chapterName,
       chapterNumber: dpp.config.chapterNumber };
   };
@@ -140,7 +155,7 @@ export default function Home() {
     ?? Number(d.title.match(/Class (\d+)/)?.[1]) ?? 10;
   const ongoingChapterName = (cls: number): string | undefined => {
     try {
-      const raw = localStorage.getItem("dpp-teaching-my-topics-v1");
+      const raw = localStorage.getItem(TEACHING_KEY);
       const topics = raw ? (JSON.parse(raw)[String(cls)] ?? []) : [];
       const ongoing = (Array.isArray(topics) ? topics : [])
         .filter((t: { status?: string }) => t?.status === "ongoing");
@@ -149,17 +164,41 @@ export default function Home() {
     } catch { return undefined; }
   };
   const numberingFor = (cls: number, type: "dpp" | "test", chapterName?: string) => {
-    const same = state.dpps.filter((d) => classOfDpp(d) === cls
+    // Sirf abhi wale session ke paper gine jayenge — reset ke baad
+    // numbering 1 se, purane session ke paper history me bache rahenge.
+    const same = state.dpps.filter((d) => isCurrentSessionDpp(d, sessionInfo.id)
+      && classOfDpp(d) === cls
       && (d.config.paperType ?? "dpp") === type
       && !d.title.includes("Weekly Test"));
     // Pehle ke bina-number wale paper bhi ginti me, taaki number dohra na ho.
     const paperNumber = Math.max(same.length,
       ...same.map((d) => d.config.paperNumber ?? 0)) + 1;
-    if (type === "test" || !chapterName) return { classNo: cls, paperNumber };
+    const sess = { sessionId: sessionInfo.id,
+      sessionName: sessionInfo.name.trim() || undefined };
+    if (type === "test" || !chapterName) return { classNo: cls, paperNumber, ...sess };
     const sameChapter = same.filter((d) => d.config.chapterName === chapterName);
     const chapterNumber = Math.max(sameChapter.length,
       ...sameChapter.map((d) => d.config.chapterNumber ?? 0)) + 1;
-    return { classNo: cls, paperNumber, chapterName, chapterNumber };
+    return { classNo: cls, paperNumber, chapterName, chapterNumber, ...sess };
+  };
+  // No-repeat pool: sirf abhi wale session me use hue sawal roke jayenge.
+  const sessionBank = () => currentSessionBank(state.bank, state.dpps, sessionInfo.id);
+  // Session reset (pakka karne ke baad hi SessionSection bulata hai):
+  // numbering/record/status saaf, Teaching naam + bank sawal bache.
+  const resetSession = () => {
+    const next = { id: newSessionId(), name: sessionInfo.name };
+    saveSession(next); setSessionInfo(next);
+    try {
+      const raw = localStorage.getItem(TEACHING_KEY);
+      if (raw) localStorage.setItem(TEACHING_KEY,
+        JSON.stringify(resetTeachingStatuses(JSON.parse(raw))));
+    } catch { /* Teaching record kharab ho to use chhodo, naam na mite */ }
+    try { localStorage.removeItem(GET_PLAN_KEY); } catch { /* ignore */ }
+    setState((cur) => resetStateForNewSession(cur));
+    setLastMade(null); setJustGeneratedId(""); setPrintDppId("");
+    setReadyBarDismissed(true); setSessionEpoch((n) => n + 1);
+    setMsg(L("New session started. Numbering is back to 1, chapter/sub-topic names and bank questions are safe. Mark the chapter Ongoing in Teaching.",
+             "Naya session shuru ho gaya. Numbering phir 1 se hai, chapter/sub-topic ke naam aur bank ke sawal surakshit hain. Teaching me chapter ko Ongoing kar do."));
   };
   const numberLabelOf = (cfg: DppConfig) => cfg.paperNumber
     ? `${cfg.paperType === "test" ? "Test" : "DPP"} No. ${cfg.paperNumber}`
@@ -280,7 +319,9 @@ export default function Home() {
     c.topics.some((t) => ["completed", "revision"].includes(state.progress[t.id] ?? "not_started"))).map((c) => c.id),
     [state.progress]);
   const published = state.dpps.filter((d) => d.published);
-  const printDpp = state.dpps.find((d) => d.id === printDppId) ?? state.dpps[state.dpps.length - 1];
+  const currentSessionDpps = state.dpps.filter((d) => isCurrentSessionDpp(d, sessionInfo.id));
+  const printDpp = state.dpps.find((d) => d.id === printDppId)
+    ?? currentSessionDpps[currentSessionDpps.length - 1];
   const printQuestions = printDpp ? printDpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
   const justGeneratedDpp = state.dpps.find((d) => d.id === justGeneratedId);
   const justGeneratedQuestions = justGeneratedDpp
@@ -327,6 +368,8 @@ export default function Home() {
     if (!over && safeCount !== config.count) setConfig({ ...config, count: safeCount });
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
     const effClass = chapterById(effChapter)?.classNo ?? 10;
+    if (weekly) Object.assign(effConfig, { sessionId: sessionInfo.id,
+      sessionName: sessionInfo.name.trim() || undefined });
     if (!weekly) Object.assign(effConfig, numberingFor(effClass,
       effConfig.paperType ?? "dpp",
       (effConfig.paperType ?? "dpp") === "dpp" ? ongoingChapterName(effClass) : undefined));
@@ -386,12 +429,12 @@ export default function Home() {
           ? new Error(L("Internet slow hai — DPP banne me zyada time laga.","Internet slow hai — DPP banne me zyada time laga."))
           : lastErr;
       };
-      const data = await fetchGen(chapterIds, mainCount, state.bank, topicIds);
+      const data = await fetchGen(chapterIds, mainCount, sessionBank(), topicIds);
       let fresh: Question[] = data.questions ?? [];
       let message: string = data.message ?? "";
       if (revisionCount > 0) {
         // Revision mix: previous chapters, new numbers, never repeat.
-        const rev = await fetchGen(use5050 ? completedOthers : previousChapters, revisionCount, [...state.bank, ...fresh]);
+        const rev = await fetchGen(use5050 ? completedOthers : previousChapters, revisionCount, [...sessionBank(), ...fresh]);
         fresh = [...fresh, ...(rev.questions ?? [])];
         message += use5050
           ? L(` 50-50 mix: ${safeCount - revisionCount} current + ${revisionCount} completed-topic questions.`,
@@ -535,7 +578,7 @@ export default function Home() {
             topicIds: sub ? [sub.topicId] : undefined,
             config: { ...effConfig, count: lv.count, mcqCount: Math.min(lv.count, mcqAlloc[i]),
               distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
-            bank: [...state.bank, ...fresh].map((q) => ({ id: q.id, textHi: q.textHi,
+            bank: [...sessionBank(), ...fresh].map((q) => ({ id: q.id, textHi: q.textHi,
               topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
         if (!res.ok) throw new Error(`Server jawab nahi de raha (${res.status})`);
         const data = await res.json();
@@ -620,6 +663,7 @@ export default function Home() {
       // Page ginti sirf paper ki hai, Answer Key ke page alag hain.
       targetPages: answerKey ? undefined : dpp.config.targetPages,
       paperNumber: dpp.config.paperNumber,
+      sessionName: dpp.config.sessionName,
       chapterName: dpp.config.chapterName,
       chapterNumber: dpp.config.chapterNumber } : paperOptions;
     const result = await pdf.buildDppPdf({
@@ -965,7 +1009,7 @@ export default function Home() {
               {state.dpps.slice().reverse().map((d) => (
                 <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: "#DCE6F5" }}>
                   <span><strong>{d.title}</strong>
-                    <span className="text-slate-500"> · {d.scheduledFor} · {d.questionIds.length} {L("questions","sawal")}{d.published ? L(" · published"," · publish") : ""}</span></span>
+                    <span className="text-slate-500"> · {d.scheduledFor} · {d.questionIds.length} {L("questions","sawal")}{d.config.sessionName ? ` · Session: ${d.config.sessionName}` : ""}{d.published ? L(" · published"," · publish") : ""}</span></span>
                   <span className="flex flex-wrap gap-1">
                     <button className="btn-ghost px-3 py-1 text-sm" disabled={Boolean(pdfBusy)}
                       onClick={() => { setPrintDppId(d.id); downloadPdf(false, d); }}>⬇ DPP PDF</button>
@@ -976,18 +1020,8 @@ export default function Home() {
               ))}
             </div>
           </div>
-          <div className="card">
-            <h3 className="font-black text-brand">{L("New session","Naya session")}</h3>
-            <p className="mb-2 text-sm text-slate-600">{L(
-              "Start a fresh session on this device: question record, DPP history and topic status will be cleared so questions can repeat in the new session. Logged-in database record is not deleted from here.",
-              "Is device par naya session shuru karo: sawal record, DPP history aur topic status saaf ho jayega, naye session me sawal phir aa sakenge. Login wala database record yahan se nahi mitega.")}</p>
-            <button className="btn-ghost px-4 py-2 font-bold text-red-700" onClick={() => {
-              if (!window.confirm(L("Clear this device's DPP record and start a new session?","Is device ka DPP record saaf karke naya session shuru karun?"))) return;
-              setState(emptyState); setLastMade(null); setJustGeneratedId("");
-              try { localStorage.removeItem("dpp-generator-state-v1"); } catch { /* ignore */ }
-              setMsg(L("New session started. Record cleared on this device.","Naya session shuru. Is device ka record saaf ho gaya."));
-            }}>↻ {L("Session reset","Session reset karo")}</button>
-          </div>
+          <SessionSection lang={lang} sessionName={sessionInfo.name}
+            onSessionName={setSessionName} onReset={resetSession} />
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {[
               { n: state.dpps.length, l: L("DPPs made","Bane DPP") },
@@ -1093,7 +1127,9 @@ export default function Home() {
             <select className="input mt-1" value={progressClass} onChange={(e) => { const c = Number(e.target.value); setProgressClass(c); setBuilderClass(c); }}>
               {[3,4,5,6,7,8,9,10].map((cls) => <option key={cls} value={cls}>Class {cls}</option>)}
             </select></label>
-          <TeachingSection lang={lang} cls={progressClass} />
+          <SessionSection lang={lang} sessionName={sessionInfo.name}
+            onSessionName={setSessionName} onReset={resetSession} />
+          <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass} />
         </section>
       )}
 
@@ -1115,7 +1151,7 @@ export default function Home() {
               </div>
             </div>
           )}
-          <GetPercentageSection lang={lang} cls={builderClass}
+          <GetPercentageSection key={sessionEpoch} lang={lang} cls={builderClass}
             onClassChange={(cls) => { setBuilderClass(cls);
               const first = chaptersOfClass(cls)[0];
               if (first) { setSelChapter(first.id); setSelChapters([first.id]); }

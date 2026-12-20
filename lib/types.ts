@@ -65,6 +65,8 @@ export interface DppConfig {
   // number + ongoing chapter ke naam ke saath chapter number. Test = sirf
   // session Test number, chapter wala dusra number bilkul nahi.
   classNo?: number;
+  sessionId?: string; // kaun sa session (reset par naya, numbering 1 se)
+  sessionName?: string; // teacher ka set kiya session naam; khaali = nahi chhapega
   paperNumber?: number; // DPP No. / Test No. (session, kabhi peeche nahi)
   chapterName?: string; // sirf DPP: Teaching ka ongoing chapter (auto)
   chapterNumber?: number; // sirf DPP: us chapter ka DPP number (1 se shuru)

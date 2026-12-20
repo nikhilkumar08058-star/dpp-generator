@@ -34,6 +34,7 @@ export interface PaperOptions {
   classNo?: number; chapterLabel?: string; levelLabel?: string; questionCount?: number;
   // Numbering: DPP No. + ongoing chapter number / Test No. (sirf session).
   paperNumber?: number; chapterName?: string; chapterNumber?: number;
+  sessionName?: string; // teacher ka set session naam; khaali = nahi chhapega
   questionGap?: number; // andar ka layout hisaab (page fit ke liye)
 }
 
@@ -64,6 +65,7 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
   const nameLen = (custom || "STUDY POINT").length;
   const nameSize = nameLen > 30 ? 23 : nameLen > 22 ? 27 : 34;
   const smallLine = [paperNumberLabel(opts, answerKey),
+    opts.sessionName?.trim() ? `Session: ${esc(opts.sessionName.trim())}` : "",
     opts.classNo ? `Class ${opts.classNo}` : "", "Subject: Maths",
     opts.chapterLabel ? `Chapter: ${esc(opts.chapterLabel)}` : esc(title),
     opts.levelLabel ? `Level: ${esc(opts.levelLabel)}` : "",

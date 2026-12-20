@@ -52,6 +52,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
         background: `linear-gradient(to right, ${nameColor} 65%, #FFD93D 65%)` }} />
       <p className="mb-3 text-center" style={{ color: "#334155", fontSize: 14, fontWeight: 700 }}>
         {[paperNumberLabel(options, answerKey),
+          options.sessionName?.trim() ? `Session: ${options.sessionName.trim()}` : "",
           options.classNo ? `Class ${options.classNo}` : "", "Subject: Maths",
           options.chapterLabel ? `Chapter: ${options.chapterLabel}` : title,
           options.levelLabel ? `Level: ${options.levelLabel}` : "",

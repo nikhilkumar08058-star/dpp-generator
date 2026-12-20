@@ -10,7 +10,7 @@ import { LEVEL_KEYS, allocate, matchTeachingSubTopic, matchTeachingTopic, type L
 // karega, Ren ki taraf se kuch bhara/fixed nahi. Khaali/0 = woh hissa nahi.
 
 interface MySub { id: string; name: string; status: string }
-interface MyTopic { id: string; name: string; status: "ongoing" | "completed"; subs: MySub[] }
+interface MyTopic { id: string; name: string; status: "ongoing" | "completed" | "not_started"; subs: MySub[] }
 // Khaali box = null (teacher ne abhi bhara nahi). Hisaab me 0, par dikhega khaali hi.
 interface Entry { pct: number | null; basic: number | null; moderate: number | null; advance: number | null; olympiad: number | null }
 interface TopicEntry extends Entry { subs?: Record<string, Entry> }
@@ -321,8 +321,10 @@ export function GetPercentageSection(props: {
                      background: r.pct > 0 ? "#FFFBEA" : "#fff" }}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-[150px] flex-1 break-words text-lg font-black text-brand">{r.topic.name}</span>
-              <span className={`badge ${r.topic.status === "completed" ? "bg-green-200" : "bg-amber-200"}`}>
-                {r.topic.status === "completed" ? L("Completed", "Completed (padha diya)") : L("Ongoing", "Ongoing (chal raha hai)")}</span>
+              <span className={`badge ${r.topic.status === "completed" ? "bg-green-200" : r.topic.status === "ongoing" ? "bg-amber-200" : "bg-slate-200"}`}>
+                {r.topic.status === "completed" ? L("Completed", "Completed (padha diya)")
+                  : r.topic.status === "ongoing" ? L("Ongoing", "Ongoing (chal raha hai)")
+                  : L("Not Started", "Not Started (shuru nahi)")}</span>
               <label className="flex items-center gap-1 font-black">
                 {pctInput(r.entry.pct, (n) => setEntry(r.topic.id, { pct: n }),
                   `${r.topic.name} percentage`)}%
