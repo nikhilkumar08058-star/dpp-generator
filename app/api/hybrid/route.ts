@@ -15,12 +15,13 @@ const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_B64 = 2_800_000;
 
 interface HybridBody {
-  mode?: "photo" | "refill";
+  mode?: "photo" | "refill" | "pdf";
   classNo?: number;
   chapterName?: string;
   subTopicName?: string;
   note?: string;
   image?: { mimeType?: string; data?: string };
+  images?: { mimeType?: string; data?: string }[]; // PDF ke page photo (batch)
   levels?: Partial<Record<LevelKey, number>>; // refill: kis level kitne
   avoidTexts?: string[]; // bank ke maujooda sawal (rata/duplicate se bacho)
 }
@@ -33,7 +34,7 @@ function parseJson(text: string): unknown {
   try { return JSON.parse(t); } catch { return null; }
 }
 
-async function geminiJson(prompt: string, image?: { mimeType: string; data: string },
+async function geminiJson(prompt: string, image?: { mimeType: string; data: string } | { mimeType: string; data: string }[],
   maxTokens = 9000): Promise<unknown> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) { console.warn("[hybrid] GEMINI_API_KEY missing"); return null; }
@@ -44,7 +45,8 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
     "gemini-2.5-flash",
   ].filter(Boolean) as string[])];
   const parts: Record<string, unknown>[] = [{ text: prompt }];
-  if (image) parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
+  for (const im of Array.isArray(image) ? image : image ? [image] : [])
+    parts.push({ inlineData: { mimeType: im.mimeType, data: im.data } });
   for (const model of models) {
     try {
       const res = await fetch(
@@ -154,17 +156,26 @@ export async function POST(req: Request) {
     ? { mimeType: body.image.mimeType as string, data: body.image.data } : undefined;
   if (body.mode === "photo" && !image)
     return NextResponse.json({ ok: false, reason: "no_photo" });
+  // PDF batch: ek baar me zyada se zyada 6 page photo, kul size seema me.
+  const images = (Array.isArray(body.images) ? body.images : [])
+    .filter((im) => IMAGE_MIMES.includes(im?.mimeType ?? "")
+      && typeof im?.data === "string" && /^[A-Za-z0-9+/=]+$/.test(im.data))
+    .slice(0, 6)
+    .map((im) => ({ mimeType: im.mimeType as string, data: im.data as string }));
+  if (body.mode === "pdf" && (!images.length
+      || images.reduce((a, im) => a + im.data.length, 0) > 4_200_000))
+    return NextResponse.json({ ok: false, reason: "no_pdf_pages" });
 
   // Ek photo = sab level (4+4+4+4). Refill = jo level kam, utne hi.
-  const want: Record<LevelKey, number> = body.mode === "refill"
+  const want: Record<LevelKey, number> = body.mode === "refill" || body.mode === "pdf"
     ? { basic: 0, moderate: 0, advance: 0, olympiad: 0,
         ...Object.fromEntries(Object.entries(body.levels ?? {})
-          .map(([k, v]) => [k, Math.min(8, Math.max(0, Math.round(Number(v) || 0)))])) }
+          .map(([k, v]) => [k, Math.min(6, Math.max(0, Math.round(Number(v) || 0)))])) }
     : { basic: 4, moderate: 4, advance: 4, olympiad: 4 };
   if (!Object.values(want).some((n) => n > 0))
     return NextResponse.json({ ok: false, reason: "nothing_wanted" });
 
-  const made = await geminiJson(makePrompt(body, want), image) as
+  const made = await geminiJson(makePrompt(body, want), body.mode === "pdf" ? images : image) as
     { pattern?: string; questions?: unknown[] } | null;
   if (!made?.questions?.length)
     return NextResponse.json({ ok: false, reason: "ai_unavailable" });

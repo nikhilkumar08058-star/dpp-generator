@@ -674,6 +674,68 @@ export default function Home() {
     return L("✓ Photo received and reached the team. Questions could not be made from it right now — DPP will keep coming from the bank, and the team will add questions from your photo.",
       "✓ Photo mil gayi aur team tak pahunch gayi. Abhi isse sawal nahi ban paye — DPP bank se banta rahega, aur team tumhari photo se sawal jod degi.");
   };
+  // PDF hybrid (Manish: "ye sabse zaroori hai"): poora chapter PDF ek
+  // baar me, page batch-batch me AI padhe, sawal wahi hybrid niyam se
+  // bank me judein. Zyada page = zyada sawal, par AI call seema me.
+  const onPdfHybrid = async (p: { chapterName: string; subTopicName: string;
+    note: string; pageDataUrls: string[]; pdfName: string;
+    pageCount: number; truncated: boolean; firstPagePath: string }): Promise<string> => {
+    const cls = progressClass;
+    if (!p.chapterName) return L(
+      "✓ PDF received and reached the team. Next time choose the topic/sub-topic too — then questions will be made from the PDF and added to the bank. DPP will keep coming from the bank.",
+      "✓ PDF mil gaya aur team tak pahunch gaya. Agli baar topic/sub-topic bhi chuno — tab PDF se sawal bankar bank me judenge. DPP bank se banta rahega.");
+    const rec: PhotoRecord = { id: uid("pdf"), classNo: cls,
+      chapterName: p.chapterName, subTopicName: p.subTopicName,
+      chapterId: "", topicId: "", note: p.note, photoPath: p.firstPagePath,
+      createdAt: new Date().toISOString() };
+    const meta = hybridMetaFor(cls, p.chapterName, p.subTopicName);
+    rec.chapterId = meta.chapterId; rec.topicId = meta.topicId;
+    savePhotoRecord(rec); // record bache — dobara PDF nahi bhejna padega
+    // Page hisaab se sawal: 5 page tak 16, 10 tak 24, 20 tak 32.
+    const pages = p.pageDataUrls.length;
+    const perLevelTotal = pages <= 5 ? 4 : pages <= 10 ? 6 : 8;
+    const batches: string[][] = [];
+    for (let i = 0; i < pages; i += 5) batches.push(p.pageDataUrls.slice(i, i + 5));
+    const addedAll: Question[] = [];
+    let anyOk = false;
+    for (let b = 0; b < batches.length; b++) {
+      // Har batch ko level ka hissa (aakhri batch me bacha hua).
+      const per = Math.ceil(perLevelTotal / batches.length);
+      const already = per * b;
+      const thisPer = Math.max(0, Math.min(per, perLevelTotal - already));
+      if (!thisPer) continue;
+      try {
+        const images = batches[b].map((u) => {
+          const [head, data] = u.split(",");
+          return { mimeType: head.match(/data:(image\/[a-z]+)/)?.[1] ?? "image/jpeg", data };
+        });
+        const result = await callHybrid({ mode: "pdf", classNo: cls,
+          chapterName: p.chapterName, subTopicName: p.subTopicName, note: p.note,
+          images, levels: { basic: thisPer, moderate: thisPer, advance: thisPer, olympiad: thisPer },
+          avoidTexts: [...avoidTextsFor(p.chapterName, p.subTopicName),
+            ...addedAll.map((q) => q.textHi)].slice(-40) });
+        const drafts = (Array.isArray(result?.questions) ? result.questions : [])
+          .map(cleanDraft).filter(Boolean) as AiDraft[];
+        if (result?.ok) {
+          anyOk = true;
+          addedAll.push(...addHybridDrafts(drafts, meta, cls, p.chapterName, p.subTopicName));
+        }
+      } catch { /* ek batch fail ho to baaki batch chalega */ }
+    }
+    if (addedAll.length) {
+      const per = HYBRID_LEVELS.map((lv) =>
+        `${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv]} ${addedAll.filter((q) => q.hybridLevel === lv).length}`).join(" · ");
+      void maybeRefill(rec, addedAll);
+      const trunc = p.truncated ? L(
+        ` PDF has ${p.pageCount} pages — first 20 pages were read. Send the remaining pages as a separate PDF.`,
+        ` PDF me ${p.pageCount} page hain — pehle 20 page padhe gaye. Baaki page alag PDF bana kar bhej do.`) : "";
+      return L(`✓ PDF received (${p.pageCount} pages). ${addedAll.length} new questions added to the bank (${per}). They will come in the next DPPs — no need to send this PDF again.${trunc}`,
+        `✓ PDF mil gaya (${p.pageCount} page). ${addedAll.length} naye sawal bank me jud gaye (${per}). Agle DPP me aayenge — ye PDF dobara bhejne ki zaroorat nahi.${trunc}`);
+    }
+    void anyOk;
+    return L("✓ PDF received and reached the team. Questions could not be made from it right now (AI limit may be over) — DPP will keep coming from the bank, and the team will add questions from your PDF.",
+      "✓ PDF mil gaya aur team tak pahunch gaya. Abhi isse sawal nahi ban paye (AI ki seema khatam ho sakti hai) — DPP bank se banta rahega, aur team tumhare PDF se sawal jod degi.");
+  };
   // Get ko batao kin chapter/sub-topic ke photo-sawal bank me hain.
   const photoBankChapters = [...new Set(state.bank
     .filter((q) => q.source === "gemini" && q.hybridClassNo === builderClass
@@ -1339,7 +1401,7 @@ export default function Home() {
             </select></label>
           <SessionSection lang={lang} sessionName={sessionInfo.name}
             onSessionName={setSessionName} onReset={resetSession} />
-          <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass} onPhotoHybrid={onPhotoHybrid} />
+          <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass} onPhotoHybrid={onPhotoHybrid} onPdfHybrid={onPdfHybrid} />
         </section>
       )}
 
