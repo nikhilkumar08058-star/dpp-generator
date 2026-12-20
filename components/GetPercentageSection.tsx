@@ -296,6 +296,14 @@ export function GetPercentageSection(props: {
     props.onGenerate(segments, safeCount, split.mcq, split.subjective, testPlan, paperDate || undefined, paperPages || undefined);
   };
 
+  const applySplit = (mcq: number, subjective: number) => {
+    if (!safeCount)
+      return setError(L("Choose total questions first — then Pura MCQ / Pura Subjective / Aadha-Aadha will fill the boxes.",
+        "Pehle kul sawal chuno — phir Pura MCQ / Pura Subjective / Aadha-Aadha se box bhar jayenge."));
+    setError("");
+    setSplit({ mcq, subjective });
+  };
+
   const pctInput = (value: number | null, onChange: (n: number | null) => void, label: string) => (
     <input type="number" min={0} max={100} value={value ?? ""} aria-label={label}
       className="input w-20 text-center text-lg font-black"
@@ -518,14 +526,13 @@ export function GetPercentageSection(props: {
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
-              onClick={() => { setError(""); setSplit({ mcq: safeCount, subjective: 0 }); }}>
+              onClick={() => applySplit(safeCount, 0)}>
               {L("Pura MCQ", "Pura MCQ")}</button>
             <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
-              onClick={() => { setError(""); setSplit({ mcq: 0, subjective: safeCount }); }}>
+              onClick={() => applySplit(0, safeCount)}>
               {L("Pura Subjective", "Pura Subjective")}</button>
             <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
-              onClick={() => { setError(""); const m = Math.floor(safeCount / 2);
-                setSplit({ mcq: m, subjective: safeCount - m }); }}>
+              onClick={() => { const m = Math.floor(safeCount / 2); applySplit(m, safeCount - m); }}>
               {L("Aadha MCQ + Aadha Subjective", "Aadha MCQ + Aadha Subjective")}</button>
           </div>
           {(split.mcq !== null || split.subjective !== null) && (

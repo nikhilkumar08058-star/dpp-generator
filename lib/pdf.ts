@@ -169,7 +169,13 @@ export function answerKeyHeading(title: string, opts: PaperOptions = {}): string
 // lambe jawab kam column chhote font me, par page ek hi.
 export interface AnswerKeyLayout { columns: number; font: number; gap: number; }
 export const answerText = (q: Question): string => {
-  const idx = q.type === "mcq" && q.options ? q.options.indexOf(q.answer) : -1;
+  // Jawab aur option me chhota farak (bada/chhota akshar, aakhir ka
+  // full-stop, "(a)" chipka) ho tab bhi sahi option letter mile —
+  // Answer Key me MCQ = number + sahi option hi aana chahiye.
+  const norm = (s: string) => cleanOptionText(s ?? "")
+    .toLowerCase().replace(/\s+/g, " ").replace(/[।.]+$/g, "").trim();
+  const idx = q.type === "mcq" && q.options
+    ? q.options.findIndex((o) => norm(o) === norm(q.answer)) : -1;
   return q.type === "mcq" && idx >= 0 ? `(${"abcd"[idx]})` : q.answer;
 };
 const AK_CONTENT_W = PAGE_W - PAD * 2; // 690px

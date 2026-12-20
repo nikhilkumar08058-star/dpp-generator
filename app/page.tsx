@@ -223,6 +223,7 @@ export default function Home() {
   };
   const [sessionStart, setSessionStart] = useState(4); // April
   const [sessionEnd, setSessionEnd] = useState(3); // March
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   useEffect(() => {
     const loadedCustom = loadCustomClasses();
     setCustomClasses(loadedCustom);
@@ -230,16 +231,24 @@ export default function Home() {
       const raw = localStorage.getItem("dpp-teacher-settings");
       if (raw) { const x = JSON.parse(raw);
         if (x.qLang) setQLang(x.qLang); if (x.logoDataUrl) setLogoDataUrl(x.logoDataUrl);
-        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd); if (x.homeCount) setTeacherCount(Math.min(100,Math.max(5,x.homeCount))); if ((x.builderClass>=3&&x.builderClass<=10)
+        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd);
+        // Khaali ginti (0) bhi teacher ka command hai — reload par
+        // chup-chaap 30 nahi banna chahiye.
+        if (typeof x.homeCount === "number")
+          setTeacherCount(x.homeCount === 0 ? 0 : Math.min(100, Math.max(5, x.homeCount)));
+        if ((x.builderClass>=3&&x.builderClass<=10)
           || loadedCustom.some((c) => c.id === x.builderClass))
           setTeacherClass(x.builderClass);
       }
     } catch { /* ignore */ }
+    setSettingsLoaded(true);
   }, []);
   useEffect(() => {
+    // Load se pehle default value save karke purani settings mat mitao.
+    if (!settingsLoaded) return;
     try { localStorage.setItem("dpp-teacher-settings",
       JSON.stringify({ qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass })); } catch { /* quota */ }
-  }, [qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass]);
+  }, [settingsLoaded, qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass]);
   const paperOptions = { language: qLang, paperType,
     sessionName: sessionInfo.name.trim() || undefined,
     testMarks: testMarks ?? undefined, testMinutes: testMinutes ?? undefined,
@@ -1186,6 +1195,12 @@ export default function Home() {
       const inDpp = new Set(questions.map((q) => q.id));
       const pool = state.bank.filter((q) => q.status === "approved"
         && questionOptionsOk(q) && q.type === old.type && !inDpp.has(q.id)
+        // Badla sawal wahi sub-topic aur wahi level ka ho — warna
+        // teacher ke percentage/level hisaab chup-chaap badal jayega.
+        && (!old.hybridLevel || q.hybridLevel === old.hybridLevel)
+        && (!old.topicId || old.topicId.startsWith("chapter-fallback:")
+          || q.topicId === old.topicId
+          || (old.hybridSubTopicName && q.hybridSubTopicName === old.hybridSubTopicName))
         && (q.chapterId === old.chapterId
           || (old.hybridChapterName && q.hybridChapterName === old.hybridChapterName)))
         .sort((a, b) => Math.abs(a.difficulty - old.difficulty)
@@ -1197,7 +1212,9 @@ export default function Home() {
           body: JSON.stringify({ chapterIds: [old.chapterId],
             topicIds: old.topicId && !old.topicId.startsWith("photo-")
               && !old.topicId.startsWith("chapter-fallback:") ? [old.topicId] : undefined,
-            config: { ...dpp.config, count: 1, mcqCount: old.type === "mcq" ? 1 : 0 },
+            config: { ...dpp.config, count: 1, mcqCount: old.type === "mcq" ? 1 : 0,
+              ...(old.hybridLevel
+                ? { distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[old.hybridLevel]] } : {}) },
             bank: [...sessionBank(), ...questions].map((q) => ({ id: q.id,
               textHi: q.textHi, topicId: q.topicId, fingerprint: q.fingerprint,
               structuralKey: q.structuralKey })) }) });
@@ -1244,6 +1261,11 @@ export default function Home() {
       return;
     }
     const qNo = Math.round(Number(galtiQNo)) || 0;
+    if (galtiQNo.trim() && (qNo < 1 || qNo > questions.length)) {
+      setGaltiMsg(L(`Question number must be between 1 and ${questions.length} — or leave it empty. Report was not sent.`,
+        `Sawal number 1 se ${questions.length} ke beech rakho — ya khaali chhod do. Khabar nahi bheji gayi.`));
+      return;
+    }
     const q = qNo >= 1 && qNo <= questions.length ? questions[qNo - 1] : undefined;
     const input = { name: "Teacher (DPP galti)", type: "problem" as const,
       message: `DPP galti report | ${dpp.title}`
@@ -1252,8 +1274,16 @@ export default function Home() {
       page: "preview", chapter: dpp.title.slice(0, 200), level: "galti-report" };
     try {
       const fb = await import("@/lib/feedback");
+      let sent = true;
       try { await fb.submitFeedback(input); }
-      catch { fb.queueFeedbackLocally(input); }
+      catch { sent = false; fb.queueFeedbackLocally(input); }
+      if (!sent) {
+        // Queue abhi apne aap dobara nahi bhejti — jhootha "bhej diya"
+        // mat bolo, likha hua rakho taaki teacher dobara bhej sake.
+        setGaltiMsg(L("Report could not reach the team right now (internet?). Your writing is kept here — tap Send again in a little while.",
+          "Khabar abhi team tak nahi pahunchi (internet?). Tumhara likha yahi rakha hai — thodi der me dobara Bhej do dabao."));
+        return;
+      }
       setGaltiText(""); setGaltiQNo("");
       setGaltiMsg(L("Mistake report sent to the team. Thank you — it will be fixed. You can also change that question yourself with the button above.",
         "Galti ki khabar team tak bhej di gayi. Dhanyavaad — sudhar ho jayega. Upar wale button se woh sawal khud bhi badal sakte ho."));
@@ -1410,8 +1440,12 @@ export default function Home() {
     setPdfBusy(answerKey ? "key" : "dpp");
     // Taaza Get command pehle: teacher ne page 3 set kiya hai to
     // yahi DPP 3 page par banega, record wali purani 2 nahi chalegi.
+    // Get wala taaza page command sirf Get se bane paper par lagega —
+    // Home ke one-tap DPP par purana Get page count chipakna nahi chahiye.
     const usePages = answerKey ? undefined
-      : (pagesOverride ?? latestGetPages() ?? lastMade.dpp.config.targetPages);
+      : (pagesOverride
+        ?? (lastMade.level === "Teacher % plan" ? latestGetPages() : undefined)
+        ?? lastMade.dpp.config.targetPages);
     try {
       const res = await makeAndDownloadPdf(lastMade.dpp.title, lastMade.questions, answerKey, metaForDpp(lastMade.dpp), lastMade.dpp, usePages);
       if (!answerKey) {
@@ -1441,7 +1475,8 @@ export default function Home() {
   useEffect(() => {
     if (tab !== "download" || !lastMade || lastMade.fallbackUrl
       || lastMade.pdfError || pdfBusy) return;
-    const pages = latestGetPages() ?? lastMade.dpp.config.targetPages;
+    const pages = (lastMade.level === "Teacher % plan" ? latestGetPages() : undefined)
+      ?? lastMade.dpp.config.targetPages;
     const key = `${lastMade.dpp.id}|${lastMade.questions.map((q) => q.id).join(",")}|${pages ?? ""}`;
     if (pdfPrepareKeyRef.current === key) return;
     pdfPrepareKeyRef.current = key;

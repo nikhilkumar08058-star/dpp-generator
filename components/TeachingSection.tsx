@@ -92,6 +92,7 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
   const [newTopic, setNewTopic] = useState("");
   const [newTopicStatus, setNewTopicStatus] = useState<TopicChoice>("ongoing");
   const [subDraft, setSubDraft] = useState<Record<string, { name: string; status: SubStatus }>>({});
+  const [topicMsg, setTopicMsg] = useState("");
 
   // Photo
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -110,7 +111,36 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) setByClass(JSON.parse(raw) as ByClass);
+      if (raw) {
+        // Purana/kharab record page crash na kare — sirf sahi
+        // naam/status/sub-topic wala hissa rakho.
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const clean: ByClass = {};
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const [clsKey, list] of Object.entries(parsed)) {
+            if (!Array.isArray(list)) continue;
+            clean[clsKey] = list.flatMap((t) => {
+              const topic = t as Partial<MyTopic> | null;
+              if (!topic || typeof topic.name !== "string" || !topic.name.trim()) return [];
+              const subs = Array.isArray(topic.subs) ? topic.subs.flatMap((s) => {
+                const sub = s as Partial<MySub> | null;
+                return sub && typeof sub.name === "string" && sub.name.trim()
+                  ? [{ id: typeof sub.id === "string" && sub.id ? sub.id : uid(),
+                      name: sub.name,
+                      status: (["not_started", "ongoing", "completed"] as SubStatus[])
+                        .includes(sub.status as SubStatus) ? sub.status as SubStatus : "not_started" as SubStatus }]
+                  : [];
+              }) : [];
+              return [{ id: typeof topic.id === "string" && topic.id ? topic.id : uid(),
+                name: topic.name,
+                status: (["not_started", "ongoing", "completed"] as TopicStatus[])
+                  .includes(topic.status as TopicStatus) ? topic.status as TopicStatus : "not_started" as TopicStatus,
+                subs }];
+            });
+          }
+        }
+        setByClass(clean);
+      }
     } catch { /* kharab record ho to khaali shuru */ }
     setLoaded(true);
   }, []);
@@ -119,7 +149,12 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
     try { localStorage.setItem(KEY, JSON.stringify(byClass)); } catch { /* quota */ }
   }, [byClass, loaded]);
 
-  useEffect(() => { setPhotoFor(""); }, [cls]);
+  // Class badle to pichli class ke liye chuni photo/PDF yahi hata do —
+  // warna woh galti se dusri class ke bank me jud sakti hai.
+  useEffect(() => {
+    setPhotoFor(""); setPhoto(null); setPdf(null); setPhotoNote("");
+    setPhotoMsg(null); uploadedPathRef.current = "";
+  }, [cls]);
 
   const mine = byClass[String(cls)] ?? [];
   // Chune hue chapter ke sub-topic — poora chapter PDF ho to AI inhi
@@ -131,18 +166,35 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
   const setMine = (topics: MyTopic[]) =>
     setByClass((b) => ({ ...b, [String(cls)]: topics }));
 
+  const nameKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
   const addTopic = () => {
-    const name = newTopic.trim();
+    const name = newTopic.trim().replace(/\s+/g, " ");
     if (!name) return;
+    // Ek hi chapter do baar add ho jaye to photo choose/Get percentage
+    // dono jagah confusion hoga — dusri baar roko, saaf batao.
+    if (mine.some((t) => nameKey(t.name) === nameKey(name))) {
+      setTopicMsg(L(`"${name}" is already added in this class. Use that same chapter below.`,
+        `"${name}" is class me pehle se add hai. Neeche wahi chapter use karo.`));
+      return;
+    }
+    setTopicMsg("");
     setMine([...mine, { id: uid(), name, status: newTopicStatus, subs: [] }]);
     setNewTopic("");
+    setNewTopicStatus("ongoing"); // agla naya chapter aam taur par ongoing hoga
   };
   const patchTopic = (id: string, fn: (t: MyTopic) => MyTopic) =>
     setMine(mine.map((t) => (t.id === id ? fn(t) : t)));
   const addSub = (topicId: string) => {
     const draft = subDraft[topicId] ?? { name: "", status: "not_started" as SubStatus };
-    const name = draft.name.trim();
+    const name = draft.name.trim().replace(/\s+/g, " ");
     if (!name) return;
+    const topic = mine.find((t) => t.id === topicId);
+    if (topic?.subs.some((s) => nameKey(s.name) === nameKey(name))) {
+      setTopicMsg(L(`"${name}" is already a sub-topic of "${topic.name}".`,
+        `"${name}" pehle se "${topic.name}" ka sub-topic hai.`));
+      return;
+    }
+    setTopicMsg("");
     patchTopic(topicId, (t) => ({ ...t, subs: [...t.subs, { id: uid(), name, status: draft.status }] }));
     setSubDraft((d) => ({ ...d, [topicId]: { name: "", status: "not_started" } }));
   };
@@ -435,6 +487,10 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
           <button type="button" className="btn-primary px-5 font-black" onClick={addTopic}>
             + {L("Add topic", "Topic add karo")}</button>
         </div>
+        {topicMsg && (
+          <p role="alert" className="rounded-2xl border-2 border-amber-500 bg-amber-50 p-3 font-bold text-amber-900">
+            {topicMsg}</p>
+        )}
 
         {mine.length === 0 && (
           <p className="text-slate-500">{L(

@@ -49,7 +49,13 @@ const BAD_FORMAT = /(__|\*\*|```|\$\$|\\frac|\\sqrt|\\times|\\cdot|TODO|lorem|XX
 // Level tag sawal text me kabhi nahi (Manish 20 Dec): AI galti se
 // "[उन्नत/Enrichment]" jaisa tag likh de to bank me jaane se pehle hata do.
 const LEVEL_TAG = /^\s*[\[(]\s*(उन्नत|enrichment|basic|moderate|advance|olympiad|बेसिक|एडवांस)[^\])]*[\])]\s*/i;
-export const stripLevelTag = (t: string) => t.replace(LEVEL_TAG, "").trim();
+// "उन्नत:" / "Advance level:" jaisa bina-bracket label aur beech me ghusa
+// "[Advance]" tag bhi hatao — level andar ki baat hai, sawal me kabhi nahi.
+const LEVEL_LABEL = /^\s*(?:उन्नत|enrichment|basic|moderate|advance|advanced|olympiad|बेसिक|मध्यम|एडवांस|ओलंपियाड)(?:\s+level)?\s*[:\-–]\s*/i;
+const LEVEL_TAG_ANYWHERE = /\s*[\[(]\s*(?:उन्नत|enrichment|basic|moderate|advance|advanced|olympiad|बेसिक|मध्यम|एडवांस|ओलंपियाड)[^\])]*[\])]/gi;
+export const stripLevelTag = (t: string) => t
+  .replace(LEVEL_TAG, "").replace(LEVEL_LABEL, "")
+  .replace(LEVEL_TAG_ANYWHERE, " ").replace(/[ \t]+/g, " ").trim();
 
 export function cleanDraft(raw: unknown): AiDraft | null {
   if (!raw || typeof raw !== "object") return null;
@@ -58,7 +64,7 @@ export function cleanDraft(raw: unknown): AiDraft | null {
   const level = HYBRID_LEVELS.includes(d.level as LevelKey) ? (d.level as LevelKey) : null;
   const type = d.type === "mcq" ? "mcq" : d.type === "solve" || d.type === "subjective" ? "solve" : null;
   const textHi = stripLevelTag(s(d.textHi, 1200));
-  const answer = s(d.answer, 300);
+  let answer = s(d.answer, 300);
   const solutionHi = s(d.solutionHi, 1500);
   if (!level || !type || textHi.length < 25 || !answer || solutionHi.length < 20) return null;
   if (BAD_FORMAT.test(textHi) || BAD_FORMAT.test(answer) || BAD_FORMAT.test(solutionHi)) return null;
@@ -75,6 +81,11 @@ export function cleanDraft(raw: unknown): AiDraft | null {
     if (options.some((o) => BAD_FORMAT.test(o))) return null;
     // Jawab option ke roop me ho, ya (a)/(b) akshar me — dono chalega,
     // par bank me jawab hamesha option wala roop rahega (Answer Key saaf).
+    // "(a) 3" jaisa akshar+option roop bhi chalega, akshar hata kar.
+    if (!options.includes(answer)) {
+      const stripped = answer.replace(/^\s*\(?\s*[a-dA-D]\s*[).]\s+/, "").trim();
+      if (options.includes(stripped)) answer = stripped;
+    }
     if (!options.includes(answer)) {
       const letter = answer.replace(/[().\s]/g, "").toLowerCase();
       const idx = "abcd".indexOf(letter);

@@ -55,6 +55,8 @@ export function SessionSection({ lang, sessionName, onSessionName, onReset }: {
                         "Teaching ka status — sub-topic phir Not Started, koi chapter Ongoing nahi jab tak tum khud na chuno")}</li>
                 <li>{L("Get percentage / date / page commands — boxes empty again, you fill them",
                         "Get ke percentage / date / page command — box phir khaali, tum bharoge")}</li>
+                <li>{L("Student practice results, schedule plan and teaching progress record",
+                        "Bachcho ke practice result, schedule plan aur padhai-progress ka record")}</li>
               </ul>
             </div>
             <div className="rounded-xl bg-white p-3">

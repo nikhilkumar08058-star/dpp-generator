@@ -81,7 +81,9 @@ export function createCustomClass(name: string): CustomClass | null {
   const created: CustomClass = { id: store.nextId, name: cleanName(name),
     createdAt: new Date().toISOString() };
   saveStore({ nextId: store.nextId + 1, classes: [...store.classes, created] });
-  return created;
+  // Save fail ho jaye (browser storage full) to "class taiyaar hai"
+  // jhooth mat bolo — reload par class gayab ho jayegi.
+  return loadCustomClasses().some((c) => c.id === created.id) ? created : null;
 }
 
 /** Class hatao — sirf list se naam mitega; us class ka record

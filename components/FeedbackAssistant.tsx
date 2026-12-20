@@ -236,6 +236,8 @@ export function FeedbackAssistant(props: {
     stopGenerating();
     setSessionId(sess.id); setMsgs(sess.msgs); setShowHistory(false);
     setDraft(""); setPendingImages([]);
+    // Dusri baat-cheet ki photo/saar is baat-cheet me na ghuse.
+    setSavedSummaries([]); sentPhotosRef.current = [];
   }
   function deleteSession(id: string) {
     setSessions((prev) => {

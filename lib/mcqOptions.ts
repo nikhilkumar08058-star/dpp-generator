@@ -105,6 +105,20 @@ export function makeAnswerDistractors(ans: string): string[] {
       return out.slice(0, 3);
     }
   }
+  // Shudh bhinn jawab (3/4, 1/2): aam number-badlav se 4/4, 2/2, 11/2
+  // jaise ajeeb vikalp bante the. Ansh/har me chhota badlav karo, par
+  // ansh=har wala aur jawab ke barabar maan wala vikalp kabhi nahi.
+  const frac = ans.trim().match(/^(-?\d+)\s*\/\s*(\d+)$/);
+  if (frac && Number(frac[2]) > 1) {
+    const a = Number(frac[1]), b = Number(frac[2]);
+    for (const [x, y] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1], [a + 2, b], [a, b + 2], [a - 2, b]] as [number, number][]) {
+      if (y <= 1 || x === y || x * b === a * y) continue;
+      if (a > 0 && x <= 0) continue;
+      push(`${x}/${y}`);
+      if (out.length >= 3) break;
+    }
+    if (out.length >= 3) return out.slice(0, 3);
+  }
   // Aam jawab: pehle/aakhiri number me chhota badlav, jaanch ke saath.
   const nums = [...ans.matchAll(new RegExp(NUM, "g"))];
   if (nums.length) {
@@ -128,7 +142,12 @@ export function makeAnswerDistractors(ans: string): string[] {
  *  jab jawab dhanatmak ho (HCF 0 jaisa vikalp kabhi nahi). */
 export function makeNumericDistractors(n: number): string[] {
   const out: string[] = [];
-  for (const v of [n + 1, n - 1, n + 2, n - 2, n + 10, n + 3, n - 3, n + 5]) {
+  // Dashamlav jawab (0.5) par +10 wala vikalp (10.5) ajeeb lagta hai —
+  // paas ke chhote badlav hi rakho.
+  const cands = Number.isInteger(n)
+    ? [n + 1, n - 1, n + 2, n - 2, n + 10, n + 3, n - 3, n + 5]
+    : [n + 0.5, n - 0.5, n + 1, n - 1, n + 0.1, n + 2, n - 0.1];
+  for (const v of cands) {
     if (v === n) continue;
     if (n > 0 && v <= 0) continue;
     if (n === 0 && v < 0) continue;

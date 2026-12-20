@@ -15,7 +15,7 @@ export function mathSegments(s: string): MathSegment[] {
   const out: MathSegment[] = [];
   // Ek saath saare computer-roop pakdo: sqrt(), bhinn a/b, power ^,
   // subscript _, guna *, <= >= !=, +/-
-  const re = /sqrt\s*\(\s*([^()]+?)\s*\)|sqrt\s+(\d+(?:\.\d+)?)|(?<![\d/])(\d+)\s*[/⁄]\s*(\d+)(?![\d/])|(?<![A-Za-z0-9])([a-zA-Z])\s*[/⁄]\s*([a-zA-Z0-9])(?![A-Za-z0-9])|([\^_])(\{([^{}]+)\}|-?\d+(?:\.\d+)?|[a-zA-Z])|\s*\*\s*|<=|>=|!=|\+\/-/g;
+  const re = /sqrt\s*\(\s*([^()]+?)\s*\)|sqrt\s+(\d+(?:\.\d+)?)|(?<![\d/])(\d+)\s*[/⁄]\s*(\d+)(?![\d/])|(?<![A-Za-z0-9])([a-zA-Z])\s*[/⁄]\s*([a-zA-Z0-9])(?![A-Za-z0-9])|([\^_])(\{([^{}]+)\}|-?\d+(?:\.\d+)?|[a-zA-Z]|\?)|\^\(([^()]+)\)|\s*\*\s*|<=|>=|!=|\+\/-/g;
   let last = 0;
   const pushNormal = (t: string) => { if (t) out.push({ text: t, kind: "normal" }); };
   for (const m of src.matchAll(re)) {
@@ -26,6 +26,8 @@ export function mathSegments(s: string): MathSegment[] {
     else if (m[3] !== undefined) out.push({ text: m[3], den: m[4], kind: "fraction" });
     else if (m[5] !== undefined) out.push({ text: m[5], den: m[6], kind: "fraction" });
     else if (m[7] !== undefined) out.push({ text: m[9] ?? m[8], kind: m[7] === "^" ? "sup" : "sub" });
+    // 2^(3+2) jaisa computer roop bhi upar chhota — caret paper par kabhi nahi.
+    else if (m[10] !== undefined) out.push({ text: `(${m[10]})`, kind: "sup" });
     else if (m[0].includes("*")) pushNormal(" × ");
     else pushNormal({ "<=": "≤", ">=": "≥", "!=": "≠", "+/-": "±" }[m[0]] ?? m[0]);
     last = idx + m[0].length;

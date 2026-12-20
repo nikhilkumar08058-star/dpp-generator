@@ -1758,6 +1758,12 @@ export function generateQuestions(args: {
   //    topics because choosing that chapter is itself explicit.
   //  - enrichment layer: only labelled enrichment topics.
   const pools = new Map<string, { base: Template[]; think: Template[] }>();
+  // Enrichment topic ke template (ch01-enr aadi): RD Sharma chapter me ye
+  // topicMap me nahi hain, isliye pehle ye chup-chaap aam DPP me ghus
+  // jate the aur pehle sub-topic ke naam record ho jate the. Enrichment
+  // sirf tab, jab teacher ne wahi topic/layer saaf chuna ho.
+  const enrichmentTopicIds = new Set(CHAPTERS.flatMap((c) =>
+    c.topics.filter((t) => t.layer === "enrichment").map((t) => t.id)));
   for (const chapter of chapters) {
     const chapterHasCore = chapter.topics.some((t) => t.commonCore);
     const tplChapterId = chapter.templateChapterId ?? chapter.id;
@@ -1767,6 +1773,10 @@ export function generateQuestions(args: {
       // RD sub-topic me badal kar eligibility check karo.
       const mappedTid = chapter.topicMap?.[tid] ?? tid;
       const topic = chapter.topics.find((t) => t.id === mappedTid);
+      if (enrichmentTopicIds.has(tid)) {
+        if (topicIds) return topicIds.includes(tid);
+        return config.layer === "enrichment" && !!topic;
+      }
       if (!topic) return chapter.templateChapterId ? !topicIds : false;
       // Chuna hua sub-topic: sirf usi ke template. Jiska seedha template
       // map nahi hai uske liye pool khaali rahega aur imaandaar
@@ -1810,6 +1820,13 @@ export function generateQuestions(args: {
     const difficulty = slotList[slotIdx];
     let placed = false;
     let slotAttempts = 0;
+    // Audit 20 Dec deadlock: aakhiri slot me ek hi fresh template bacha ho
+    // aur uske jawab se MCQ vikalp na banein (jaise "पंचभुज"), to wahi
+    // template 2500 baar try hokar slot khaali reh jata tha — 30 ka DPP
+    // 27 par ruk gaya. Jo template is slot me baar-baar fail ho, use is
+    // slot ke liye chhod kar dusra template lo.
+    const slotDead = new Set<Template>();
+    const slotFails = new Map<Template, number>();
     while (!placed && slotAttempts < 2500 && usableChapters.length) {
       attempts++; slotAttempts++;
       // Chapter with fresh (unused) templates first — pattern repeat tabhi
@@ -1823,8 +1840,8 @@ export function generateQuestions(args: {
       // Olympiad mostly thinking-angle (user complaint: digit-change only).
       const thinkShare = difficulty >= 5 ? 0.85 : difficulty === 4 ? 0.75
         : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.12;
-      const freshThink = bankFresh(thinkPool.filter((t) => !usedTemplates.has(t)));
-      const freshBase = bankFresh(basePool.filter((t) => !usedTemplates.has(t)));
+      const freshThink = bankFresh(thinkPool.filter((t) => !usedTemplates.has(t) && !slotDead.has(t)));
+      const freshBase = bankFresh(basePool.filter((t) => !usedTemplates.has(t) && !slotDead.has(t)));
       let tpl: Template;
       if (freshThink.length && freshBase.length)
         tpl = pick(r, r() < thinkShare ? freshThink : freshBase);
@@ -1832,8 +1849,9 @@ export function generateQuestions(args: {
         tpl = pick(r, freshThink.length ? freshThink : freshBase);
       else {
         // Bank khatm: sabse kam use hua template (family cap, round-robin)
-        const union = [...new Set([...basePool, ...thinkPool])];
-        if (!union.length) continue;
+        const union = [...new Set([...basePool, ...thinkPool])]
+          .filter((t) => !slotDead.has(t));
+        if (!union.length) break; // is slot ke saare template fail — agla slot
         const minUse = Math.min(...union.map((t) => templateUse.get(t) ?? 0));
         tpl = pick(r, union.filter((t) => (templateUse.get(t) ?? 0) === minUse));
       }
@@ -1889,7 +1907,8 @@ export function generateQuestions(args: {
       if (isMcq && !mcqOptionsSensible(mcqOptions, draft.answer)) {
         // Saaf 4 vikalp nahi bane: MCQ majboori ho to dusra template try
         // karo, warna ye sawal pen-solve bane — bekaar vikalp nahi ghusega.
-        if (forceMcq) continue;
+        // Ye template is slot me dobara mat uthao (deadlock, upar dekho).
+        if (forceMcq) { slotDead.add(tpl); continue; }
         isMcq = false;
       }
       const base: Omit<Question, "validation" | "status"> = {
@@ -1909,7 +1928,14 @@ export function generateQuestions(args: {
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
       if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; placed = true; }
-      else if (out.filter((x) => x.status === 'quarantined').length < 5 && attempts % 23 === 0) { out.push(q); } // few quarantined visible; do not pollute bank checks
+      else {
+        // Wahi template baar-baar quarantine ho to is slot me chhod do,
+        // warna fresh-template wala deadlock yahan bhi slot khaali rakhega.
+        const fails = (slotFails.get(tpl) ?? 0) + 1;
+        slotFails.set(tpl, fails);
+        if (fails >= 40) slotDead.add(tpl);
+        if (out.filter((x) => x.status === 'quarantined').length < 5 && attempts % 23 === 0) { out.push(q); } // few quarantined visible; do not pollute bank checks
+      }
     }
   }
   const approvedQs = out.filter((q) => q.status === "approved");
