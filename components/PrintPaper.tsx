@@ -74,7 +74,8 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
           )}
           {answerKey && (
             <div className="ml-6 mt-1">
-              <p><strong>Answer:</strong> {q.answer}</p>
+              <p><strong>Answer:{q.type === "mcq" && q.options && q.options.indexOf(q.answer) >= 0
+                ? ` (${"abcd"[q.options.indexOf(q.answer)]})` : ""}</strong> {q.answer}</p>
               <p>{en && q.solutionEn ? q.solutionEn : q.solutionHi}</p>
               <p style={{ color: "#8a5a00" }}>{commonMistake(q)}</p>
             </div>

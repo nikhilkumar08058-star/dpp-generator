@@ -66,8 +66,9 @@ function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOpt
     ? `<div style="margin:4px 0 0 28px;">${q.options.map((o, j) =>
         `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${esc(o)}</span>`).join("")}</div>`
     : "";
+  const correctIdx = q.type === "mcq" && q.options ? q.options.indexOf(q.answer) : -1;
   const key = answerKey
-    ? `<div style="margin:4px 0 0 28px;"><div><strong>Answer:</strong> ${esc(q.answer)}</div><div>${esc(opts.language === "en" && q.solutionEn ? q.solutionEn : q.solutionHi)}</div><div style="color:#8a5a00;">${esc(commonMistake(q))}</div></div>`
+    ? `<div style="margin:4px 0 0 28px;"><div><strong>Answer:${correctIdx >= 0 ? ` (${"abcd"[correctIdx]})` : ""}</strong> ${esc(q.answer)}</div><div>${esc(opts.language === "en" && q.solutionEn ? q.solutionEn : q.solutionHi)}</div><div style="color:#8a5a00;">${esc(commonMistake(q))}</div></div>`
     : "";
   return `<div style="margin-bottom:18px;"><div><strong>${i + 1}.</strong> ${esc(opts.language === "en" && q.textEn ? q.textEn : q.textHi)}</div>${options}${key}</div>`;
 }

@@ -27,8 +27,8 @@ export interface PercentageSegment {
 }
 
 const TEACHING_KEY = "dpp-teaching-my-topics-v1";
-const PLAN_KEY = "dpp-get-percentage-v3";
-const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2"];
+const PLAN_KEY = "dpp-get-percentage-v4";
+const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2", "dpp-get-percentage-v3"];
 const EMPTY_ENTRY: Entry = { pct: null, basic: null, moderate: null, advance: null, olympiad: null };
 const LEVEL_LABEL: Record<LevelKey, string> = {
   basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad",
@@ -42,14 +42,17 @@ export function GetPercentageSection(props: {
   testMarks: number; onTestMarks: (n: number) => void;
   testMinutes: number; onTestMinutes: (n: number) => void;
   qLang: "hi" | "en"; onQLang: (l: "hi" | "en") => void;
-  mcqCount: number; onMcqCount: (n: number) => void;
   busy: boolean; onGoTeaching: () => void;
-  onGenerate: (segments: PercentageSegment[], total: number) => void;
+  onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number) => void;
 }) {
   const { lang, cls } = props;
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
   const [topics, setTopics] = useState<MyTopic[]>([]);
   const [plan, setPlan] = useState<Record<string, Record<string, TopicEntry>>>({});
+  // MCQ / Subjective baant: khaali box = null, teacher khud bharega ya
+  // teen button me se ek dabayega. Ren ki taraf se kuch bhara nahi.
+  const [split, setSplit] = useState<{ mcq: number | null; subjective: number | null }>(
+    { mcq: null, subjective: null });
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
 
@@ -71,14 +74,16 @@ export function GetPercentageSection(props: {
       // Manish order: Ren ka bhara kuch na dikhe — purana saved plan saaf.
       OLD_PLAN_KEYS.forEach((k) => localStorage.removeItem(k));
       const raw = localStorage.getItem(PLAN_KEY);
-      if (raw) setPlan(JSON.parse(raw));
+      if (raw) { const x = JSON.parse(raw);
+        if (x && typeof x === "object") { setPlan(x.byClass ?? {});
+          if (x.split) setSplit({ mcq: x.split.mcq ?? null, subjective: x.split.subjective ?? null }); } }
     } catch { /* khaali shuru */ }
     setLoaded(true);
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch { /* quota */ }
-  }, [plan, loaded]);
+    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ byClass: plan, split })); } catch { /* quota */ }
+  }, [plan, split, loaded]);
 
   const cleanEntry = (raw?: Entry): Entry => !raw ? { ...EMPTY_ENTRY }
     : { pct: raw.pct ?? null, basic: raw.basic ?? null, moderate: raw.moderate ?? null,
@@ -135,6 +140,14 @@ export function GetPercentageSection(props: {
     if (totalPct !== 100)
       return setError(L(`Chapter percentage total is ${totalPct}%, it must be 100%. Fix it, then Generate. No DPP was made.`,
         `Chapter ka kul percentage ${totalPct}% hai, 100% hona chahiye. Theek karke phir Generate dabao. DPP nahi bana.`));
+    if (split.mcq === null || split.subjective === null)
+      return setError(L("Fill both boxes — MCQ kitne and Subjective kitne. If one type is not wanted, write 0 in its box. Or press Pura MCQ / Pura Subjective / Aadha-Aadha. No DPP was made.",
+        "Dono box bharo — MCQ kitne aur Subjective kitne. Ek prakar nahi chahiye to uske box me 0 likho. Ya Pura MCQ / Pura Subjective / Aadha-Aadha button dabao. DPP nahi bana."));
+    if (split.mcq + split.subjective !== safeCount) {
+      const diff = safeCount - split.mcq - split.subjective;
+      return setError(L(`MCQ ${split.mcq} + Subjective ${split.subjective} = ${split.mcq + split.subjective}, but total questions are ${safeCount} — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. No DPP was made.`,
+        `MCQ ${split.mcq} + Subjective ${split.subjective} = ${split.mcq + split.subjective}, par kul sawal ${safeCount} hain — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. DPP nahi bana.`));
+    }
     for (const r of chosen) {
       if (!r.match)
         return setError(L(`Questions for "${r.topic.name}" are not in the bank yet, so no DPP was made from another chapter. Send its class photo from Teaching — questions will be made from the photo.`,
@@ -222,7 +235,7 @@ export function GetPercentageSection(props: {
       }
     }
     setError("");
-    props.onGenerate(segments, safeCount);
+    props.onGenerate(segments, safeCount, split.mcq, split.subjective);
   };
 
   const pctInput = (value: number | null, onChange: (n: number | null) => void, label: string) => (
@@ -407,6 +420,58 @@ export function GetPercentageSection(props: {
               onBlur={(e) => props.onCountChange(Math.min(100, Math.max(5, Math.round(Number(e.target.value)) || 30)))} />
           </label>
         </div>
+
+        <div className="mt-4 border-t pt-3">
+          <p className="text-lg font-black text-brand">{L(
+            "In these questions — MCQ kitne, Subjective kitne?",
+            "In sawalo me — MCQ kitne, Subjective kitne?")}</p>
+          <p className="text-sm text-slate-600">{L(
+            "Both boxes are empty, fill them yourself. MCQ = 4 options, Subjective = solve with pen. MCQ + Subjective must equal total questions.",
+            "Dono box khaali hain, tum khud bharo. MCQ = 4 option wale, Subjective = pen se solve karne wale. MCQ + Subjective milakar kul sawal ke barabar hona chahiye.")}</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="rounded-xl bg-white p-2 text-center font-black shadow-sm">
+              {L("MCQ kitne", "MCQ kitne")}
+              <input type="number" min={0} max={100} value={split.mcq ?? ""}
+                aria-label={L("MCQ kitne", "MCQ kitne")}
+                className="input mt-1 w-full text-center text-xl font-black"
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => { setError(""); setSplit((x) => ({ ...x,
+                  mcq: e.target.value === "" ? null : Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)) })); }} />
+            </label>
+            <label className="rounded-xl bg-white p-2 text-center font-black shadow-sm">
+              {L("Subjective kitne", "Subjective kitne")}
+              <input type="number" min={0} max={100} value={split.subjective ?? ""}
+                aria-label={L("Subjective kitne", "Subjective kitne")}
+                className="input mt-1 w-full text-center text-xl font-black"
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => { setError(""); setSplit((x) => ({ ...x,
+                  subjective: e.target.value === "" ? null : Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)) })); }} />
+            </label>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
+              onClick={() => { setError(""); setSplit({ mcq: safeCount, subjective: 0 }); }}>
+              {L("Pura MCQ", "Pura MCQ")}</button>
+            <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
+              onClick={() => { setError(""); setSplit({ mcq: 0, subjective: safeCount }); }}>
+              {L("Pura Subjective", "Pura Subjective")}</button>
+            <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
+              onClick={() => { setError(""); const m = Math.floor(safeCount / 2);
+                setSplit({ mcq: m, subjective: safeCount - m }); }}>
+              {L("Aadha MCQ + Aadha Subjective", "Aadha MCQ + Aadha Subjective")}</button>
+          </div>
+          {(split.mcq !== null || split.subjective !== null) && (
+            <p className={`mt-2 font-black ${split.mcq !== null && split.subjective !== null && split.mcq + split.subjective === safeCount ? "text-green-700" : "text-red-700"}`}>
+              MCQ {split.mcq ?? "—"} + Subjective {split.subjective ?? "—"}
+              {split.mcq !== null && split.subjective !== null && <> = {split.mcq + split.subjective}</>}
+              {" "}/ {L("kul sawal", "kul sawal")} {safeCount}
+              {split.mcq !== null && split.subjective !== null && split.mcq + split.subjective !== safeCount && (
+                <> — {Math.abs(safeCount - split.mcq - split.subjective)} {safeCount - split.mcq - split.subjective > 0
+                  ? L("kam hai, utna aur bharo", "kam hai, utna aur bharo")
+                  : L("zyada hai, utna kam karo", "zyada hai, utna kam karo")}</>)}
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -430,10 +495,6 @@ export function GetPercentageSection(props: {
             <input type="number" min={5} max={300} className="input mt-1" value={props.testMinutes}
               onChange={(e) => props.onTestMinutes(Math.max(5, Math.round(Number(e.target.value)) || 60))} /></label>
         </>}
-        <label className="font-semibold">{L("MCQ questions (rest pen-solve)", "MCQ sawal (baaki pen-solve)")}
-          <input type="number" min={0} max={100} className="input mt-1" value={props.mcqCount}
-            onChange={(e) => props.onMcqCount(Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)))} />
-          <span className="text-sm font-normal text-slate-500">{L("0 = all subjective", "0 = sab likhne wale")}</span></label>
       </div>
 
       {error && <p role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 p-3 font-bold text-red-800">{error}</p>}

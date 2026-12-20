@@ -71,7 +71,7 @@ export default function Home() {
     chapterId: string; level: string; fallbackUrl?: string; fallbackName?: string;
     pdfInfo?: string; pdfError?: string; recordNote?: string } | null>(null);
   const flowUrlRef = useRef("");
-  const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number } | null>(null);
+  const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number; mcq: number; subjective: number } | null>(null);
   const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
   // Teacher controls (Talk Me demands): language, MCQ split, pages,
   // Test Paper, 50-50 mix, logo/watermark. Saved on this device.
@@ -435,10 +435,15 @@ export default function Home() {
   // topic+level hisse ke sawal alag bante hain, bank aage badhta jata hai
   // taaki ek DPP ke andar (aur purane record se) sawal repeat na ho.
   // Ek bhi hissa kam pade to poora DPP nahi banta — aadha paper kabhi nahi.
-  async function generatePercentage(segments: PercentageSegment[], total: number) {
+  async function generatePercentage(segments: PercentageSegment[], total: number, mcq = 0, subjective = total) {
     if (!isTeacher || busy) return;
+    if (mcq + subjective !== total) {
+      setMsg(L(`MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. DPP nahi bana.`,
+        `MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. DPP nahi bana.`));
+      window.scrollTo({ top: 0 }); return;
+    }
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
-    lastPlanRef.current = { segments, total };
+    lastPlanRef.current = { segments, total, mcq, subjective };
     // Sub-topic plan hai to har sub-topic+level hissa alag, topicId ke saath
     // taaki sawal sirf usi sub-topic ke aayen; warna chapter+level hissa.
     const flat: { seg: PercentageSegment; sub?: PercentageSubSegment;
@@ -451,7 +456,7 @@ export default function Home() {
         for (const lv of seg.levels) if (lv.count > 0) flat.push({ seg, lv });
       }
     }
-    const mcqTotal = Math.min(total, Math.max(0, Math.round(mcqCount) || 0));
+    const mcqTotal = mcq; // teacher ka set kiya MCQ, subjective = total - mcq
     const mcqAlloc = mcqTotal ? allocate(mcqTotal, flat.map((f) => (f.lv.count / total) * 100)) : flat.map(() => 0);
     const effConfig: DppConfig = { ...config, count: total, language: qLang, paperType,
       mcqCount: mcqTotal, testMarks, testMinutes, targetPages: targetPages || undefined };
@@ -479,6 +484,13 @@ export default function Home() {
         }
         fresh.push(...got.slice(0, lv.count));
       }
+      const mcqMade = fresh.filter((q) => q.type === "mcq").length;
+      const subjectiveMade = fresh.length - mcqMade;
+      if (mcqMade !== mcq || subjectiveMade !== subjective) {
+        setMsg(L(`MCQ ${mcqMade}/${mcq} aur Subjective ${subjectiveMade}/${subjective} bane — hisaab pura nahi hua, isliye DPP nahi bana aur purana sawal repeat nahi kiya gaya. Sawal kam rakho ya baant badlo.`,
+          `MCQ ${mcqMade}/${mcq} aur Subjective ${subjectiveMade}/${subjective} bane — hisaab pura nahi hua, isliye DPP nahi bana aur purana sawal repeat nahi kiya gaya. Sawal kam rakho ya baant badlo.`));
+        window.scrollTo({ top: 0 }); setBusy(false); setGenBusy(false); return;
+      }
       const approved = rotateDirections(fresh);
       const planLabel = segments.map((seg) => `${seg.chapterName} ${seg.pct}%`).join(" + ");
       const dppTitle = `Class ${builderClass} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
@@ -501,8 +513,8 @@ export default function Home() {
               .map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join("; ") + "]"
         : `${seg.chapterName}: ${seg.count} sawal (` +
           seg.levels.filter((lv) => lv.count > 0).map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join(" · ");
-      setMsg(L(`${total} questions ready — ${hisaab}. No question repeated.`,
-               `${total} sawal taiyaar — ${hisaab}. Koi sawal repeat nahi hua.`));
+      setMsg(L(`${total} questions ready (MCQ ${mcq} + Subjective ${subjective}) — ${hisaab}. No question repeated.`,
+               `${total} sawal taiyaar (MCQ ${mcq} + Subjective ${subjective}) — ${hisaab}. Koi sawal repeat nahi hua.`));
       setPrintDppId(newDpp.id); setJustGeneratedId(newDpp.id);
       setLastMade({ dpp: newDpp, questions: approved, chapterId: chapterIds[0], level: "Teacher % plan" });
       setTab("download"); window.scrollTo({ top: 0 });
@@ -967,7 +979,7 @@ export default function Home() {
                 : `⬇ ${L("Answer Key PDF (teacher only)","Answer Key PDF (sirf teacher)")}`}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black"
               disabled={busy || Boolean(pdfBusy)}
-              onClick={() => { if (lastMade.level === "Teacher % plan" && lastPlanRef.current) void generatePercentage(lastPlanRef.current.segments, lastPlanRef.current.total); else void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
+              onClick={() => { if (lastMade.level === "Teacher % plan" && lastPlanRef.current) void generatePercentage(lastPlanRef.current.segments, lastPlanRef.current.total, lastPlanRef.current.mcq, lastPlanRef.current.subjective); else void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
               ↻ {L("Make a NEW DPP (new questions)","NAYA DPP banao (naye sawal)")}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black" onClick={() => setTab("home")}>
               ⌂ {L("Back to Home — all chapters","Home par wapas — saare chapter")}</button>
@@ -1022,7 +1034,6 @@ export default function Home() {
             testMarks={testMarks} onTestMarks={setTestMarks}
             testMinutes={testMinutes} onTestMinutes={setTestMinutes}
             qLang={qLang} onQLang={setQLang}
-            mcqCount={mcqCount} onMcqCount={setMcqCount}
             busy={busy} onGoTeaching={() => { setProgressClass(builderClass); setTab("progress"); }}
             onGenerate={generatePercentage} />
           <details className="rounded-xl border p-3" style={{ borderColor: "#DCE6F5" }}>

@@ -1943,13 +1943,12 @@ function templatePatternKey(tpl: Template): string {
 }
 function answerDistractors(ans: string): string[] {
   const out: string[] = [];
+  const push = (x: string) => { if (x && x !== ans && !out.includes(x) && out.length < 3) out.push(x); };
   const num = ans.match(/-?\d+(?:\.\d+)?/);
   if (num) { const v = Number(num[0]);
-    for (const dv of [v + 1, v - 1, v * 2]) { const s = ans.replace(num[0], String(dv)); if (s !== ans && !out.includes(s)) out.push(s); }
+    for (const dv of [v + 1, v - 1, v * 2, v + 2, v - 2, v + 10]) push(ans.replace(num[0], String(dv)));
   }
-  for (const s of [`${ans} nahi`, "Inme se koi nahi", "Dono sahi hain", "Pata nahi chal sakta"]) {
-    if (out.length >= 3) break; if (!out.includes(s) && s !== ans) out.push(s);
-  }
+  for (const s of [`${ans} nahi`, "Inme se koi nahi", "Dono sahi hain", "Pata nahi chal sakta"]) push(s);
   return out.slice(0, 3);
 }
 function distractors(n: number): string[] {
