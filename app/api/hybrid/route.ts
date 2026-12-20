@@ -93,9 +93,9 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>): string {
   return `तुम एक गणित अध्यापक के लिए DPP (रोज़ का अभ्यास) के सवाल बनाने वाले हो।
 सबसे पहली और स्थायी (permanent) primary शर्त: पहले class समझो — ये paper ${classLabel} के बच्चे के लिए बन रहा है। हर सवाल उसी class के level पर बने: उसी class के concept पर IIT foundation / Olympiad / tricky सोच वाला सवाल, concept वही और हर सवाल का angle अलग। Class को देखते हुए सवाल student-friendly हो — बच्चे की सोच build up करनी है, डराना नहीं है। ऊपर की class का topic, भाषा या कठिनाई बिल्कुल नहीं, चाहे level advance/olympiad ही क्यों न हो।
 ${classLabel}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
-${body.mode === "photo"
-  ? "साथ में class की photo है — उसे पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है। उसी concept/pattern पर अपने नए सवाल बनाओ।"
-  : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ (photo पहले आ चुकी है, ये bank भरने के लिए है)।"}
+${body.mode === "photo" || body.mode === "pdf"
+  ? "साथ में chapter के page/photo हैं — उन्हें ध्यान से पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है, और page में chapter की exercise के सवाल कौन-कौन से हैं। उसी concept/pattern पर सवाल बनाओ, exercise वाली शर्त नीचे नियम 12 में है।"
+  : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ (photo/PDF पहले आ चुका है, ये bank भरने के लिए है)। Exercise के जो सवाल bank में पहले से हैं (नीचे avoid list) उन्हें दोबारा मत बनाओ — exercise के बचे हुए सवालों को हल्का modify करके Basic/Moderate में लाओ, ताकि पूरी exercise धीरे-धीरे एक बार cover हो जाए।"}
 ${body.note ? `अध्यापक का note: ${body.note}` : ""}
 ${!body.subTopicName && (body.subTopicNames ?? []).length ? `
 ये पूरे chapter का PDF/photo है, एक sub-topic का नहीं। अध्यापक के sub-topic ये हैं:
@@ -121,6 +121,7 @@ ${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
 9. बच्चा उसी class का है — सवाल उसके दिमाग के हिसाब से हो, student-friendly रहे। सवाल देखकर बच्चा डरे नहीं। भाषा आसान, एक सवाल में एक ही काम, सवाल छोटा (1-3 line) रखो — लंबा, घुमावदार या अजीब सवाल बिल्कुल नहीं।
 10. कठिनाई धीरे-धीरे बढ़े — पहले आसान, फिर एक कदम कठिन, बच्चे को पता भी न चले कब high level आ गया। Paper ऐसा बिल्कुल न लगे जैसे ऊपर की class (जैसे Class 12) का paper दे दिया हो; level कितना भी ऊँचा हो, concept और भाषा उसी class की रहे।
 11. Level का नाम सवाल के text में कभी मत लिखो — basic/moderate/advance/olympiad/enrichment/उन्नत जैसा कोई tag या शब्द सवाल में नहीं आएगा। Level सिर्फ JSON के "level" खाने में रहेगा, बच्चे को paper पर कभी नहीं दिखेगा।
+12. Exercise वाली शर्त (Manish 20 Dec, पक्की): भेजे गए PDF/photo के page में chapter की exercise के सवाल होते हैं, और exam में वही सवाल पूछा जाएगा। इसलिए exercise में जितने भी सवाल हैं, वे सब के सब एक बार हो जाने चाहिए — BASIC और MODERATE level में पहले वही exercise के सवाल हल्का सा modify करके लाओ, ताकि हर exercise सवाल कम से कम एक बार DPP bank में आ जाए, कोई exercise सवाल छूटे नहीं। हल्का modify मतलब: concept और कठिनाई वही, पर संख्या/नाम/स्थिति/पूछने का छोटा रूप बदल दो; किताब का सवाल सीधा copy बिल्कुल नहीं, हल्का बदलाव ज़रूर हो, और सिर्फ digit बदलना भी काफी नहीं — छोटा सा रूप/स्थिति का बदलाव साथ रखो। एक ही exercise सवाल दोबारा repeat मत करो: नीचे avoid list में जो exercise सवाल पहले आ चुका है उसे छोड़कर exercise के बचे हुए सवाल लो, ताकि पूरी exercise धीरे-धीरे एक बार cover हो जाए। जब सब exercise सवाल एक बार cover हो जाएँ, उसके बाद जब भी और DPP बने, उसी topic से धीरे-धीरे नए angle वाले सवाल बनते रहें ताकि बच्चे की सोच build up होती रहे — वही exercise सवाल घुमा-फिरा कर repeat नहीं। ADVANCE और OLYMPIAD में exercise के सवाल modify करके नहीं — वहाँ अलग सोच-buildup वाले नए सवाल रहेंगे, concept वही, angle अलग, छोटी trick छिपी हुई। Page में exercise के सवाल न दिखें तो Basic/Moderate भी सामान्य नए सवालों से भरो।
 ${avoid ? `\nये सवाल bank में पहले से हैं — इन जैसा (digit बदला भी) बिल्कुल मत बनाओ:\n${avoid}` : ""}
 
 जवाब सिर्फ इस JSON में दो, बाहर कुछ नहीं:

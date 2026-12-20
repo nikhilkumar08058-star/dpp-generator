@@ -43,7 +43,16 @@ for (const shart of ['स्थायी (permanent) primary शर्त', 'प
   'IIT foundation / Olympiad / tricky', 'सोच build up करनी है, डराना नहीं',
   'किताब (RD Sharma) की तरह साफ', 'छोटी सी trick छिपी',
   'student-friendly', 'अजीबोगरीब', 'धीरे-धीरे बढ़े',
-  'Level का नाम सवाल के text में कभी मत लिखो', 'उसी class के level में'])
+  'Level का नाम सवाल के text में कभी मत लिखो', 'उसी class के level में',
+  // Exercise shart (Manish 20 Dec): Basic/Moderate me exercise sawal
+  // halka modify, kam se kam ek baar, repeat nahi, poori cover;
+  // Advance/Olympiad alag soch-buildup; seedha copy nahi.
+  'Exercise वाली शर्त', 'BASIC और MODERATE level में पहले वही exercise के सवाल हल्का सा modify',
+  'कम से कम एक बार DPP bank में आ जाए', 'सीधा copy बिल्कुल नहीं, हल्का बदलाव ज़रूर हो',
+  'पूरी exercise धीरे-धीरे एक बार cover', 'वे सब के सब एक बार हो जाने चाहिए',
+  'कोई exercise सवाल छूटे नहीं', 'उसी topic से धीरे-धीरे नए angle वाले सवाल बनते रहें',
+  'ADVANCE और OLYMPIAD में exercise के सवाल modify करके नहीं',
+  'अलग सोच-buildup वाले नए सवाल'])
   assert(hybridRoute.includes(shart), `AI prompt shart: ${shart}`);
 
 console.log('count-prompt-test: PASS (50 ka hisaab 50, level tag hata, AI shartein pakki)');

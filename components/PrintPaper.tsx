@@ -78,15 +78,18 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       <div style={{ textAlign: "center", background: "#ffffff" }}>
         {/* Naam bilkul centre: grid 1fr/auto/1fr, logo bagal me
             balanced — logo ke karan naam right nahi khisakta. */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,auto) minmax(0,1fr)", alignItems: "center" }}>
           <div style={{ justifySelf: "end", paddingRight: hm.gap, display: "flex" }}>
             {logoUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={logoUrl} alt="" style={{ height: hm.logo, width: hm.logo, objectFit: "contain", opacity: 0.20, flex: "none" }} />
             )}
           </div>
-          <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "2px 0", textAlign: "center" }}>
-            <span style={{ color: nameColor, fontSize: hm.nameSize, fontWeight: 700, letterSpacing: 1, lineHeight: 1.3 }}>
+          {/* Naam kabhi kata nahi: overflow hidden/ellipsis nahi,
+              tang phone screen par naam dusri line me aa jayega
+              par poora dikhega, centre me rahega. */}
+          <div style={{ overflow: "visible", whiteSpace: "normal", overflowWrap: "break-word", padding: `${hm.namePadTop}px 6px ${hm.namePadBottom}px`, textAlign: "center" }}>
+            <span style={{ color: nameColor, fontSize: hm.nameSize, fontWeight: 700, letterSpacing: 0.5, lineHeight: hm.nameLineHeight }}>
               {nameText}
             </span>
           </div>

@@ -32,12 +32,29 @@ assert.ok(shrunk.smallSize >= 11 && shrunk.prominentSize >= 12 && shrunk.nameSiz
 // Naam centre: headerHtml grid 1fr/auto/1fr — logo ki chaudai ka
 // hisaab dono taraf barabar, naam beech me hi rahega.
 const html = P.headerHtml('t', false, opts);
-assert.ok(html.includes('grid-template-columns:1fr auto 1fr'));
+assert.ok(html.includes('grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)'));
 assert.ok(!/Level|Questions/.test(html));
+// Naam kata nahi (Manish 20 Dec raat): ellipsis/overflow-hidden
+// naam par kabhi nahi, descender ke liye line-height/padding kaafi.
+assert.ok(!html.includes('text-overflow:ellipsis'));
+assert.ok(html.includes('overflow:visible'));
+assert.ok(normal.nameLineHeight >= 1.4 && normal.namePadBottom >= 6);
+// Naam A4 content ke andar fit: dono taraf logo+gap chhod kar bhi
+// andazaa chaudai jagah se kam, normal aur shrink dono par.
+for (const m of [normal, shrunk]) {
+  const avail = 690 - 2 * (m.logo + m.gap) - 12;
+  const est = 'Study Point Akbarnagar'.length * (m.nameSize * 0.66 + 0.5);
+  assert.ok(est <= avail, `naam fit: est ${est} <= avail ${avail}`);
+}
+// Lamba institute naam bhi kata nahi: font khud chhota ho jayega.
+const longM = P.headerMetrics({ instituteName: 'Shri Ram Coaching Institute Akbarnagar Bhagalpur' });
+const longAvail = 690 - 2 * (longM.logo + longM.gap) - 12;
+assert.ok('Shri Ram Coaching Institute Akbarnagar Bhagalpur'.length
+  * (longM.nameSize * 0.66 + 0.5) <= longAvail || longM.nameSize === 15);
 
 const PAGE_H = 1123, PAD = 52, limit = PAGE_H - PAD * 2 - 6 - 36;
 const headerH = (hs) => { const m = P.headerMetrics({ ...opts, headerScale: hs });
-  return Math.max(m.logo, m.nameSize * 1.3 + 4) + m.prominentMargin + m.prominentSize * 1.25
+  return Math.max(m.logo, m.nameSize * m.nameLineHeight + m.namePadTop + m.namePadBottom) + m.prominentMargin + m.prominentSize * 1.25
     + m.smallMargin + m.smallSize * 1.2 + m.ruleMarginTop + 1 + m.ruleMarginBottom; };
 const qH = (q, font, lh, gap) => {
   const chars = Math.floor(690 / (font * 0.5));

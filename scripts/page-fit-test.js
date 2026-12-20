@@ -27,7 +27,7 @@ const questions = Array.from({ length: 30 }, (_, i) => longQ(i));
 
 const PAGE_H = 1123, PAD = 52, limit = PAGE_H - PAD * 2 - 6 - 36;
 const headerH = (hs) => { const m = P.headerMetrics({ ...opts, headerScale: hs });
-  return Math.max(m.logo, m.nameSize * 1.3 + 4) + m.prominentMargin + m.prominentSize * 1.25
+  return Math.max(m.logo, m.nameSize * m.nameLineHeight + m.namePadTop + m.namePadBottom) + m.prominentMargin + m.prominentSize * 1.25
     + m.smallMargin + m.smallSize * 1.2 + m.ruleMarginTop + 1 + m.ruleMarginBottom; };
 // Content unchai (gap alag se judta hai — naye pdf.ts jaisa hisaab).
 const contentH = (q, font, lh) => {

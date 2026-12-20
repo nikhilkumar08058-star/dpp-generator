@@ -230,6 +230,7 @@ function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout): stri
 // chhote — par padhne layak minimum se neeche kabhi nahi.
 export interface HeaderMetrics {
   scale: number; logo: number; gap: number; nameSize: number;
+  nameLineHeight: number; namePadTop: number; namePadBottom: number;
   prominentSize: number; prominentMargin: number;
   smallSize: number; smallMargin: number; ruleMarginTop: number;
   ruleMarginBottom: number; metaSize: number; metaMargin: number;
@@ -239,10 +240,22 @@ export function headerMetrics(opts: PaperOptions = {}): HeaderMetrics {
   const nameLen = headerInstituteName(opts).length;
   const nameBase = nameLen > 30 ? 20 : nameLen > 22 ? 23 : 27;
   const r = (v: number, min: number) => Math.max(min, Math.round(v * scale * 10) / 10);
+  const logo = r(54, 28), gap = r(14, 7);
+  // Naam KABHI kata nahi (Manish 20 Dec raat): A4 content 690px me
+  // dono taraf logo+gap ka balanced hissa chhod kar naam ke liye
+  // jagah naapo; lamba naam ho to font khud chhota ho jaye, par
+  // poora naam ek line me page ke andar saaf aaye.
+  const nameAvail = (PAGE_W - PAD * 2) - 2 * (logo + gap) - 12;
+  let nameSize = r(nameBase, 15);
+  const estNameW = (size: number) => nameLen * (size * 0.66 + 0.5);
+  while (nameSize > 15 && estNameW(nameSize) > nameAvail) nameSize -= 0.5;
   return {
     scale,
-    logo: r(54, 28), gap: r(14, 7),
-    nameSize: r(nameBase, 15),
+    logo, gap,
+    nameSize,
+    // Descender (y, g) katne se bachao: line-height aur neeche
+    // padding kaafi rakho, overflow hidden kabhi nahi.
+    nameLineHeight: 1.45, namePadTop: r(4, 2), namePadBottom: r(7, 4),
     prominentSize: r(17, 12), prominentMargin: r(6, 2),
     smallSize: r(14, 11), smallMargin: r(4, 1),
     ruleMarginTop: r(10, 4), ruleMarginBottom: r(16, 7),
@@ -277,9 +290,9 @@ export function headerHtml(title: string, answerKey: boolean, opts: PaperOptions
   // Saari jaankari header ke UPAR; patli line ke neeche seedha sawal.
   return `
   <div style="position:relative;text-align:center;background:#ffffff;">
-    <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr);align-items:center;">
       <div style="justify-self:end;padding-right:${hm.gap}px;display:flex;">${logo}</div>
-      <div style="color:${nameColor};font-size:${hm.nameSize}px;font-weight:700;letter-spacing:1px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;text-align:center;">${name}${place}</div>
+      <div style="color:${nameColor};font-size:${hm.nameSize}px;font-weight:700;letter-spacing:0.5px;line-height:${hm.nameLineHeight};white-space:normal;overflow:visible;overflow-wrap:break-word;padding:${hm.namePadTop}px 6px ${hm.namePadBottom}px;text-align:center;">${name}${place}</div>
       <div></div>
     </div>
     <div style="font-size:${hm.prominentSize}px;font-weight:600;color:#1e3a5f;margin-top:${hm.prominentMargin}px;line-height:1.25;">${esc(prominent)}</div>
@@ -523,6 +536,11 @@ async function buildOnce(args: {
       // saaf (~150dpi). Scale 2 par bada canvas phone ko maar deta tha.
       const canvas = await withTimeout(html2canvas(page, {
         scale, backgroundColor: "#ffffff", logging: false,
+        // Phone ki chhoti screen ke hisaab se layout na sikude:
+        // A4 stage (794px) ki chaudai par hi naap/render ho, warna
+        // header naam kinare se kata/aspasht aa sakta hai.
+        width: PAGE_W, windowWidth: PAGE_W + 240,
+        windowHeight: Math.max(PAGE_H, page.offsetHeight),
       }), 30000, "PDF page");
       stage.removeChild(page);
       const chunkH = Math.round(canvas.width * (297 / 210));
