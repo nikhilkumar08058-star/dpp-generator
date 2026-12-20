@@ -82,7 +82,8 @@ export default function Home() {
   const [logoDataUrl, setLogoDataUrl] = useState("");
   const [watermark, setWatermark] = useState("");
   const [instituteName, setInstituteName] = useState("");
-  const [selClass, setSelClass] = useState<number | null>(null); // null = all class cards
+  const [selClass, setSelClass] = useState<number | null>(null);
+  const [homeCount, setHomeCount] = useState(30);
   const [marksText, setMarksText] = useState("Rahul, 42\nPriya, 48\nAmit, 35");
   const [marksTotal, setMarksTotal] = useState(50);
   const [customTopicName, setCustomTopicName] = useState("");
@@ -94,14 +95,14 @@ export default function Home() {
       const raw = localStorage.getItem("dpp-teacher-settings");
       if (raw) { const x = JSON.parse(raw);
         if (x.qLang) setQLang(x.qLang); if (x.logoDataUrl) setLogoDataUrl(x.logoDataUrl);
-        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd);
+        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd); if (x.homeCount) setHomeCount(Math.min(100,Math.max(5,x.homeCount)));
       }
     } catch { /* ignore */ }
   }, []);
   useEffect(() => {
     try { localStorage.setItem("dpp-teacher-settings",
-      JSON.stringify({ qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd })); } catch { /* quota */ }
-  }, [qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd]);
+      JSON.stringify({ qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount })); } catch { /* quota */ }
+  }, [qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount]);
   const paperOptions = { language: qLang, paperType, testMarks, testMinutes,
     targetPages: targetPages || undefined, logoDataUrl: logoDataUrl || undefined,
     watermark: watermark || undefined, instituteName: instituteName || undefined };
@@ -235,14 +236,14 @@ export default function Home() {
     const effChapter = over?.chapterId ?? selChapter;
     const effLevel = over?.level ?? difficultyPreset;
     const effConfig: DppConfig = over
-      ? { ...config, distribution: DIFFICULTY_PRESETS[over.level], language: qLang, paperType: "dpp", mcqCount: 0 }
+      ? { ...config, count: homeCount, distribution: DIFFICULTY_PRESETS[over.level], language: qLang, paperType: "dpp", mcqCount: 0 }
       : { ...config, language: qLang, paperType, mcqCount, testMarks, testMinutes,
           targetPages: targetPages || undefined };
     // Every chapter and every topic can make a DPP (teacher free hand):
     // whole-chapter = NCERT common-core topics; an explicitly chosen topic
     // (incl. Bihar-book-only / Enrichment / Constructions) always works.
     // Home one-tap hamesha 30 default; builder me teacher 5-100 apne man se.
-    const safeCount = over ? 30 : Number.isFinite(config.count)
+    const safeCount = over ? Math.min(100, Math.max(5, Math.round(homeCount) || 30)) : Number.isFinite(config.count)
       ? Math.min(100, Math.max(5, Math.round(config.count))) : 30;
     if (!over && safeCount !== config.count) setConfig({ ...config, count: safeCount });
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
@@ -353,11 +354,11 @@ export default function Home() {
             if (!over) setTab("download");
             return { dpp: saved.dpp, questions: approved };
           }
-          recordNote = L("Note: record could not be saved, but your DPP PDF is ready below.",
+          recordNote = L("Your PDF is ready below.",
                          "Note: record save nahi ho paya, lekin tumhara DPP PDF neeche taiyaar hai.");
         } catch (saveErr) {
           console.warn("DPP record save failed, download continues", saveErr);
-          recordNote = L("Note: record could not be saved, but your DPP PDF is ready below.",
+          recordNote = L("Your PDF is ready below.",
                          "Note: record save nahi ho paya, lekin tumhara DPP PDF neeche taiyaar hai.");
         }
       }
@@ -598,8 +599,27 @@ export default function Home() {
   const visibleTabs = tabs.filter((t) =>
     (role === "teacher" || !t.teacherOnly) && (!t.teacherSessionOnly || isTeacherSession));
 
+  const countSelector = (
+    <div className="mt-3 rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
+      <p className="text-lg font-black text-brand">{L("How many questions?","Kitne sawal?")} <span className="text-2xl">{homeCount}</span></p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {[20,25,30,32,40,50,100].map((n) => (
+          <button key={n} onClick={() => setHomeCount(n)} aria-pressed={homeCount===n}
+            className={homeCount===n ? "btn-primary min-h-[48px] px-4 text-lg font-black" : "btn-ghost min-h-[48px] px-4 text-lg font-black"}>{n}</button>
+        ))}
+        <label className="flex items-center gap-2 font-bold">{L("Own number:","Apna number:")}
+          <input type="number" min={5} max={100} value={homeCount} aria-label={L("Own question count","Apna sawal number")}
+            className="input w-24 text-lg font-black"
+            onChange={(e)=>setHomeCount(Math.min(100,Math.max(0,Number(e.target.value)||0)))}
+            onBlur={(e)=>setHomeCount(Math.min(100,Math.max(5,Math.round(Number(e.target.value))||30)))} />
+        </label>
+      </div>
+      <p className="mt-1 text-sm font-semibold text-slate-600">{L("Then tap a level in front of any chapter — that many questions will be made.","Phir kisi chapter ke saamne level dabao — utne hi sawal banenge.")}</p>
+    </div>
+  );
+
   return (
-    <div className="mx-auto flex max-w-[1440px] gap-5 px-3 py-4 sm:px-6"><main className="min-w-0 flex-1">
+    <div className="mx-auto flex max-w-[1440px] gap-5 px-3 py-4 sm:px-6"><main className="min-w-0 flex-1 pb-28 lg:pb-10">
       <header className="hero mb-4 overflow-hidden rounded-3xl shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8">
           <div>
@@ -707,15 +727,16 @@ export default function Home() {
             <p className="mb-3 font-semibold text-slate-700">{L(
               "Tap a level — PDF downloads by itself.",
               "Level dabao — PDF apne aap download hoga.")}</p>
+            {countSelector}
             <div className="space-y-2">
               {(selClass === 10 ? CHAPTERS : chaptersForClass(selClass ?? 10)).map((c) => (
                 <div key={c.id} className="flex flex-col gap-2 rounded-xl border px-3 py-3 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "#DCE6F5" }}>
                   <span className="font-semibold">{c.biharNo}. {c.nameEn}
                     <span className="font-normal text-slate-500">{c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.length} {L("topics","topic")}{c.ncertNo ? "" : L(" · Bihar Board only"," · sirf Bihar Board")}</span></span>
-                  <span className="grid w-full grid-cols-5 gap-1.5 sm:w-auto">
+                  <span className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:grid-cols-5">
                     {(["basic","medium","advance","mixed","olympiad"] as const).map((lv) => (
                       <button key={lv} disabled={busy || Boolean(pdfBusy)}
-                        className="btn-gold min-h-[52px] px-2 py-2 text-base font-black disabled:opacity-50"
+                        className="btn-gold min-h-[52px] min-w-0 whitespace-normal break-words px-1 py-2 text-sm font-black leading-tight disabled:opacity-50 sm:px-2 sm:text-base"
                         onClick={() => { void oneTapDpp(c.id, lv); }}>
                         ⬇ {lv === "basic" ? "Basic" : lv === "medium" ? "Medium" : lv === "advance" ? "Advance" : lv === "mixed" ? "Mixed" : "Olympiad"}</button>
                     ))}
@@ -832,7 +853,7 @@ export default function Home() {
               {lastMade.pdfInfo ? ` · PDF ${lastMade.pdfInfo}` : ""}
               {lastMade.fallbackUrl ? L(" · Download has started on your phone"," · Phone me download shuru ho gaya hai") : ""}</p>
             {lastMade.recordNote && (
-              <p className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2 font-semibold text-amber-900">
+              <p className="text-sm font-semibold text-slate-500">
                 {lastMade.recordNote}</p>
             )}
             {lastMade.pdfError && (

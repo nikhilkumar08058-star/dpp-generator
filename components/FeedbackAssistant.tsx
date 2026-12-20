@@ -633,18 +633,18 @@ export function FeedbackAssistant(props: {
       {!open && (
         <button onClick={start}
           aria-label={L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}
-          className="sd-chat-btn group fixed bottom-[84px] right-4 z-50 flex flex-col items-center gap-1 lg:bottom-6 lg:right-6">
-          <span className="relative flex h-16 w-16 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-transform group-hover:scale-105 group-active:scale-95"
+          className="sd-chat-btn group fixed bottom-[76px] right-2 z-50 flex flex-col items-center gap-0.5 lg:bottom-6 lg:right-6 lg:gap-1">
+          <span className="relative flex h-12 w-12 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-transform group-hover:scale-105 group-active:scale-95 lg:h-16 lg:w-16"
             style={{ background: "#0A2E6E" }}>
             {/* Ek baar halki pulse — dhyaan jaye, pareshan na kare */}
             <span className="absolute inset-0 animate-ping rounded-full opacity-25"
               style={{ background: "#FFD93D", animationIterationCount: 1, animationDuration: "1.2s" }} />
-            <TalkMeAvatar size={52} />
+            <span className="scale-[0.72] lg:scale-100"><TalkMeAvatar size={52} /></span>
             {/* Chat bubble nishan — saaf pata chale ye chatbot hai */}
             <span className="absolute -left-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full text-[13px] shadow ring-2 ring-white"
               style={{ background: "#FFD93D" }} aria-hidden="true">💬</span>
           </span>
-          <span className="rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow"
+          <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white shadow lg:px-2.5 lg:text-xs"
             style={{ background: "#0A2E6E" }}>Talk Me</span>
         </button>
       )}
