@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import InstallApp from "@/components/InstallApp";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://dpp-generator-beta.vercel.app";
 
@@ -25,6 +26,9 @@ export const metadata: Metadata = {
   publisher: "Study Point Akbarnagar",
   alternates: { canonical: "/" },
   manifest: "/manifest.webmanifest",
+  applicationName: "Study Point DPP",
+  appleWebApp: { capable: true, title: "Study Point DPP", statusBarStyle: "default" },
+  icons: { apple: "/pwa-icon/192" },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
   openGraph: {
     type: "website",
@@ -82,6 +86,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
         {children}
+        <InstallApp />
       </body>
     </html>
   );

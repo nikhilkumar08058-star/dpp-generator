@@ -1,0 +1,35 @@
+// Install app (PWA) jaanch: manifest, icon, offline niyam, Install button.
+const fs = require("fs");
+const assert = require("assert");
+
+const manifest = JSON.parse(fs.readFileSync("public/manifest.webmanifest", "utf8"));
+assert.strictEqual(manifest.name, "Study Point DPP");
+assert.strictEqual(manifest.short_name, "Study Point DPP");
+assert.strictEqual(manifest.display, "standalone");
+assert.strictEqual(manifest.start_url, "/");
+assert.strictEqual(manifest.scope, "/");
+const sizes = manifest.icons.map((i) => `${i.sizes}:${i.purpose}:${i.type}`);
+assert.ok(sizes.includes("192x192:any:image/png"), sizes.join(","));
+assert.ok(sizes.includes("512x512:any:image/png"), sizes.join(","));
+assert.ok(sizes.includes("512x512:maskable:image/png"), sizes.join(","));
+
+const sw = fs.readFileSync("public/sw.js", "utf8");
+assert.ok(sw.includes('url.pathname.startsWith("/api/")'), "api cache nahi hona chahiye");
+assert.ok(sw.includes('event.request.mode === "navigate"'), "page network-first");
+assert.ok(sw.includes("caches.match"), "offline fallback");
+
+const install = fs.readFileSync("components/InstallApp.tsx", "utf8");
+assert.ok(install.includes("beforeinstallprompt"));
+assert.ok(install.includes('navigator.serviceWorker.register("/sw.js")'));
+assert.ok(install.includes("Install app"));
+
+const layout = fs.readFileSync("app/layout.tsx", "utf8");
+assert.ok(layout.includes('manifest: "/manifest.webmanifest"'));
+assert.ok(layout.includes("<InstallApp />"));
+assert.ok(layout.includes("appleWebApp"));
+
+const icon = fs.readFileSync("app/pwa-icon/[size]/route.tsx", "utf8");
+assert.ok(icon.includes("DEFAULT_LOGO_DATA_URL"), "icon Study Point logo se");
+assert.ok(icon.includes("ImageResponse"));
+
+console.log("pwa-test pass: manifest Study Point DPP, 192/512/maskable PNG icon, offline network-first, Install button");
