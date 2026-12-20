@@ -114,8 +114,8 @@ ${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
 2. सिर्फ digit/number/नाम बदल कर वही सवाल दोबारा नहीं — ये रटा है, मना है। हर सवाल का ANGLE अलग हो।
 3. Angle सिर्फ इनमें से चुनो, लगातार दो सवाल एक angle के न हों: ${ANGLE_LIST}।
 4. भाषा: textHi सिर्फ देवनागरी अक्षर में आसान बोली वाली हिंदी — Roman Hindi बिल्कुल मना है, ऐसा सवाल reject हो जाएगा। किताबी शब्द नहीं (जैसे पुस्तक/उपग्रह नहीं)। textEn आसान English में वही सवाल।
-5. साफ format: कोई underline, bold निशान, LaTeX, $ या अजीब चिह्न नहीं। घात को x^2, वर्गमूल को √ ऐसे लिखो।
-6. हर सवाल का एक ही पक्का जवाब हो। MCQ के 4 विकल्प अलग-अलग, जवाब उनमें से एक (answer में विकल्प का पूरा रूप लिखो, अक्षर नहीं)।
+5. साफ format: कोई underline, bold निशान, LaTeX, $ या अजीब चिह्न नहीं। ये Maths का DPP है — सारे गणित के निशान बच्चों वाले रूप में लिखो: घात ऊपर छोटी (2⁵, x²), वर्गमूल √139, गुणा ×, भाग ÷, भिन्न सही रूप में (⁷⁄₈ जैसा)। Computer language बिल्कुल नहीं — 2^5, sqrt(), * गुणा, / वाला भिन्न कभी मत लिखो।
+6. हर सवाल का एक ही पक्का जवाब हो। MCQ के 4 विकल्प अलग-अलग, जवाब उनमें से एक (answer में विकल्प का पूरा रूप लिखो, अक्षर नहीं)। विकल्प समझदारी वाले और मुमकिन हों — digit बदल-बदल कर अजीब विकल्प बिल्कुल नहीं। "12 और 12 के बीच", "22 और 12 के बीच" (उल्टा क्रम), HCF/LCM 0, ऋणात्मक लंबाई जैसा नामुमकिन विकल्प कभी नहीं। हर गलत विकल्प भी ऐसा हो जो बच्चा सच में सोच सकता है (पास की संख्या, आम गलती), भरने वाला विकल्प ("इनमें से कोई नहीं" आदि) नहीं।
 7. solutionHi में छोटा साफ हल (2-4 line), जवाब तक का रास्ता, देवनागरी में।
 8. सवाल किताब (RD Sharma) की तरह साफ और सीधा हो — जैसे किताब में होता है। Concept वही रहे, हर सवाल का angle अलग हो, और हर सवाल में एक छोटी सी trick छिपी रहे ताकि बच्चे की सोच धीरे-धीरे बने। Angle बदलना मतलब अजीबोगरीब तरीके से पूछना नहीं है।
 9. बच्चा उसी class का है — सवाल उसके दिमाग के हिसाब से हो, student-friendly रहे। सवाल देखकर बच्चा डरे नहीं। भाषा आसान, एक सवाल में एक ही काम, सवाल छोटा (1-3 line) रखो — लंबा, घुमावदार या अजीब सवाल बिल्कुल नहीं।
@@ -137,7 +137,7 @@ async function verifyDrafts(drafts: AiDraft[]): Promise<AiDraft[]> {
     const batch = drafts.slice(i, i + 8);
     const list = batch.map((d, j) =>
       `${j + 1}. [${d.type}] ${d.textHi}${d.options ? ` Vikalp: ${d.options.join(" | ")}` : ""} — Diya jawab: ${d.answer}`).join("\n");
-    const prompt = `Tum ek sakht Maths checker ho. Har sawal ko KHUD hal karke dekho ki diya jawab sahi hai ya nahi, sawal saaf hai ya nahi, MCQ me ek hi vikalp sahi hai ya nahi. Galat, aadha, ya do jawab wala sawal fail karo. Lamba, ajeebogareeb, bachche ko darane wala, usi class ke level se upar ka, ya sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) wala sawal bhi fail karo — sawal book ki tarah saaf, chhota aur student-friendly hona chahiye.
+    const prompt = `Tum ek sakht Maths checker ho. Har sawal ko KHUD hal karke dekho ki diya jawab sahi hai ya nahi, sawal saaf hai ya nahi, MCQ me ek hi vikalp sahi hai ya nahi. MCQ ke chaaro vikalp bhi jaancho: sab alag hon, samajh aane layak hon, na-mumkin bilkul na hon — jaise "12 aur 12 ke beech", "22 aur 12 ke beech" ulta kram, HCF/LCM 0, rinatmak lambai, ya digit badal-badal kar banaya ajeeb vikalp ho to sawal fail karo. Galat, aadha, ya do jawab wala sawal fail karo. Computer wale ganit nishan (2^5, sqrt(), * guna, / wala bhinn) wala sawal bhi fail karo — nishan bachcho wale roop me hon: power upar chhoti, √, ×, ÷, bhinn sahi roop me. Lamba, ajeebogareeb, bachche ko darane wala, usi class ke level se upar ka, ya sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) wala sawal bhi fail karo — sawal book ki tarah saaf, chhota aur student-friendly hona chahiye.
 Sawal:\n${list}\n
 Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
     const parsed = await geminiJson(prompt, undefined, 1500) as

@@ -19,9 +19,16 @@ for (const s of [
   'sendGaltiReport',
 ]) assert(page.includes(s), `preview hissa: ${s}`);
 
-// Preview download button se pehle aaye (download tab me).
+// Download button preview ke upar bhi aur neeche bhi (Manish 20 Dec
+// raat: lamba preview scroll karke button nahi mil raha tha/download
+// click par nahi ho raha tha). PDF preview khulte hi peeche taiyaar
+// hota hai, button seedha download link banta hai.
 const previewAt = page.indexOf('previewBlock(lastMade.dpp');
-const downloadAt = page.indexOf('lastMade.fallbackUrl && !lastMade.pdfError');
-assert(previewAt > 0 && downloadAt > previewAt, 'preview pehle, download baad me');
+const firstBtn = page.indexOf('lastMade.fallbackUrl && !lastMade.pdfError');
+const lastBtn = page.lastIndexOf('lastMade.fallbackUrl && !lastMade.pdfError');
+assert(firstBtn > 0 && firstBtn < previewAt && lastBtn > previewAt,
+  'download button preview ke upar aur neeche dono');
+assert(page.includes('pdfPrepareKeyRef') && page.includes('PDF taiyaar ho raha hai'),
+  'PDF peeche taiyaar hone ka hissa hai');
 
-console.log('preview-test: PASS (preview pehle, galti-batao, sawal-badlo, History Dekho)');
+console.log('preview-test: PASS (preview + upar/neeche download, PDF taiyaar, galti-batao, sawal-badlo)');

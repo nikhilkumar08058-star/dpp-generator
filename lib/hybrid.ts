@@ -8,6 +8,7 @@ import { fingerprint, semanticSimilarity, structuralKey } from "./duplicates";
 import { DIRECTIONS, type Direction } from "./direction";
 import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
+import { mcqOptionsProblem } from "./mcqOptions";
 
 export const HYBRID_LEVELS: LevelKey[] = ["basic", "moderate", "advance", "olympiad"];
 export const HYBRID_DIFFICULTY: Record<LevelKey, Difficulty> = {
@@ -78,10 +79,13 @@ export function cleanDraft(raw: unknown): AiDraft | null {
       const letter = answer.replace(/[().\s]/g, "").toLowerCase();
       const idx = "abcd".indexOf(letter);
       if (idx < 0 || letter.length !== 1) return null;
+      if (mcqOptionsProblem(options, options[idx])) return null;
       return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 1200)),
         options, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined };
     }
   }
+  // Na-mumkin vikalp wala AI sawal bank me nahi (sawal 37 wali galti).
+  if (type === "mcq" && mcqOptionsProblem(options, answer)) return null;
   return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 1200)),
     options, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined };
 }

@@ -8,6 +8,8 @@
 import type { Question } from "./types";
 import { extractLogoColor, NAVY } from "./logoColor";
 import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
+import { mathHtml } from "./mathText";
+export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -216,7 +218,7 @@ function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout): stri
     for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
       if (i >= questions.length) break;
-      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${esc(answerText(questions[i]))}</div>`);
+      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${mathHtml(answerText(questions[i]))}</div>`);
     }
     cols.push(`<div style="flex:1;min-width:0;">${items.join("")}</div>`);
   }
@@ -291,18 +293,18 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // MCQ me sawal number + sirf sahi option, subjective me sawal
   // number + uske bagal me jawab. Na sawal, na hal, na kuch aur.
   if (answerKey) {
-    const ans = esc(answerText(q));
+    const ans = mathHtml(answerText(q));
     return `<div style="margin-bottom:10px;"><strong>${i + 1}.</strong> ${ans}</div>`;
   }
   const options = q.type === "mcq" && q.options
     ? `<div style="margin:4px 0 0 28px;">${q.options.map((o, j) =>
-        `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${esc(cleanOptionText(o))}</span>`).join("")}</div>`
+        `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${mathHtml(cleanOptionText(o))}</span>`).join("")}</div>`
     : "";
   const key = "";
   // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
   const marksTag = opts.paperType === "test" && q.marks
     ? `<span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
-  return `<div style="margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${esc(cleanQuestionText(opts.language === "en" && q.textEn ? q.textEn : q.textHi))}</div>${marksTag}</div>${options}${key}</div>`;
+  return `<div style="margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(cleanQuestionText(opts.language === "en" && q.textEn ? q.textEn : q.textHi))}</div>${marksTag}</div>${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }
@@ -565,7 +567,7 @@ export async function buildDppPdf(args: {
   filename: string;
 } & PaperOptions): Promise<DppPdfResult> {
   try {
-    return await buildOnce(args, 1.5, 0.82);
+    return await buildOnce(args, 1.3, 0.8);
   } catch (first) {
     // Page-fit ka jawab pakka hai — halke scale par wahi hisaab
     // dobara chalane se sirf samay barbaad hota tha.

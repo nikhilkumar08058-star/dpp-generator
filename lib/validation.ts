@@ -1,6 +1,7 @@
 import type { Question, ValidationReport, ValidationCheck } from "./types";
 import { checkDuplicate } from "./duplicates";
 import { topicById } from "./syllabus";
+import { mcqOptionsProblem } from "./mcqOptions";
 
 // Validation pipeline (blueprint §5B): auto-approve ONLY if every mandatory check passes.
 // Any failure / uncertain answer / serious duplicate warning -> quarantined, never bypassed.
@@ -24,8 +25,9 @@ export function validateQuestion(
   checks.push({ name: "text_quality", passed: q.textHi.trim().length >= 25 && !/lorem|TODO|XXX/i.test(q.textHi),
     detail: "Sawal ka text poora aur saaf" });
   if (q.type === "mcq") {
-    const ok = !!q.options && q.options.length === 4 && new Set(q.options).size === 4 && q.options.includes(q.answer);
-    checks.push({ name: "mcq_options", passed: ok, detail: ok ? "4 alag vikalp, jawab unme hai" : "MCQ vikalp galat hain" });
+    const problem = mcqOptionsProblem(q.options, q.answer);
+    checks.push({ name: "mcq_options", passed: !problem,
+      detail: problem ?? "4 alag samajhdari wale vikalp, jawab unme hai" });
   }
   // In-app math verification: numeric answers must be finite numbers / simple fractions.
   const numeric = /^-?\d+(\.\d+)?(\/\d+)?$/.test(q.answer.trim());

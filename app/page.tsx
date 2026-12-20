@@ -20,6 +20,8 @@ import { STANDARD_CLASSES, classDisplayName, createCustomClass,
   customClassNameError, deleteCustomClass, isCustomClassId,
   loadCustomClasses, type CustomClass } from "@/lib/customClasses";
 import { rotateDirections } from "@/lib/direction";
+import { questionOptionsOk } from "@/lib/mcqOptions";
+import { mathPlain } from "@/lib/mathText";
 import dynamic from "next/dynamic";
 import type { SessionInfo } from "@/lib/db";
 import type { FeedbackRow } from "@/lib/feedback";
@@ -73,6 +75,12 @@ export default function Home() {
   const readyRef = useRef<HTMLDivElement | null>(null);
   const downloadRef = useRef<HTMLElement | null>(null);
   const [pdfBusy, setPdfBusy] = useState<"dpp" | "key" | "">("");
+  // Preview khulte hi PDF peeche taiyaar (Manish 20 Dec raat: download
+  // click par nahi ho raha tha — click ke baad lamba build chalta tha
+  // aur phone auto-download rok deta tha). Taiyaar PDF ka button seedha
+  // link hoga, click = turant download.
+  const [pdfPreparing, setPdfPreparing] = useState(false);
+  const pdfPrepareKeyRef = useRef("");
   // Preview me galti/sudhar (Manish 20 Dec): sawal badlo + galti batao.
   const [replaceBusy, setReplaceBusy] = useState<number | null>(null);
   const [galtiText, setGaltiText] = useState("");
@@ -974,7 +982,7 @@ export default function Home() {
         const { seg, sub, lv } = flat[i];
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
         const bankPool = state.bank.filter((q) => q.source === "gemini"
-          && q.status === "approved" && q.hybridLevel === lv.key
+          && q.status === "approved" && questionOptionsOk(q) && q.hybridLevel === lv.key
           && q.hybridClassNo === builderClass
           && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
           && (q.chapterId === seg.chapterId
@@ -992,7 +1000,7 @@ export default function Home() {
         if (fromBank.length < lv.count && sub?.topicId.startsWith("chapter-fallback:")) {
           const have = new Set(fromBank.map((q) => q.id));
           const chapterPool = state.bank.filter((q) => q.source === "gemini"
-            && q.status === "approved" && q.hybridLevel === lv.key
+            && q.status === "approved" && questionOptionsOk(q) && q.hybridLevel === lv.key
             && q.hybridClassNo === builderClass
             && !usedThisSession.has(q.id) && !pickedIds.has(q.id) && !have.has(q.id)
             && (q.chapterId === seg.chapterId
@@ -1136,8 +1144,7 @@ export default function Home() {
     const n = (e as { pageFitPages?: number })?.pageFitPages;
     return Number.isInteger(n) && (n as number) >= 1 ? n : undefined;
   };
-  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string } = {}, dpp?: Dpp, pagesOverride?: number) {
-    setFlow({ stage: "pdf", title });
+  async function buildPdfFor(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string } = {}, dpp?: Dpp, pagesOverride?: number) {
     const pdf = await import("@/lib/pdf");
     // Paper ka prakar/marks/time usi paper ke record se — purana Test
     // Paper dobara download ho to bhi wahi kul marks/time chhape.
@@ -1154,6 +1161,11 @@ export default function Home() {
       title, questions: qs, answerKey, ...opts, ...meta,
       filename: pdf.dppPdfFilename(title, answerKey, opts.paperType),
     });
+    return { pdf, result };
+  }
+  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string } = {}, dpp?: Dpp, pagesOverride?: number) {
+    setFlow({ stage: "pdf", title });
+    const { pdf, result } = await buildPdfFor(title, qs, answerKey, meta, dpp, pagesOverride);
     if (flowUrlRef.current) URL.revokeObjectURL(flowUrlRef.current);
     const url = pdf.triggerPdfDownload(result);
     flowUrlRef.current = url;
@@ -1173,7 +1185,7 @@ export default function Home() {
     try {
       const inDpp = new Set(questions.map((q) => q.id));
       const pool = state.bank.filter((q) => q.status === "approved"
-        && q.type === old.type && !inDpp.has(q.id)
+        && questionOptionsOk(q) && q.type === old.type && !inDpp.has(q.id)
         && (q.chapterId === old.chapterId
           || (old.hybridChapterName && q.hybridChapterName === old.hybridChapterName)))
         .sort((a, b) => Math.abs(a.difficulty - old.difficulty)
@@ -1278,7 +1290,7 @@ export default function Home() {
             <div key={q.id} className="flex items-center gap-2 rounded-lg border px-2 py-1"
               style={{ borderColor: "#DCE6F5" }}>
               <span className="min-w-0 flex-1 truncate text-sm">
-                <strong>{i + 1}.</strong> {(q.textHi || q.textEn).slice(0, 90)}</span>
+                <strong>{i + 1}.</strong> {mathPlain((q.textHi || q.textEn).slice(0, 90))}</span>
               <button type="button" className="btn-ghost shrink-0 px-3 py-2 text-sm font-black"
                 disabled={replaceBusy !== null}
                 onClick={() => { void replaceQuestionInDpp(dpp, questions, i); }}>
@@ -1421,6 +1433,39 @@ export default function Home() {
     }
     setPdfBusy("");
   }
+
+  // Preview/download page khulte hi DPP PDF peeche taiyaar karo, taaki
+  // bada button seedha download link bane — click par turant download,
+  // lamba intezaar aur phone ki auto-download rok dono khatm.
+  // Sawal badle to purana taiyaar PDF hata kar naya taiyaar hoga.
+  useEffect(() => {
+    if (tab !== "download" || !lastMade || lastMade.fallbackUrl
+      || lastMade.pdfError || pdfBusy) return;
+    const pages = latestGetPages() ?? lastMade.dpp.config.targetPages;
+    const key = `${lastMade.dpp.id}|${lastMade.questions.map((q) => q.id).join(",")}|${pages ?? ""}`;
+    if (pdfPrepareKeyRef.current === key) return;
+    pdfPrepareKeyRef.current = key;
+    const dpp = lastMade.dpp, qs = lastMade.questions;
+    setPdfPreparing(true);
+    void (async () => {
+      try {
+        const { result } = await buildPdfFor(dpp.title, qs, false, metaForDpp(dpp), dpp, pages);
+        if (flowUrlRef.current) URL.revokeObjectURL(flowUrlRef.current);
+        const url = URL.createObjectURL(result.blob);
+        flowUrlRef.current = url;
+        setLastMade((prev) => prev && prev.dpp.id === dpp.id
+          && prev.questions.map((q) => q.id).join(",") === qs.map((q) => q.id).join(",")
+          ? { ...prev, fallbackUrl: url, fallbackName: result.filename,
+              pdfInfo: `${result.pages} page · ${(result.size / 1024 / 1024).toFixed(1)} MB`,
+              pdfError: undefined, pageFitPages: undefined }
+          : prev);
+      } catch (e) {
+        setLastMade((prev) => prev && prev.dpp.id === dpp.id
+          ? { ...prev, pdfError: friendlyError(e), pageFitPages: pageFitOf(e) } : prev);
+      } finally { setPdfPreparing(false); }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, lastMade?.dpp.id, lastMade?.questions, lastMade?.fallbackUrl, lastMade?.pdfError, pdfBusy]);
 
   // Every chapter has DPP at 3 levels + Mixed (all levels together).
   const DIFFICULTY_PRESETS: Record<string, Record<Difficulty, number>> = {
@@ -1824,7 +1869,7 @@ export default function Home() {
             <p className="font-semibold text-slate-600">
               {lastMade.questions.length} {L("questions","sawal")}
               {lastMade.pdfInfo ? ` · PDF ${lastMade.pdfInfo}` : ""}
-              {lastMade.fallbackUrl ? L(" · Download has started on your phone"," · Phone me download shuru ho gaya hai") : ""}</p>
+              {lastMade.fallbackUrl ? L(" · PDF ready — tap the yellow button to download"," · PDF taiyaar hai — peela button dabate hi download hoga") : pdfPreparing ? L(" · PDF is getting ready…"," · PDF taiyaar ho raha hai…") : ""}</p>
             {lastMade.recordNote && (
               <p className="text-sm font-semibold text-slate-500">
                 {lastMade.recordNote}</p>
@@ -1841,15 +1886,30 @@ export default function Home() {
                 {pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
                   : `⬇ ${L(`Make this DPP in ${lastMade.pageFitPages} pages`,`Yahi DPP ${lastMade.pageFitPages} page par banao`)}`}</button>
             )}
-            {previewBlock(lastMade.dpp, lastMade.questions, true)}
+            {/* Download button preview ke UPAR bhi — lamba preview scroll
+                kiye bina mile. PDF taiyaar ho to seedha link (click =
+                turant download), taiyaar ho raha ho to saaf likha aaye. */}
             {lastMade.fallbackUrl && !lastMade.pdfError ? (
               <a href={lastMade.fallbackUrl} download={lastMade.fallbackName}
-                className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl">
+                className="btn-gold flex w-full py-6 text-2xl font-black sm:text-3xl">
                 ⬇ {L("Download DPP PDF","DPP PDF download karo")}</a>
             ) : (
               <button className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl"
-                disabled={Boolean(pdfBusy)} onClick={() => { void downloadLastMade(false); }}>
-                {pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
+                disabled={Boolean(pdfBusy) || pdfPreparing} onClick={() => { void downloadLastMade(false); }}>
+                {pdfPreparing ? `⏳ ${L("PDF is getting ready… one moment","PDF taiyaar ho raha hai… ek pal ruko")}`
+                  : pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
+                  : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
+            )}
+            {previewBlock(lastMade.dpp, lastMade.questions, true)}
+            {lastMade.fallbackUrl && !lastMade.pdfError ? (
+              <a href={lastMade.fallbackUrl} download={lastMade.fallbackName}
+                className="btn-gold flex w-full py-6 text-2xl font-black sm:text-3xl">
+                ⬇ {L("Download DPP PDF","DPP PDF download karo")}</a>
+            ) : (
+              <button className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl"
+                disabled={Boolean(pdfBusy) || pdfPreparing} onClick={() => { void downloadLastMade(false); }}>
+                {pdfPreparing ? `⏳ ${L("PDF is getting ready… one moment","PDF taiyaar ho raha hai… ek pal ruko")}`
+                  : pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
                   : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
             )}
             <p className="text-slate-600">{L(
@@ -2173,7 +2233,7 @@ export default function Home() {
                   "If the download did not start, tap this big button:",
                   "Agar download shuru nahi hua, to ye bada button dabao:")}</p>
                 <a href={flow.fallbackUrl} download={flow.fallbackName}
-                  className="btn-gold mt-2 w-full py-4 text-xl font-black">
+                  className="btn-gold mt-2 flex w-full py-4 text-xl font-black">
                   ⬇ {L("Tap here to download PDF","PDF yahan dabakar download karo")}</a>
                 <button className="btn-primary mt-3 w-full py-3 text-lg"
                   onClick={() => { setFlow(null); void downloadPdf(true); }}>

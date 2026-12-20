@@ -1,11 +1,25 @@
 import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
+import { mathSegments } from "@/lib/mathText";
 import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
 // Header English; sawal teacher ki bhasha me.
+// Power upar chhota (2^5 -> 2 ke upar 5), PDF jaisa hi roop preview me.
+function MathText({ text }: { text: string }) {
+  return <>{mathSegments(text).map((seg, i) => seg.kind === "normal"
+    ? <span key={i}>{seg.text}</span>
+    : seg.kind === "fraction"
+      ? <span key={i} style={{ display: "inline-block", verticalAlign: "middle", textAlign: "center", margin: "0 2px" }}>
+          <span style={{ display: "block", fontSize: "0.72em", lineHeight: 1.15, padding: "0 4px", borderBottom: "1.5px solid #000" }}>{seg.text}</span>
+          <span style={{ display: "block", fontSize: "0.72em", lineHeight: 1.15, padding: "0 4px" }}>{seg.den}</span>
+        </span>
+      : seg.kind === "sup"
+        ? <sup key={i} style={{ fontSize: "0.72em" }}>{seg.text}</sup>
+        : <sub key={i} style={{ fontSize: "0.72em" }}>{seg.text}</sub>)}</>;
+}
 export function PrintPaper({ title, questions, answerKey = false, options = {} }: {
   title: string; questions: Question[]; answerKey?: boolean; options?: PaperOptions;
 }) {
@@ -43,7 +57,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
             <div key={c} style={{ flex: 1, minWidth: 0 }}>
               {questions.slice(c * rows, (c + 1) * rows).map((q, r) => (
                 <p key={q.id} style={{ marginBottom: layout.gap, overflowWrap: "break-word" }}>
-                  <strong>{c * rows + r + 1}.</strong> {answerText(q)}
+                  <strong>{c * rows + r + 1}.</strong> <MathText text={answerText(q)} />
                 </p>
               ))}
             </div>
@@ -94,12 +108,12 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       {questions.map((q, i) => (
         <div key={q.id} className="print-q">
           <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
-            <p><strong>{i + 1}.</strong> {cleanQuestionText(en && q.textEn ? q.textEn : q.textHi)}</p>
+            <p><strong>{i + 1}.</strong> <MathText text={cleanQuestionText(en && q.textEn ? q.textEn : q.textHi)} /></p>
             {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
               [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
           </div>
           {q.type === "mcq" && q.options && (
-            <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) {cleanOptionText(o)}</span>)}</p>
+            <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={cleanOptionText(o)} /></span>)}</p>
           )}
         </div>
       ))}

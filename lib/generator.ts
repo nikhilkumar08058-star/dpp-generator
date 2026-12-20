@@ -14,6 +14,7 @@ import { THINKING_EXTRA_I } from "./thinking-extra-i";
 import { CLASS_TEMPLATES } from "./classes";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
 import { applyVariantTransform } from "./variant";
+import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible } from "./mcqOptions";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -1878,9 +1879,19 @@ export function generateQuestions(args: {
       // options), non-numeric drafts are skipped while MCQ is forced.
       const forceMcq = mcqStillNeeded > 0 && slotsLeft <= mcqStillNeeded;
       // Pure MCQ pakka: har jawab MCQ ban sakta hai — numeric par number
-      // wale vikalp, baaki par jawab se bane alag vikalp.
-      const isMcq = mcqMade < mcqTarget
+      // wale vikalp, baaki par jawab se bane samajhdari wale vikalp
+      // (lib/mcqOptions: na-mumkin vikalp kabhi nahi, sawal 37 wali galti).
+      let isMcq = mcqMade < mcqTarget
         && (forceMcq || r() < mcqStillNeeded / Math.max(1, slotsLeft));
+      const mcqOptions = isMcq ? shuffle(r, [draft.answer,
+        ...(numMatch ? makeNumericDistractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
+          : makeAnswerDistractors(draft.answer))]) : undefined;
+      if (isMcq && !mcqOptionsSensible(mcqOptions, draft.answer)) {
+        // Saaf 4 vikalp nahi bane: MCQ majboori ho to dusra template try
+        // karo, warna ye sawal pen-solve bane — bekaar vikalp nahi ghusega.
+        if (forceMcq) continue;
+        isMcq = false;
+      }
       const base: Omit<Question, "validation" | "status"> = {
         id: `Q-${Date.now().toString(36)}-${++counter}`,
         chapterId: chapter.id, topicId: draft.topicId, layer: topic.layer,
@@ -1889,9 +1900,7 @@ export function generateQuestions(args: {
         solutionHi: draft.solutionHi, solutionEn: draft.solutionEn, source: "template",
         fingerprint: fingerprint(draft.textHi), structuralKey: structuralKey(draft.textHi, draft.topicId),
         createdAt: new Date().toISOString(), usedInDppIds: [],
-        ...(isMcq ? { options: shuffle(r, [draft.answer,
-          ...(numMatch ? distractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
-            : answerDistractors(draft.answer))]) } : {}),
+        ...(isMcq ? { options: mcqOptions } : {}),
       };
       const explicitTopic = Boolean(topicIds?.includes(draft.topicId));
       const noCoreChapter = !chapter.topics.some((t) => t.commonCore);
@@ -1940,25 +1949,6 @@ function templatePatternKey(tpl: Template): string {
   let hit = templatePatternCache.get(tpl);
   if (!hit) { const d = tpl(rng(999), 3); hit = structuralKey(d.textHi, d.topicId); templatePatternCache.set(tpl, hit); }
   return hit;
-}
-function answerDistractors(ans: string): string[] {
-  const out: string[] = [];
-  const push = (x: string) => { if (x && x !== ans && !out.includes(x) && out.length < 3) out.push(x); };
-  const num = ans.match(/-?\d+(?:\.\d+)?/);
-  if (num) { const v = Number(num[0]);
-    for (const dv of [v + 1, v - 1, v * 2, v + 2, v - 2, v + 10]) push(ans.replace(num[0], String(dv)));
-  }
-  for (const s of [`${ans} nahi`, "Inme se koi nahi", "Dono sahi hain", "Pata nahi chal sakta"]) push(s);
-  return out.slice(0, 3);
-}
-function distractors(n: number): string[] {
-  const out: string[] = [];
-  for (const v of [n + 1, n - 1, n * 2, n + 2, n - 2, n + 10, Math.abs(n) + 3]) {
-    const s = String(v);
-    if (s !== String(n) && !out.includes(s)) out.push(s);
-    if (out.length === 3) break;
-  }
-  return out;
 }
 function shuffle<T>(r: R, arr: T[]): T[] {
   const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a;
