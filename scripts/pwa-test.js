@@ -30,7 +30,10 @@ assert.ok(!install.includes("dpp-install-dismissed"), "band karke hamesha gayab 
 assert.ok(install.includes("setShowSteps(true)"), "prompt na ho to step dikhen");
 assert.ok(install.includes("⋮ menu"), "menu wala step saaf likha");
 assert.ok(install.includes("Add to Home screen"), "Add to Home screen step");
-assert.ok(install.includes("z-[65]"), "Talk Me/neeche hisso ke upar dikhe");
+assert.ok(install.includes("zIndex: 95"), "Talk Me/neeche hisso ke upar dikhe");
+assert.ok(install.includes("calc(88px"), "bottom-nav ke upar, kata na ho");
+assert.ok(install.includes("whiteSpace: \"nowrap\""), "button text kata na ho");
+assert.ok(install.includes("minWidth: 150"), "button poora chauda dikhe");
 
 const layout = fs.readFileSync("app/layout.tsx", "utf8");
 assert.ok(layout.includes('manifest: "/manifest.webmanifest"'));

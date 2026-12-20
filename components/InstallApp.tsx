@@ -63,9 +63,18 @@ export default function InstallApp() {
   };
 
   return (
-    <div className="fixed bottom-[84px] left-2 z-[65] flex flex-col items-start gap-2 lg:bottom-6 lg:left-6">
+    <div
+      className="flex flex-col items-start gap-2"
+      style={{
+        position: "fixed",
+        left: 12,
+        bottom: "calc(88px + env(safe-area-inset-bottom, 0px))",
+        zIndex: 95,
+        maxWidth: "calc(100vw - 24px)",
+      }}
+    >
       {showSteps && (
-        <div className="w-[min(320px,calc(100vw-16px))] rounded-2xl border-2 border-[#0A2E6E] bg-white p-4 text-[14px] leading-relaxed text-slate-800 shadow-card">
+        <div className="max-h-[55dvh] w-[min(320px,calc(100vw-24px))] overflow-y-auto rounded-2xl border-2 border-[#0A2E6E] bg-white p-4 text-[14px] leading-relaxed text-slate-800 shadow-card">
           <div className="mb-1 flex items-start justify-between gap-2">
             <p className="font-bold text-[#0A2E6E]">App install kaise karein</p>
             <button
@@ -96,8 +105,26 @@ export default function InstallApp() {
       <button
         type="button"
         onClick={onInstallClick}
-        className="rounded-full border-2 border-white px-4 py-2.5 text-[15px] font-bold text-white shadow-card"
-        style={{ background: "#0A2E6E" }}
+        aria-label="Install app"
+        className="shadow-card"
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          minWidth: 150,
+          minHeight: 48,
+          padding: "10px 18px",
+          borderRadius: 999,
+          border: "2px solid #FFD93D",
+          background: "#0A2E6E",
+          color: "#FFFFFF",
+          fontSize: 15,
+          fontWeight: 800,
+          lineHeight: 1.2,
+          whiteSpace: "nowrap",
+          flexShrink: 0,
+        }}
       >
         📲 Install app
       </button>
