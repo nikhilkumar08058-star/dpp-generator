@@ -22,6 +22,15 @@ const install = fs.readFileSync("components/InstallApp.tsx", "utf8");
 assert.ok(install.includes("beforeinstallprompt"));
 assert.ok(install.includes('navigator.serviceWorker.register("/sw.js")'));
 assert.ok(install.includes("Install app"));
+// Button hamesha dikhe: shuru me chhupa nahi, prompt ka wait nahi,
+// band-karke-gayab wala session niyam nahi. Prompt na aaye to step.
+assert.ok(install.includes("useState(false)"), "button shuru se dikhe");
+assert.ok(!install.includes("if (hidden || !promptEvent)"), "prompt bina button gayab na ho");
+assert.ok(!install.includes("dpp-install-dismissed"), "band karke hamesha gayab na ho");
+assert.ok(install.includes("setShowSteps(true)"), "prompt na ho to step dikhen");
+assert.ok(install.includes("⋮ menu"), "menu wala step saaf likha");
+assert.ok(install.includes("Add to Home screen"), "Add to Home screen step");
+assert.ok(install.includes("z-[65]"), "Talk Me/neeche hisso ke upar dikhe");
 
 const layout = fs.readFileSync("app/layout.tsx", "utf8");
 assert.ok(layout.includes('manifest: "/manifest.webmanifest"'));

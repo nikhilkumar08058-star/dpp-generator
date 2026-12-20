@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-// Sirf install-wala hissa: phone Chrome install ki anumati de to
-// chhota "Install app" button dikhe; app pehle se khula ho ya user
-// band kar de to nahi dikhe. Website ka baaki hissa bilkul waisa hi.
+// Install-wala hissa: "Install app" button HAMESHA saaf dikhega
+// (sirf app ke andar khula ho tab nahi). Chrome install ki khabar
+// (beforeinstallprompt) de to dabate hi install khulega; khabar na
+// aaye to saaf step dikhenge ki ⋮ menu se kaise install karein.
+// Website ka baaki hissa bilkul waisa hi.
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: string }>;
@@ -12,7 +14,9 @@ type InstallPromptEvent = Event & {
 
 export default function InstallApp() {
   const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
-  const [hidden, setHidden] = useState(true);
+  const [hidden, setHidden] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
+  const [isIos, setIsIos] = useState(false);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -21,11 +25,14 @@ export default function InstallApp() {
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as { standalone?: boolean }).standalone === true;
-    if (standalone || sessionStorage.getItem("dpp-install-dismissed")) return;
+    if (standalone) {
+      setHidden(true);
+      return;
+    }
+    setIsIos(/iphone|ipad|ipod/i.test(window.navigator.userAgent));
     const onPrompt = (e: Event) => {
       e.preventDefault();
       setPromptEvent(e as InstallPromptEvent);
-      setHidden(false);
     };
     const onInstalled = () => setHidden(true);
     window.addEventListener("beforeinstallprompt", onPrompt);
@@ -36,32 +43,63 @@ export default function InstallApp() {
     };
   }, []);
 
-  if (hidden || !promptEvent) return null;
+  if (hidden) return null;
+
+  const onInstallClick = async () => {
+    if (promptEvent) {
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice.catch(() => null);
+        if (choice?.outcome === "accepted") {
+          setHidden(true);
+          return;
+        }
+      } catch {
+        // install khabar kaam na kare to neeche step dikhao
+      }
+      setPromptEvent(null);
+    }
+    setShowSteps(true);
+  };
 
   return (
-    <div className="fixed bottom-[76px] left-2 z-50 flex items-center gap-1 lg:bottom-6 lg:left-6">
+    <div className="fixed bottom-[84px] left-2 z-[65] flex flex-col items-start gap-2 lg:bottom-6 lg:left-6">
+      {showSteps && (
+        <div className="w-[min(320px,calc(100vw-16px))] rounded-2xl border-2 border-[#0A2E6E] bg-white p-4 text-[14px] leading-relaxed text-slate-800 shadow-card">
+          <div className="mb-1 flex items-start justify-between gap-2">
+            <p className="font-bold text-[#0A2E6E]">App install kaise karein</p>
+            <button
+              type="button"
+              aria-label="Step band karo"
+              onClick={() => setShowSteps(false)}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[14px] font-bold text-slate-600"
+            >
+              ✕
+            </button>
+          </div>
+          {isIos ? (
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>Neeche <b>Share</b> wala button dabao</li>
+              <li><b>Add to Home Screen</b> chuno</li>
+              <li><b>Add</b> dabao — home screen par Study Point DPP ka icon ban jayega</li>
+            </ol>
+          ) : (
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>Ye page <b>Chrome</b> me kholo (WhatsApp ke andar khula hai to pehle Chrome me kholo)</li>
+              <li>Upar <b>⋮ menu</b> dabao</li>
+              <li><b>Install app</b> ya <b>Add to Home screen</b> dabao</li>
+              <li><b>Install</b> par haan karo — home screen par Study Point DPP ka icon ban jayega</li>
+            </ol>
+          )}
+        </div>
+      )}
       <button
         type="button"
-        onClick={async () => {
-          await promptEvent.prompt();
-          await promptEvent.userChoice.catch(() => null);
-          setHidden(true);
-        }}
-        className="rounded-full px-4 py-2 text-[14px] font-bold text-white shadow-card"
+        onClick={onInstallClick}
+        className="rounded-full border-2 border-white px-4 py-2.5 text-[15px] font-bold text-white shadow-card"
         style={{ background: "#0A2E6E" }}
       >
         📲 Install app
-      </button>
-      <button
-        type="button"
-        aria-label="Install button band karo"
-        onClick={() => {
-          sessionStorage.setItem("dpp-install-dismissed", "1");
-          setHidden(true);
-        }}
-        className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[14px] font-bold text-slate-600 shadow-card"
-      >
-        ✕
       </button>
     </div>
   );
