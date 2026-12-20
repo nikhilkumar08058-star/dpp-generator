@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, ty
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
+import { TeachingSection } from "@/components/TeachingSection";
 import { rotateDirections } from "@/lib/direction";
 import dynamic from "next/dynamic";
 import type { SessionInfo } from "@/lib/db";
@@ -903,6 +904,10 @@ export default function Home() {
             <select className="input mt-1" value={progressClass} onChange={(e) => setProgressClass(Number(e.target.value))}>
               {[3,4,5,6,7,8,9,10].map((cls) => <option key={cls} value={cls}>Class {cls}{cls >= 6 ? " — RD Sharma" : " — NCERT"}</option>)}
             </select></label>
+          <TeachingSection lang={lang} cls={progressClass}
+            existing={chaptersOfClass(progressClass).map((c) => ({
+              chapter: `${L("Chapter","Chapter")} ${c.biharNo}: ${c.nameEn}`,
+              topics: c.topics.map((t) => t.nameEn) }))} />
           {chaptersOfClass(progressClass).map((c) => (
             <div key={c.id} className="card">
               <h3 className="font-bold text-brand">{L("Chapter","Chapter")} {c.biharNo}: {c.nameEn} <span className="font-normal text-slate-500">({c.source ?? "NCERT"} · {c.topics.length} {L("sub-topics","sub-topic")})</span></h3>
