@@ -89,8 +89,10 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>): string {
     .map((t, i) => `${i + 1}. ${String(t).slice(0, 160)}`).join("\n");
   // Prompt Devanagari me hai taaki sawal bhi Devanagari me banein
   // (Roman prompt par model Roman Hindi sawal de raha tha — live test).
+  const classLabel = body.className?.trim() || `Class ${body.classNo ?? 10}`;
   return `तुम एक गणित अध्यापक के लिए DPP (रोज़ का अभ्यास) के सवाल बनाने वाले हो।
-${body.className?.trim() || `Class ${body.classNo ?? 10}`}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
+सबसे पहली और स्थायी (permanent) primary शर्त: पहले class समझो — ये paper ${classLabel} के बच्चे के लिए बन रहा है। हर सवाल उसी class के level पर बने: उसी class के concept पर IIT foundation / Olympiad / tricky सोच वाला सवाल, concept वही और हर सवाल का angle अलग। Class को देखते हुए सवाल student-friendly हो — बच्चे की सोच build up करनी है, डराना नहीं है। ऊपर की class का topic, भाषा या कठिनाई बिल्कुल नहीं, चाहे level advance/olympiad ही क्यों न हो।
+${classLabel}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
 ${body.mode === "photo"
   ? "साथ में class की photo है — उसे पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है। उसी concept/pattern पर अपने नए सवाल बनाओ।"
   : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ (photo पहले आ चुकी है, ये bank भरने के लिए है)।"}
@@ -103,8 +105,8 @@ ${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
 कुल ${total} सवाल बनाओ, level का हिसाब बिल्कुल ये:
 - basic: ${want.basic} सवाल (नींव, सीधा पर सोच वाला)
 - moderate: ${want.moderate} सवाल (board level)
-- advance: ${want.advance} सवाल (गहरा angle, दो concept जुड़े)
-- olympiad: ${want.olympiad} सवाल (Olympiad/IIT नींव, दो-तीन concept जुड़े, सबसे गहरा)
+- advance: ${want.advance} सवाल (एक कदम गहरा angle, पर उसी class के level में)
+- olympiad: ${want.olympiad} सवाल (सोच वाला, पर concept उसी class/chapter का ही — ऊपर की class का topic बिल्कुल नहीं)
 हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो।
 
 सख्त नियम:
@@ -115,6 +117,10 @@ ${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
 5. साफ format: कोई underline, bold निशान, LaTeX, $ या अजीब चिह्न नहीं। घात को x^2, वर्गमूल को √ ऐसे लिखो।
 6. हर सवाल का एक ही पक्का जवाब हो। MCQ के 4 विकल्प अलग-अलग, जवाब उनमें से एक (answer में विकल्प का पूरा रूप लिखो, अक्षर नहीं)।
 7. solutionHi में छोटा साफ हल (2-4 line), जवाब तक का रास्ता, देवनागरी में।
+8. सवाल किताब (RD Sharma) की तरह साफ और सीधा हो — जैसे किताब में होता है। Concept वही रहे, हर सवाल का angle अलग हो, और हर सवाल में एक छोटी सी trick छिपी रहे ताकि बच्चे की सोच धीरे-धीरे बने। Angle बदलना मतलब अजीबोगरीब तरीके से पूछना नहीं है।
+9. बच्चा उसी class का है — सवाल उसके दिमाग के हिसाब से हो, student-friendly रहे। सवाल देखकर बच्चा डरे नहीं। भाषा आसान, एक सवाल में एक ही काम, सवाल छोटा (1-3 line) रखो — लंबा, घुमावदार या अजीब सवाल बिल्कुल नहीं।
+10. कठिनाई धीरे-धीरे बढ़े — पहले आसान, फिर एक कदम कठिन, बच्चे को पता भी न चले कब high level आ गया। Paper ऐसा बिल्कुल न लगे जैसे ऊपर की class (जैसे Class 12) का paper दे दिया हो; level कितना भी ऊँचा हो, concept और भाषा उसी class की रहे।
+11. Level का नाम सवाल के text में कभी मत लिखो — basic/moderate/advance/olympiad/enrichment/उन्नत जैसा कोई tag या शब्द सवाल में नहीं आएगा। Level सिर्फ JSON के "level" खाने में रहेगा, बच्चे को paper पर कभी नहीं दिखेगा।
 ${avoid ? `\nये सवाल bank में पहले से हैं — इन जैसा (digit बदला भी) बिल्कुल मत बनाओ:\n${avoid}` : ""}
 
 जवाब सिर्फ इस JSON में दो, बाहर कुछ नहीं:
@@ -131,7 +137,7 @@ async function verifyDrafts(drafts: AiDraft[]): Promise<AiDraft[]> {
     const batch = drafts.slice(i, i + 8);
     const list = batch.map((d, j) =>
       `${j + 1}. [${d.type}] ${d.textHi}${d.options ? ` Vikalp: ${d.options.join(" | ")}` : ""} — Diya jawab: ${d.answer}`).join("\n");
-    const prompt = `Tum ek sakht Maths checker ho. Har sawal ko KHUD hal karke dekho ki diya jawab sahi hai ya nahi, sawal saaf hai ya nahi, MCQ me ek hi vikalp sahi hai ya nahi. Galat, aadha, ya do jawab wala sawal fail karo.
+    const prompt = `Tum ek sakht Maths checker ho. Har sawal ko KHUD hal karke dekho ki diya jawab sahi hai ya nahi, sawal saaf hai ya nahi, MCQ me ek hi vikalp sahi hai ya nahi. Galat, aadha, ya do jawab wala sawal fail karo. Lamba, ajeebogareeb, bachche ko darane wala, usi class ke level se upar ka, ya sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) wala sawal bhi fail karo — sawal book ki tarah saaf, chhota aur student-friendly hona chahiye.
 Sawal:\n${list}\n
 Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
     const parsed = await geminiJson(prompt, undefined, 1500) as

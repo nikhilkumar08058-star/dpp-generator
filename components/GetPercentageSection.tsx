@@ -155,11 +155,18 @@ export function GetPercentageSection(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [topics, plan, cls]);
   const totalPct = rows.reduce((a, r) => a + r.pct, 0);
-  const safeCount = Math.min(100, Math.max(5, Math.round(props.count) || 30));
+  // Khaali ginti par 30 chipakna band (Manish 20 Dec 20:54): box khaali
+  // ho to safeCount 0, Generate par saaf message aayega, 30 ka DPP
+  // chup-chaap nahi banega. Teacher 50 chune to 50 hi chalega.
+  const safeCount = props.count > 0
+    ? Math.min(100, Math.max(5, Math.round(props.count))) : 0;
   const topicCounts = totalPct === 100
     ? allocate(safeCount, rows.map((r) => r.pct)) : rows.map(() => 0);
 
   const generate = () => {
+    if (safeCount < 5 || safeCount > 100)
+      return setError(L("Choose total questions first — 5 to 100, or tap a number above (20, 25, 30, 32, 40, 50, 100). No DPP was made.",
+        "Pehle kul sawal chuno — 5 se 100 ke beech, ya upar wala koi number dabao (20, 25, 30, 32, 40, 50, 100). DPP nahi bana."));
     if (paperPages !== null && (!Number.isInteger(paperPages) || paperPages < 1 || paperPages > 20))
       return setError(L("Paper pages must be a whole number from 1 to 20 — or leave the box empty. No paper was made.",
         "Paper ke page 1 se 20 ke beech poora number rakho — ya box khaali chhod do. Paper nahi bana."));
@@ -465,18 +472,20 @@ export function GetPercentageSection(props: {
 
       <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
         <p className="text-lg font-black text-brand">
-          {L("4. How many questions?", "4. Kitne sawal?")} <span className="text-2xl">{safeCount}</span></p>
+          {L("4. How many questions?", "4. Kitne sawal?")} <span className="text-2xl">{safeCount || "—"}</span></p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {[20, 25, 30, 32, 40, 50, 100].map((n) => (
-            <button key={n} type="button" onClick={() => props.onCountChange(n)} aria-pressed={safeCount === n}
+            <button key={n} type="button" onClick={() => { setError(""); props.onCountChange(n); }} aria-pressed={safeCount === n}
               className={safeCount === n ? "btn-primary min-h-[48px] px-4 text-lg font-black" : "btn-ghost min-h-[48px] px-4 text-lg font-black"}>{n}</button>
           ))}
           <label className="flex items-center gap-2 font-bold">{L("Own number:", "Apna number:")}
-            <input type="number" min={5} max={100} value={props.count}
+            <input type="number" min={5} max={100} value={props.count || ""}
               aria-label={L("Own question count", "Apna sawal number")}
               className="input w-24 text-lg font-black"
-              onChange={(e) => props.onCountChange(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
-              onBlur={(e) => props.onCountChange(Math.min(100, Math.max(5, Math.round(Number(e.target.value)) || 30)))} />
+              onChange={(e) => { setError("");
+                props.onCountChange(Math.min(100, Math.max(0, Number(e.target.value) || 0))); }}
+              onBlur={(e) => { const v = Math.round(Number(e.target.value));
+                props.onCountChange(v > 0 ? Math.min(100, Math.max(5, v)) : 0); }} />
           </label>
         </div>
 

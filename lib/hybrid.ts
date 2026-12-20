@@ -45,13 +45,18 @@ export const normName = (s: string) =>
 // Bug/underline/ajeeb format wala sawal bank me kabhi nahi (Manish shikayat).
 const BAD_FORMAT = /(__|\*\*|```|\$\$|\\frac|\\sqrt|\\times|\\cdot|TODO|lorem|XXX|\[object|undefined|null\])/i;
 
+// Level tag sawal text me kabhi nahi (Manish 20 Dec): AI galti se
+// "[उन्नत/Enrichment]" jaisa tag likh de to bank me jaane se pehle hata do.
+const LEVEL_TAG = /^\s*[\[(]\s*(उन्नत|enrichment|basic|moderate|advance|olympiad|बेसिक|एडवांस)[^\])]*[\])]\s*/i;
+export const stripLevelTag = (t: string) => t.replace(LEVEL_TAG, "").trim();
+
 export function cleanDraft(raw: unknown): AiDraft | null {
   if (!raw || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
   const s = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
   const level = HYBRID_LEVELS.includes(d.level as LevelKey) ? (d.level as LevelKey) : null;
   const type = d.type === "mcq" ? "mcq" : d.type === "solve" || d.type === "subjective" ? "solve" : null;
-  const textHi = s(d.textHi, 1200);
+  const textHi = stripLevelTag(s(d.textHi, 1200));
   const answer = s(d.answer, 300);
   const solutionHi = s(d.solutionHi, 1500);
   if (!level || !type || textHi.length < 25 || !answer || solutionHi.length < 20) return null;
@@ -73,11 +78,11 @@ export function cleanDraft(raw: unknown): AiDraft | null {
       const letter = answer.replace(/[().\s]/g, "").toLowerCase();
       const idx = "abcd".indexOf(letter);
       if (idx < 0 || letter.length !== 1) return null;
-      return { level, type, angle: s(d.angle, 40), textHi, textEn: s(d.textEn, 1200),
+      return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 1200)),
         options, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined };
     }
   }
-  return { level, type, angle: s(d.angle, 40), textHi, textEn: s(d.textEn, 1200),
+  return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 1200)),
     options, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined };
 }
 
