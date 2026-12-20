@@ -29,7 +29,7 @@ export interface Chapter {
 }
 export interface Question {
   id: string; chapterId: string; topicId: string; layer: CurriculumLayer;
-  type: QuestionType; difficulty: Difficulty;
+  type: QuestionType; difficulty: Difficulty; direction?: string; // thinking direction (rotation)
   textHi: string; textEn: string; options?: string[]; // MCQ only
   answer: string; solutionHi: string; solutionEn?: string;
   status: QuestionStatus; source: "template" | "gemini" | "manual";

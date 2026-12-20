@@ -13,8 +13,12 @@ export function fingerprint(text: string): string {
   return `fp_${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}_${n.length}`;
 }
 /** Structural key: same template shape with numbers abstracted — catches "same sawal, number badla". */
+const NAME_WORDS = ["रमेश","सुनीता","अमित","पूजा","विकास","नेहा","सुरेश","काजल","रोहित","अंजली","मोहन","गीता","अकबरनगर","चौक","हाट","बाज़ार","मैदान","मेड़","अड्डे","मेले","आँगन","दुकान","ramesh","sunita","amit","pooja","vikas","neha","suresh","kajal","rohit","anjali","mohan","geeta"];
 export function structuralKey(text: string, topicId: string): string {
-  const shape = normalize(text).replace(/\d+/g, "#");
+  // Pattern identity: numbers AND names/places abstracted — same sawal with
+  // a new name/number is the SAME pattern (family), not a new angle.
+  let shape = normalize(text).replace(/\d+/g, "#");
+  for (const w of NAME_WORDS) shape = shape.split(w).join("नाम");
   return `${topicId}::${fingerprint(shape)}`;
 }
 // Cache only: identical vectors/scores, just not recomputed for every pair.

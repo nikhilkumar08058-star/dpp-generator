@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, ty
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
+import { rotateDirections } from "@/lib/direction";
 import dynamic from "next/dynamic";
 import type { SessionInfo } from "@/lib/db";
 import type { FeedbackRow } from "@/lib/feedback";
@@ -240,9 +241,10 @@ export default function Home() {
     // Every chapter and every topic can make a DPP (teacher free hand):
     // whole-chapter = NCERT common-core topics; an explicitly chosen topic
     // (incl. Bihar-book-only / Enrichment / Constructions) always works.
-    const safeCount = Number.isFinite(config.count)
-      ? Math.min(60, Math.max(5, Math.round(config.count))) : 30;
-    if (safeCount !== config.count) setConfig({ ...config, count: safeCount });
+    // Home one-tap hamesha 30 default; builder me teacher 5-100 apne man se.
+    const safeCount = over ? 30 : Number.isFinite(config.count)
+      ? Math.min(100, Math.max(5, Math.round(config.count))) : 30;
+    if (!over && safeCount !== config.count) setConfig({ ...config, count: safeCount });
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
     const selIdx = CHAPTERS.findIndex((c) => c.id === effChapter);
     const previousChapters = CHAPTERS.slice(0, Math.max(0, selIdx))
@@ -312,10 +314,14 @@ export default function Home() {
               ` Isme pichle chapters ke ${revisionCount} revision sawal bhi hain.`);
       }
       // Order easy -> hard inside the DPP; Mixed is shuffled on purpose.
-      const approvedSorted = fresh.filter((q) => q.status === "approved")
-        .sort((a, b) => effLevel === "mixed" && !weekly
-          ? Math.random() - 0.5
-          : a.difficulty - b.difficulty);
+      // Easy->hard + direction rotation: lagatar do sawal same thinking
+      // direction ke nahi, bachcha har baar alag method use kare.
+      const approvedSorted = effLevel === "mixed" && !weekly
+        ? rotateDirections(fresh.filter((q) => q.status === "approved")
+            .map((q) => ({ ...q, difficulty: 3 as Question["difficulty"] })))
+            .map((q, i, arr) => fresh.filter((x) => x.status === "approved")
+              .find((x) => x.id === q.id) ?? arr[i])
+        : rotateDirections(fresh.filter((q) => q.status === "approved"));
       fresh = [...approvedSorted, ...fresh.filter((q) => q.status !== "approved")];
       const approved = approvedSorted;
       // Never present a partial DPP as "ready": if the full count did not
@@ -956,19 +962,19 @@ export default function Home() {
                 <option value="olympiad">{L("Olympiad/IIT — extra hard thinking","Olympiad/IIT — sabse hard soch wale")}</option>
               </select></label>
             <label className="font-semibold">{L("Number of questions","Sawal ki sankhya")}
-              <input type="number" min={5} max={60} className="input mt-1" value={config.count}
+              <input type="number" min={5} max={100} className="input mt-1" value={config.count}
                 onChange={(e) => setConfig({ ...config, count: Number(e.target.value) })}
-                onBlur={(e) => setConfig({ ...config, count: Number.isFinite(Number(e.target.value)) ? Math.min(60, Math.max(5, Math.round(Number(e.target.value)) || 30)) : 30 })} />
-              <span className="text-sm font-normal text-slate-500">{L("Default 30 (5-60), all pen-solve, no MCQ","Default 30 (5-60), sab pen se solve wale, MCQ nahi")}</span></label>
+                onBlur={(e) => setConfig({ ...config, count: Number.isFinite(Number(e.target.value)) ? Math.min(100, Math.max(5, Math.round(Number(e.target.value)) || 30)) : 30 })} />
+              <span className="text-sm font-normal text-slate-500">{L("Teacher choice 5-100 (50, 60, 100 bhi), default 30, all pen-solve, no MCQ","Apne man se 5-100 sawal (50, 60, 100 bhi), default 30, sab pen se solve wale")}</span></label>
             <label className="flex items-end gap-2 pb-2">
               <input type="checkbox" checked={revisionMix && selTopic === "all"} disabled={selTopic !== "all"}
                 onChange={(e) => setRevisionMix(e.target.checked)} />
               {selTopic === "all"
-                ? L(`Revision mix ON — ${Math.max(5, Math.min(60, config.count || 30)) - Math.round(Math.max(5, Math.min(60, config.count || 30)) * 0.2)} current chapter + ${Math.round(Math.max(5, Math.min(60, config.count || 30)) * 0.2)} previous chapters`,`Revision mix ON — is chapter ke zyada + pichle chapters ke kuch sawal`)
+                ? L(`Revision mix ON — ${Math.max(5, Math.min(100, config.count || 30)) - Math.round(Math.max(5, Math.min(100, config.count || 30)) * 0.2)} current chapter + ${Math.round(Math.max(5, Math.min(100, config.count || 30)) * 0.2)} previous chapters`,`Revision mix ON — is chapter ke zyada + pichle chapters ke kuch sawal`)
                 : L("One topic chosen — all questions from this topic only, no other chapter","Ek topic chuna hai — saare sawal sirf isi topic ke, dusra chapter nahi")}</label>
             <label className="font-semibold">{L("MCQ questions (rest pen-solve)","MCQ sawal (baaki pen-solve)")}
-              <input type="number" min={0} max={60} className="input mt-1" value={mcqCount}
-                onChange={(e) => setMcqCount(Math.min(60, Math.max(0, Math.round(Number(e.target.value)) || 0)))} />
+              <input type="number" min={0} max={100} className="input mt-1" value={mcqCount}
+                onChange={(e) => setMcqCount(Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)))} />
               <span className="text-sm font-normal text-slate-500">{L("0 = all subjective, full = all MCQ","0 = sab likhne wale, pura = sab MCQ")}</span></label>
             <label className="font-semibold">{L("Question language","Sawal ki bhasha")}
               <select className="input mt-1" value={qLang} onChange={(e) => setQLang(e.target.value as "hi" | "en")}>

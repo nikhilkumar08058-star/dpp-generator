@@ -5,7 +5,11 @@ import { validateQuestion } from "./validation";
 import { THINKING_EXTRA_A } from "./thinking-extra-a";
 import { THINKING_EXTRA_B } from "./thinking-extra-b";
 import { THINKING_EXTRA_C } from "./thinking-extra-c";
+import { THINKING_EXTRA_D } from "./thinking-extra-d";
+import { THINKING_EXTRA_E } from "./thinking-extra-e";
+import { THINKING_EXTRA_F } from "./thinking-extra-f";
 import { CLASS_TEMPLATES } from "./classes";
+import { classifyDirection, directionStats, rotateDirections } from "./direction";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -27,7 +31,7 @@ const NAMES = ["रमेश", "सुनीता", "अमित", "पूज�
 const PLACES = ["अकबरनगर चौक", "हाट-बाज़ार", "स्कूल के मैदान", "खेत की मेड़", "बस अड्डे", "मेले", "आँगन", "दुकान"];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-interface Draft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string }
+interface Draft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string; direction?: string }
 type Template = (r: R, d: Difficulty) => Draft;
 const scale = (d: Difficulty) => d; // higher difficulty -> bigger / more twisted numbers
 
@@ -330,7 +334,7 @@ const THINKING_TEMPLATES: Record<string, Template[]> = {
 // digits changed): 165 new thinking-angle templates across all 15 chapters
 // (reverse / find-mistake / pattern / real-life / why / concept-mixing),
 // each with a full English version for the language toggle.
-for (const extra of [THINKING_EXTRA_A, THINKING_EXTRA_B, THINKING_EXTRA_C]) {
+for (const extra of [THINKING_EXTRA_A, THINKING_EXTRA_B, THINKING_EXTRA_C, THINKING_EXTRA_D, THINKING_EXTRA_E, THINKING_EXTRA_F]) {
   for (const [ch, tpls] of Object.entries(extra)) {
     THINKING_TEMPLATES[ch] = [...(THINKING_TEMPLATES[ch] ?? []), ...(tpls as Template[])];
   }
@@ -1679,6 +1683,9 @@ TEMPLATES["enrichment"] = [
 export interface GenerateResult {
   questions: Question[]; // validated: approved or quarantined (status tells which)
   insufficient: boolean; message: string;
+  quality: { approved: number; uniquePatterns: number; patternRepeats: number;
+    duplicatePatternRatio: number; templateBankSize: number; templatesUsed: number;
+    directionsUsed: number; adjacentSameDirection: number; directionCounts: Record<string, number> };
 }
 let counter = 0;
 export function generateQuestions(args: {
@@ -1690,7 +1697,7 @@ export function generateQuestions(args: {
   // Sanitize config: a typed count of 0 / blank / 1000 or a broken
   // distribution must never crash or hang generation (free-hand UI).
   const rawCount = Number(args.config?.count);
-  const count = Number.isFinite(rawCount) ? Math.min(60, Math.max(1, Math.round(rawCount))) : 30;
+  const count = Number.isFinite(rawCount) ? Math.min(100, Math.max(1, Math.round(rawCount))) : 30; // teacher 5-100, home one-tap 30
   const rawDist = args.config?.distribution ?? ({} as DppConfig["distribution"]);
   const distVals = ([1, 2, 3, 4, 5] as Difficulty[]).map((d) => {
     const v = Number(rawDist[d]); return Number.isFinite(v) && v > 0 ? v : 0;
@@ -1765,30 +1772,62 @@ export function generateQuestions(args: {
   });
   let mcqMade = 0;
   const usedTemplates = new Set<Template>();
+  const templateUse = new Map<Template, number>();
+  const patternUse = new Map<string, number>();
+  const directionUse = new Map<string, number>();
+  let prevDirection = "";
+  const allPoolTemplates = new Set<Template>();
+  for (const c of usableChapters) { const pp = pools.get(c.id)!;
+    for (const t of [...pp.base, ...pp.think]) allPoolTemplates.add(t); }
   const slotList = slots.slice(0, count);
   for (let slotIdx = 0; slotIdx < slotList.length; slotIdx++) {
     const difficulty = slotList[slotIdx];
     let placed = false;
     let slotAttempts = 0;
-    while (!placed && slotAttempts < 1500 && usableChapters.length) {
+    while (!placed && slotAttempts < 2500 && usableChapters.length) {
       attempts++; slotAttempts++;
-      const chapter = pick(r, usableChapters);
+      // Chapter with fresh (unused) templates first — pattern repeat tabhi
+      // jab poora bank khatm ho jaye, usse pehle bilkul nahi.
+      const freshChapters = usableChapters.filter((c) => {
+        const pp = pools.get(c.id)!;
+        return [...pp.base, ...pp.think].some((t) => !usedTemplates.has(t)); });
+      const chapter = pick(r, freshChapters.length ? freshChapters : usableChapters);
       const { base: basePool, think: thinkPool } = pools.get(chapter.id)!;
       // Thinking share scales with level: Basic mostly direct, Advance/
       // Olympiad mostly thinking-angle (user complaint: digit-change only).
       const thinkShare = difficulty >= 5 ? 0.85 : difficulty === 4 ? 0.75
         : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.12;
-      const pool = thinkPool.length && r() < thinkShare ? thinkPool
-        : [...basePool, ...thinkPool];
-      if (!pool.length) continue;
-      // Prefer a template not yet used in this DPP — variety of angles,
-      // not the same pattern with new digits again and again.
-      const freshPool = pool.filter((t) => !usedTemplates.has(t));
-      const tpl = pick(r, freshPool.length ? freshPool : pool);
+      const freshThink = thinkPool.filter((t) => !usedTemplates.has(t));
+      const freshBase = basePool.filter((t) => !usedTemplates.has(t));
+      let tpl: Template;
+      if (freshThink.length && freshBase.length)
+        tpl = pick(r, r() < thinkShare ? freshThink : freshBase);
+      else if (freshThink.length || freshBase.length)
+        tpl = pick(r, freshThink.length ? freshThink : freshBase);
+      else {
+        // Bank khatm: sabse kam use hua template (family cap, round-robin)
+        const union = [...new Set([...basePool, ...thinkPool])];
+        if (!union.length) continue;
+        const minUse = Math.min(...union.map((t) => templateUse.get(t) ?? 0));
+        tpl = pick(r, union.filter((t) => (templateUse.get(t) ?? 0) === minUse));
+      }
       const draft = tpl(r, difficulty);
       if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
       if (!topic) continue;
+      // Family cap: same structural pattern (number/name badla hua wahi
+      // sawal) is DPP me dobara nahi — jab tak bank khatm na ho. Bahut
+      // koshish ke baad bhi fresh na mile (purana bank rok raha ho) to
+      // hi repeat allow, aur quality report me dikhega.
+      const patKey = structuralKey(draft.textHi, draft.topicId);
+      const bankExhausted = usedTemplates.size >= allPoolTemplates.size;
+      if ((patternUse.get(patKey) ?? 0) > 0 && slotAttempts < (bankExhausted ? 500 : 700)) continue;
+      // Direction rotation: lagatar do sawal same direction ke nahi, aur
+      // koi ek direction poore DPP par haavi nahi (balance cap).
+      const direction = classifyDirection(draft.textHi, draft.textEn, draft.direction);
+      if (direction === prevDirection && slotAttempts < 400) continue;
+      const dirCap = Math.ceil((slotIdx + 1) / 4) + 1;
+      if ((directionUse.get(direction) ?? 0) >= dirCap && slotAttempts < 400) continue;
       // MCQ-ready answer: plain number, or number + short unit ("5 सेमी").
       const numMatch = draft.answer.trim().match(/^(-?\d+(?:\.\d+)?)\s*(\S{0,12})$/);
       const numericAnswer = Boolean(numMatch);
@@ -1805,7 +1844,7 @@ export function generateQuestions(args: {
       const base: Omit<Question, "validation" | "status"> = {
         id: `Q-${Date.now().toString(36)}-${++counter}`,
         chapterId: chapter.id, topicId: draft.topicId, layer: topic.layer,
-        type: isMcq ? "mcq" : "solve", difficulty,
+        type: isMcq ? "mcq" : "solve", difficulty, direction,
         textHi: draft.textHi, textEn: draft.textEn, answer: draft.answer,
         solutionHi: draft.solutionHi, solutionEn: draft.solutionEn, source: "template",
         fingerprint: fingerprint(draft.textHi), structuralKey: structuralKey(draft.textHi, draft.topicId),
@@ -1820,16 +1859,28 @@ export function generateQuestions(args: {
         allowNonCommonCore: Boolean(args.allowNonCommonCore || explicitTopic || noCoreChapter),
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
-      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); if (isMcq) mcqMade++; placed = true; }
+      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; placed = true; }
       else if (out.filter((x) => x.status === 'quarantined').length < 5 && attempts % 23 === 0) { out.push(q); } // few quarantined visible; do not pollute bank checks
     }
   }
-  const approved = out.filter((q) => q.status === "approved").length;
+  const approvedQs = out.filter((q) => q.status === "approved");
+  const approved = approvedQs.length;
+  const uniquePatterns = new Set(approvedQs.map((q) => q.structuralKey)).size;
+  const patternRepeats = approved - uniquePatterns;
+  // Final DPP order: easy->hard bands ke andar direction rotation —
+  // lagatar do sawal same direction ke nahi.
+  const orderedApproved = rotateDirections(approvedQs);
+  const dStats = directionStats(orderedApproved);
+  const quality = { approved, uniquePatterns, patternRepeats,
+    duplicatePatternRatio: approved ? patternRepeats / approved : 0,
+    templateBankSize: allPoolTemplates.size, templatesUsed: usedTemplates.size,
+    directionsUsed: dStats.directionsUsed, adjacentSameDirection: dStats.adjacentSame,
+    directionCounts: dStats.counts };
   const insufficient = approved < count;
-  return { questions: out, insufficient,
+  return { questions: [...orderedApproved, ...out.filter((q) => q.status !== "approved")], insufficient, quality,
     message: insufficient
       ? `Not enough new (non-repeating) questions: needed ${count}, ready ${approved}. Old questions were NOT repeated silently — pick a new chapter/topic or add new patterns.`
-      : `${approved} questions ready — all checks passed (syllabus, answer, solution, duplicate).`
+      : `${approved} questions ready — all checks passed (syllabus, answer, solution, duplicate). Pattern quality: ${uniquePatterns}/${approved} alag pattern, repeat ratio ${Math.round(quality.duplicatePatternRatio * 100)}%.`
         + (mcqMade < mcqTarget
           ? ` Note: only ${mcqMade} of ${mcqTarget} MCQ could be made with clean options in this chapter; the rest are pen-solve.`
           : "") };
