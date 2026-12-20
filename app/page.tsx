@@ -67,6 +67,7 @@ export default function Home() {
   const [config, setConfig] = useState<DppConfig>(DEFAULT_CONFIG);
   const [busy, setBusy] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
+  const [genProgress, setGenProgress] = useState("");
   const [justGeneratedId, setJustGeneratedId] = useState("");
   const [readyBarDismissed, setReadyBarDismissed] = useState(false);
   const readyRef = useRef<HTMLDivElement | null>(null);
@@ -77,12 +78,12 @@ export default function Home() {
   // Chupchaap fail kabhi nahi (phone par yahi dikkat thi).
   type FlowStage = "generating" | "pdf" | "done" | "error";
   const [flow, setFlow] = useState<{ stage: FlowStage; title: string; detail?: string;
-    fallbackUrl?: string; fallbackName?: string } | null>(null);
+    fallbackUrl?: string; fallbackName?: string; pageFitPages?: number } | null>(null);
   const flowRetryRef = useRef<(() => void) | null>(null);
   // DPP bante hi pura alag download page: bada button, kahin chhupa nahi.
   const [lastMade, setLastMade] = useState<{ dpp: Dpp; questions: Question[];
     chapterId: string; level: string; fallbackUrl?: string; fallbackName?: string;
-    pdfInfo?: string; pdfError?: string; recordNote?: string } | null>(null);
+    pdfInfo?: string; pdfError?: string; recordNote?: string; pageFitPages?: number } | null>(null);
   const flowUrlRef = useRef("");
   const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number; mcq: number; subjective: number; testPlan?: TestMarksPlan; paperDate?: string; paperPages?: number } | null>(null);
   const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
@@ -997,17 +998,35 @@ export default function Home() {
         let got: Question[] = [...fromBank];
         if (need > 0 && !seg.chapterId.startsWith("photo-chapter:")
           && !(sub && sub.topicId.startsWith("photo-sub:"))) {
-          const res = await fetch("/api/generate", { method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chapterIds: [seg.chapterId],
-              topicIds: sub && !sub.topicId.startsWith("chapter-fallback:")
-                ? [sub.topicId] : undefined,
-              config: { ...effConfig, count: need, mcqCount: Math.min(need, Math.max(0, needMcq)),
-                distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
-              bank: [...sessionBank(), ...fresh, ...fromBank].map((q) => ({ id: q.id, textHi: q.textHi,
-                topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
-          if (!res.ok) throw new Error(`Server jawab nahi de raha (${res.status})`);
-          const data = await res.json();
+          // Timeout + ek auto-retry (Home wale generate jaisa): Get me
+          // pehle koi timeout nahi tha, ek hissa network par atke to
+          // DPP hamesha ke liye "ban raha hai" par ruk jata tha
+          // (Manish 20 Dec 20:37 — 2 minute se zyada atka raha).
+          setGenProgress(L(`Part ${i + 1} of ${flat.length} is being made…`,
+            `Hissa ${i + 1}/${flat.length} ban raha hai…`));
+          const payload = JSON.stringify({ chapterIds: [seg.chapterId],
+            topicIds: sub && !sub.topicId.startsWith("chapter-fallback:")
+              ? [sub.topicId] : undefined,
+            config: { ...effConfig, count: need, mcqCount: Math.min(need, Math.max(0, needMcq)),
+              distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
+            bank: [...sessionBank(), ...fresh, ...fromBank].map((q) => ({ id: q.id, textHi: q.textHi,
+              topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) });
+          let data: { questions?: Question[] } | null = null;
+          let lastErr: unknown = null;
+          for (let attempt = 0; attempt < 2 && !data; attempt++) {
+            try {
+              const ctrl = new AbortController();
+              const timer = setTimeout(() => ctrl.abort(), 30000);
+              const res = await fetch("/api/generate", { method: "POST", signal: ctrl.signal,
+                headers: { "Content-Type": "application/json" }, body: payload });
+              clearTimeout(timer);
+              if (!res.ok) throw new Error(`Server jawab nahi de raha (${res.status})`);
+              data = await res.json();
+            } catch (e) { lastErr = e; }
+          }
+          if (!data) throw lastErr instanceof Error && lastErr.name === "AbortError"
+            ? new Error("Internet timeout — DPP ka ek hissa atka")
+            : lastErr;
           got = [...fromBank,
             ...(data.questions ?? []).filter((q: Question) => q.status === "approved")];
         }
@@ -1089,7 +1108,21 @@ export default function Home() {
   // fail ho to saaf message + "Dobara try karo" (sirf PDF dobara,
   // naya DPP nahi banta). Auto-download na chale to fallback link
   // overlay me bada dikhta hai — user wahi dabakar PDF le le.
-  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string } = {}, dpp?: Dpp) {
+  // Get me teacher ne page ginti badli ho to wahi taaza command lagega —
+  // purane DPP record me chipki ginti (jaise 2) dobara nahi atkayegi
+  // (Manish 20 Dec raat: 3 set kiya phir bhi 2 wala error aaya).
+  const latestGetPages = (): number | undefined => {
+    try {
+      const raw = localStorage.getItem("dpp-get-percentage-v7");
+      const n = raw ? Number(JSON.parse(raw)?.paperPages) : NaN;
+      return Number.isInteger(n) && n >= 1 && n <= 20 ? n : undefined;
+    } catch { return undefined; }
+  };
+  const pageFitOf = (e: unknown): number | undefined => {
+    const n = (e as { pageFitPages?: number })?.pageFitPages;
+    return Number.isInteger(n) && (n as number) >= 1 ? n : undefined;
+  };
+  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string } = {}, dpp?: Dpp, pagesOverride?: number) {
     setFlow({ stage: "pdf", title });
     const pdf = await import("@/lib/pdf");
     // Paper ka prakar/marks/time usi paper ke record se — purana Test
@@ -1098,7 +1131,7 @@ export default function Home() {
       testMarks: dpp.config.testMarks, testMinutes: dpp.config.testMinutes,
       paperDate: dpp.config.paperDate,
       // Page ginti sirf paper ki hai, Answer Key ke page alag hain.
-      targetPages: answerKey ? undefined : dpp.config.targetPages,
+      targetPages: answerKey ? undefined : (pagesOverride ?? dpp.config.targetPages),
       paperNumber: dpp.config.paperNumber,
       sessionName: dpp.config.sessionName,
       chapterName: dpp.config.chapterName,
@@ -1116,7 +1149,7 @@ export default function Home() {
     return { ...result, url };
   }
 
-  async function downloadPdf(answerKey: boolean, dpp = printDpp) {
+  async function downloadPdf(answerKey: boolean, dpp = printDpp, pagesOverride?: number) {
     if (!isTeacher) { requireLogin(); return; }
     const qs = dpp ? dpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
     if (!dpp || !qs.length) {
@@ -1134,14 +1167,22 @@ export default function Home() {
     }
     setPdfBusy(answerKey ? "key" : "dpp"); setMsg("");
     try {
-      await makeAndDownloadPdf(dpp.title, qs, answerKey, metaForDpp(dpp), dpp);
+      await makeAndDownloadPdf(dpp.title, qs, answerKey, metaForDpp(dpp), dpp, pagesOverride);
+      if (!answerKey && pagesOverride) update((st) => {
+        st.dpps = st.dpps.map((d) => d.id === dpp.id
+          ? { ...d, config: { ...d.config, targetPages: pagesOverride } } : d);
+        return st;
+      });
       setMsg(answerKey
         ? L("Answer Key PDF downloaded — keep it with the teacher, do not give it to students.","Answer Key PDF download ho gaya — ye teacher ke paas rakho, students ko mat do.")
         : L("DPP PDF downloaded. Send it to students or print it.","DPP PDF download ho gaya. Students ko bhej do ya print kar lo."));
     } catch (e) {
+      const fitPages = pageFitOf(e);
       setFlow({ stage: "error", title: dpp.title,
-        detail: friendlyError(e) });
-      flowRetryRef.current = () => { void downloadPdf(answerKey, dpp); };
+        detail: friendlyError(e), pageFitPages: fitPages });
+      // Page-fit par Try again wahi purani ginti nahi dohrayega —
+      // sahi ginti par yahi DPP banega, naya DPP nahi.
+      flowRetryRef.current = () => { void downloadPdf(answerKey, dpp, fitPages); };
     }
     setPdfBusy("");
   }
@@ -1176,7 +1217,7 @@ export default function Home() {
         setFlow(null); setTab("download"); window.scrollTo({ top: 0 });
       } catch (e) {
         setLastMade({ dpp: made.dpp, questions: made.questions, chapterId, level, recordNote: made.recordNote,
-          pdfError: friendlyError(e) });
+          pdfError: friendlyError(e), pageFitPages: pageFitOf(e) });
         setFlow(null); setTab("download"); window.scrollTo({ top: 0 });
       }
       setPdfBusy("");
@@ -1188,18 +1229,32 @@ export default function Home() {
 
   // Download page ka bada button: PDF banao/download karo, fail ho to
   // wahi page par saaf error + dobara wahi bada button.
-  async function downloadLastMade(answerKey: boolean) {
+  async function downloadLastMade(answerKey: boolean, pagesOverride?: number) {
     if (!isTeacher) { requireLogin(); return; }
     if (!lastMade || pdfBusy) return;
     setPdfBusy(answerKey ? "key" : "dpp");
+    // Taaza Get command pehle: teacher ne page 3 set kiya hai to
+    // yahi DPP 3 page par banega, record wali purani 2 nahi chalegi.
+    const usePages = answerKey ? undefined
+      : (pagesOverride ?? latestGetPages() ?? lastMade.dpp.config.targetPages);
     try {
-      const res = await makeAndDownloadPdf(lastMade.dpp.title, lastMade.questions, answerKey, metaForDpp(lastMade.dpp), lastMade.dpp);
-      if (!answerKey) setLastMade({ ...lastMade, fallbackUrl: res.url, fallbackName: res.filename,
-        pdfInfo: `${res.pages} page · ${(res.size / 1024 / 1024).toFixed(1)} MB`, pdfError: undefined });
+      const res = await makeAndDownloadPdf(lastMade.dpp.title, lastMade.questions, answerKey, metaForDpp(lastMade.dpp), lastMade.dpp, usePages);
+      if (!answerKey) {
+        if (usePages) update((st) => {
+          st.dpps = st.dpps.map((d) => d.id === lastMade.dpp.id
+            ? { ...d, config: { ...d.config, targetPages: usePages } } : d);
+          return st;
+        });
+        setLastMade({ ...lastMade,
+          dpp: usePages ? { ...lastMade.dpp, config: { ...lastMade.dpp.config, targetPages: usePages } } : lastMade.dpp,
+          fallbackUrl: res.url, fallbackName: res.filename,
+          pdfInfo: `${res.pages} page · ${(res.size / 1024 / 1024).toFixed(1)} MB`,
+          pdfError: undefined, pageFitPages: undefined });
+      }
       setFlow(null); setTab("download");
     } catch (e) {
       setFlow(null);
-      setLastMade({ ...lastMade, pdfError: friendlyError(e) });
+      setLastMade({ ...lastMade, pdfError: friendlyError(e), pageFitPages: pageFitOf(e) });
     }
     setPdfBusy("");
   }
@@ -1612,6 +1667,13 @@ export default function Home() {
                 {lastMade.pdfError}<br/>
                 {L("Tap the big button below to try again.","Neeche wala bada button dabakar dobara try karo.")}</p>
             )}
+            {lastMade.pdfError && lastMade.pageFitPages && (
+              <button className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl"
+                disabled={Boolean(pdfBusy)}
+                onClick={() => { void downloadLastMade(false, lastMade.pageFitPages); }}>
+                {pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
+                  : `⬇ ${L(`Make this DPP in ${lastMade.pageFitPages} pages`,`Yahi DPP ${lastMade.pageFitPages} page par banao`)}`}</button>
+            )}
             {lastMade.fallbackUrl && !lastMade.pdfError ? (
               <a href={lastMade.fallbackUrl} download={lastMade.fallbackName}
                 className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl">
@@ -1950,7 +2012,9 @@ export default function Home() {
               <>
                 <button className="btn-gold mt-4 w-full py-4 text-xl font-black"
                   onClick={() => flowRetryRef.current?.()}>
-                  ↻ {L("Try again","Dobara try karo")}</button>
+                  {flow.pageFitPages
+                    ? `⬇ ${L(`Make this DPP in ${flow.pageFitPages} pages`,`Yahi DPP ${flow.pageFitPages} page par banao`)}`
+                    : `↻ ${L("Try again","Dobara try karo")}`}</button>
                 <button className="btn-ghost mt-3 w-full py-3 text-lg" onClick={() => setFlow(null)}>
                   {L("Close","Band karo")}</button>
               </>

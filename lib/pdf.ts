@@ -356,15 +356,21 @@ async function buildOnce(args: {
         headerH = (measure.children[0] as HTMLElement)?.offsetHeight ?? 0;
         headerCache.set(layout.headerScale, headerH);
       }
-      const qKey = `${layout.font}|${layout.lh}|${layout.gap}`;
-      let qHeights = questionCache.get(qKey);
-      if (!qHeights) {
+      // Sawal ki unchai = andar ka content + neeche ka gap (margin).
+      // Content sirf font/lh se badalta hai, gap hisaab se jud jata
+      // hai — har gap ke liye poora DOM dobara naapne se phone par
+      // page-fit me bahut samay lagta tha (Manish 20 Dec raat).
+      const qKey = `${layout.font}|${layout.lh}`;
+      let qContent = questionCache.get(qKey);
+      if (!qContent) {
         measure.innerHTML = questions.map((q, i) =>
-          `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, { ...args, questionGap: layout.gap })}</div>`).join("");
-        qHeights = (Array.from(measure.children) as HTMLElement[])
+          `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, { ...args, questionGap: 0 })}</div>`).join("");
+        qContent = (Array.from(measure.children) as HTMLElement[])
           .map((b) => b.offsetHeight);
-        questionCache.set(qKey, qHeights);
+        questionCache.set(qKey, qContent);
       }
+      const qHeights = answerKey ? qContent
+        : qContent.map((h) => h + layout.gap);
       const heights = [headerH, ...qHeights];
       const pages: number[][] = []; // question indexes per page
       let current: number[] = [];
@@ -416,9 +422,13 @@ async function buildOnce(args: {
       // Page ginti set hai to header HAMESHA kuch kam hoga (scale 1
       // kabhi nahi — Manish 20 Dec): halka fit par 0.9, tang fit par
       // 0.55 tak. Header pehle sikude, sawal ka font baad me.
+      // Gap ab hisaab se judta hai (DOM naap nahi), isliye gap ke
+      // bareek kadam (2px) rakh sakte hain — lambe PDF-bank sawalo
+      // par bhi beech wali page ginti (jaise 30 sawal = 3 page)
+      // chhootegi nahi, exact fit milega.
       for (let font = 21; font >= 11; font -= 0.5) {
         const lh = font >= 17 ? 1.6 : font >= 14 ? 1.5 : 1.38;
-        for (const gap of [60, 44, 34, 26, 20, 16, 12, 9, 6])
+        for (let gap = 60; gap >= 6; gap -= 2)
           for (const headerScale of [0.9, 0.8, 0.7, 0.6, 0.55])
             candidates.push(tryLayout({ font, lh, gap, headerScale }));
       }
@@ -426,9 +436,14 @@ async function buildOnce(args: {
       if (!exact.length) {
         const minPages = Math.min(...candidates.map((c) => c.effective));
         const maxPages = Math.max(...candidates.map((c) => c.effective));
-        throw new Error(minPages > target
-          ? `Paper ${target} page me padhne layak fit nahi hoga — kam se kam ${minPages} page chahiye. Page ginti ${minPages} ya usse zyada set karo, ya sawal kam rakho. Zyada page ka paper chup-chaap nahi diya gaya.`
-          : `Paper ${target} page ka nahi ban sakta — itne sawal padhne layak bade font me bhi zyada se zyada ${maxPages} page ke honge. Page ginti ${maxPages} ya usse kam set karo.`);
+        const err = new Error(minPages > target
+          ? `Paper ${target} page me padhne layak fit nahi hoga — kam se kam ${minPages} page chahiye. Neeche wala button dabao, yahi DPP ${minPages} page par ban jayega, naya DPP banane ki zaroorat nahi.`
+          : `Paper ${target} page ka nahi ban sakta — itne sawal padhne layak bade font me bhi zyada se zyada ${maxPages} page ke honge. Neeche wala button dabao, yahi DPP ${maxPages} page par ban jayega.`);
+        // Caller isse sahi page ginti wala button dikhayega; dobara
+        // wahi hisaab chalana bekaar hai (noRetry).
+        Object.assign(err, { noRetry: true,
+          pageFitPages: minPages > target ? minPages : maxPages });
+        throw err;
       }
       // Sahi page walon me sabse padhne layak: font 17 ke aas-paas,
       // gap aam 18 ke aas-paas.
@@ -529,6 +544,9 @@ export async function buildDppPdf(args: {
   try {
     return await buildOnce(args, 1.5, 0.82);
   } catch (first) {
+    // Page-fit ka jawab pakka hai — halke scale par wahi hisaab
+    // dobara chalane se sirf samay barbaad hota tha.
+    if ((first as { noRetry?: boolean })?.noRetry) throw first;
     try {
       return await buildOnce(args, 1.15, 0.72);
     } catch {
