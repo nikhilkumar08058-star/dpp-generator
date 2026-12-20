@@ -95,7 +95,14 @@ export default function Home() {
   const [instituteName, setInstituteName] = useState("");
   const [selClass, setSelClass] = useState<number | null>(null);
   const [builderClass, setBuilderClass] = useState(10); // Get form: Class 3-10
-  const [progressClass, setProgressClass] = useState(6); // Teaching: RD Sharma Class 6-10
+  // Ek hi class har jagah (Manish 20 Dec 18:13): Home/Get/Teaching teeno
+  // me wahi class rahegi jo teacher ne chuni hai. Pehle Teaching har
+  // reload par Class 6 par reset ho jata tha aur Get/Home se alag chal
+  // raha tha — Class 10 ke irade se banaya DPP Class 6 chhap gaya.
+  const [progressClass, setProgressClass] = useState(10);
+  const setTeacherClass = (cls: number) => {
+    setSelClass(cls); setBuilderClass(cls); setProgressClass(cls);
+  };
   const [homeCount, setHomeCount] = useState(30);
   const [marksText, setMarksText] = useState("Rahul, 42\nPriya, 48\nAmit, 35");
   const [marksTotal, setMarksTotal] = useState(50);
@@ -117,7 +124,7 @@ export default function Home() {
       const raw = localStorage.getItem("dpp-teacher-settings");
       if (raw) { const x = JSON.parse(raw);
         if (x.qLang) setQLang(x.qLang); if (x.logoDataUrl) setLogoDataUrl(x.logoDataUrl);
-        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd); if (x.homeCount) setHomeCount(Math.min(100,Math.max(5,x.homeCount))); if (x.builderClass>=3&&x.builderClass<=10) setBuilderClass(x.builderClass);
+        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd); if (x.homeCount) setHomeCount(Math.min(100,Math.max(5,x.homeCount))); if (x.builderClass>=3&&x.builderClass<=10) setTeacherClass(x.builderClass);
       }
     } catch { /* ignore */ }
   }, []);
@@ -136,7 +143,9 @@ export default function Home() {
   const metaForDpp = (dpp?: Dpp | null) => {
     if (!dpp) return {};
     const first = chapterById(dpp.chapterIds[0]);
-    return { classNo: dpp.config.classNo ?? first?.classNo ?? 10,
+    // Paper ki class wahi jo sawalo ke chapter ki hai — purane record
+    // me config.classNo galat bandha ho to bhi sahi class chhapegi.
+    return { classNo: first?.classNo ?? dpp.config.classNo ?? 10,
       paperNumber: dpp.config.paperNumber,
       sessionName: dpp.config.sessionName,
       // Badi line me sirf teacher ka Teaching wala chapter naam
@@ -151,8 +160,8 @@ export default function Home() {
   // badle, naam ongoing ka hi. Test = sirf session Test number.
   // Number history se nikalta hai, isliye sirf successful generate par
   // badhta hai; dobara download par wahi purana number chhapta hai.
-  const classOfDpp = (d: Dpp) => d.config.classNo
-    ?? chapterById(d.chapterIds[0])?.classNo
+  const classOfDpp = (d: Dpp) => chapterById(d.chapterIds[0])?.classNo
+    ?? d.config.classNo
     ?? Number(d.title.match(/Class (\d+)/)?.[1]) ?? 10;
   const ongoingChapterName = (cls: number): string | undefined => {
     try {
@@ -534,6 +543,15 @@ export default function Home() {
   // Ek bhi hissa kam pade to poora DPP nahi banta — aadha paper kabhi nahi.
   async function generatePercentage(segments: PercentageSegment[], total: number, mcq = 0, subjective = total, testPlan?: TestMarksPlan, paperDate?: string, paperPages?: number) {
     if (!isTeacher || busy) return;
+    // Class mixing kabhi nahi: segment ka chapter chuni hui class ka
+    // na ho to DPP nahi banega, saaf message milega.
+    const wrongClass = segments.find((seg) =>
+      (chapterById(seg.chapterId)?.classNo ?? builderClass) !== builderClass);
+    if (wrongClass) {
+      setMsg(L(`"${wrongClass.chapterName}" is not a Class ${builderClass} chapter — DPP was not made. Choose the right class first.`,
+        `"${wrongClass.chapterName}" Class ${builderClass} ka chapter nahi hai — DPP nahi bana. Pehle sahi class chuno.`));
+      window.scrollTo({ top: 0 }); return;
+    }
     if (mcq + subjective !== total) {
       setMsg(L(`MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. DPP nahi bana.`,
         `MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. DPP nahi bana.`));
@@ -725,7 +743,7 @@ export default function Home() {
     const lvName = { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed", olympiad: "Olympiad/IIT" }[level] ?? level;
     const title = `${chName} (${lvName})`;
     if (!isTeacher) { requireLogin(); return; }
-    setSelChapter(chapterId); setSelChapters([chapterId]); setBuilderClass(chapterById(chapterId)?.classNo ?? 10);
+    setSelChapter(chapterId); setSelChapters([chapterId]); setTeacherClass(chapterById(chapterId)?.classNo ?? 10);
     setSelTopic("all"); setDifficultyPreset(level);
     setConfig({ ...config, distribution: DIFFICULTY_PRESETS[level] });
     setFlow({ stage: "generating", title });
@@ -946,7 +964,7 @@ export default function Home() {
             <p className="mb-3 font-semibold text-slate-700">{L("Every class has its own separate page — chapters, levels and PDF download. No mixing.","Har class ka apna alag page hai — chapter, level aur PDF download. Koi mixing nahi.")}</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[3,4,5,6,7,8,9,10].map((cls) => (
-                <button key={cls} onClick={() => setSelClass(cls)}
+                <button key={cls} onClick={() => setTeacherClass(cls)}
                   className="rounded-2xl border-2 p-5 text-center shadow-sm transition hover:scale-[1.02]"
                   style={{ borderColor: "#FFD93D", background: "linear-gradient(160deg,#0B3D91,#0A2E6E)" }}>
                   <span className="block text-4xl font-black text-white">{cls}</span>
@@ -1132,7 +1150,7 @@ export default function Home() {
         <section className="space-y-3">
           <p className="text-sm text-slate-600">{L("Add your own topic and its sub-topics here, class by class. Only topics you add will show here.","Yahan apna topic aur uske sub-topic khud add karo, har class ke alag. Yahan sirf tumhare add kiye topic dikhenge.")}</p>
           <label className="font-semibold">{L("Class","Class")}
-            <select className="input mt-1" value={progressClass} onChange={(e) => { const c = Number(e.target.value); setProgressClass(c); setBuilderClass(c); }}>
+            <select className="input mt-1" value={progressClass} onChange={(e) => setTeacherClass(Number(e.target.value))}>
               {[3,4,5,6,7,8,9,10].map((cls) => <option key={cls} value={cls}>Class {cls}</option>)}
             </select></label>
           <SessionSection lang={lang} sessionName={sessionInfo.name}
@@ -1160,14 +1178,14 @@ export default function Home() {
             </div>
           )}
           <GetPercentageSection key={sessionEpoch} lang={lang} cls={builderClass}
-            onClassChange={(cls) => { setBuilderClass(cls);
+            onClassChange={(cls) => { setTeacherClass(cls);
               const first = chaptersOfClass(cls)[0];
               if (first) { setSelChapter(first.id); setSelChapters([first.id]); }
               setSelTopic("all"); setJustGeneratedId(""); }}
             count={config.count} onCountChange={(n) => setConfig({ ...config, count: n })}
             paperType={paperType} onPaperType={setPaperType}
             qLang={qLang} onQLang={setQLang}
-            busy={busy} onGoTeaching={() => { setProgressClass(builderClass); setTab("progress"); }}
+            busy={busy} onGoTeaching={() => setTab("progress")}
             onGenerate={generatePercentage} />
           <details className="rounded-xl border p-3" style={{ borderColor: "#DCE6F5" }}>
             <summary className="cursor-pointer font-black text-brand">{L("Your logo, watermark and institute name","Apna logo, watermark aur institute ka naam")}</summary>
