@@ -6,6 +6,8 @@ import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/stor
 import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
 import { TeachingSection } from "@/components/TeachingSection";
+import { GetPercentageSection, type PercentageSegment } from "@/components/GetPercentageSection";
+import { LEVEL_PRESET, allocate } from "@/lib/getPlan";
 import { rotateDirections } from "@/lib/direction";
 import dynamic from "next/dynamic";
 import type { SessionInfo } from "@/lib/db";
@@ -69,6 +71,7 @@ export default function Home() {
     chapterId: string; level: string; fallbackUrl?: string; fallbackName?: string;
     pdfInfo?: string; pdfError?: string; recordNote?: string } | null>(null);
   const flowUrlRef = useRef("");
+  const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number } | null>(null);
   const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
   // Teacher controls (Talk Me demands): language, MCQ split, pages,
   // Test Paper, 50-50 mix, logo/watermark. Saved on this device.
@@ -424,6 +427,73 @@ export default function Home() {
       if (over) throw new Error(friendlyError(e)); // one-tap overlay simple error + retry
       return null;
     }
+  }
+
+
+  // GET percentage plan (Manish order 20 Dec 2026): Teaching ke topic khud
+  // aate hain, har topic ka % aur level ka % teacher deta hai. Har
+  // topic+level hisse ke sawal alag bante hain, bank aage badhta jata hai
+  // taaki ek DPP ke andar (aur purane record se) sawal repeat na ho.
+  // Ek bhi hissa kam pade to poora DPP nahi banta — aadha paper kabhi nahi.
+  async function generatePercentage(segments: PercentageSegment[], total: number) {
+    if (!isTeacher || busy) return;
+    setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
+    lastPlanRef.current = { segments, total };
+    const flat = segments.flatMap((seg) => seg.levels.filter((lv) => lv.count > 0)
+      .map((lv) => ({ seg, lv })));
+    const mcqTotal = Math.min(total, Math.max(0, Math.round(mcqCount) || 0));
+    const mcqAlloc = mcqTotal ? allocate(mcqTotal, flat.map((f) => (f.lv.count / total) * 100)) : flat.map(() => 0);
+    const effConfig: DppConfig = { ...config, count: total, language: qLang, paperType,
+      mcqCount: mcqTotal, testMarks, testMinutes, targetPages: targetPages || undefined };
+    try {
+      const fresh: Question[] = [];
+      for (let i = 0; i < flat.length; i++) {
+        const { seg, lv } = flat[i];
+        const res = await fetch("/api/generate", { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chapterIds: [seg.chapterId],
+            topicIds: undefined,
+            config: { ...effConfig, count: lv.count, mcqCount: Math.min(lv.count, mcqAlloc[i]),
+              distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
+            bank: [...state.bank, ...fresh].map((q) => ({ id: q.id, textHi: q.textHi,
+              topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
+        if (!res.ok) throw new Error(`Server jawab nahi de raha (${res.status})`);
+        const data = await res.json();
+        const got: Question[] = (data.questions ?? []).filter((q: Question) => q.status === "approved");
+        if (got.length < lv.count) {
+          setMsg(L(`Only ${got.length} of ${lv.count} new ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} questions could be made for "${seg.chapterName}" — no DPP was created and old questions were not repeated. Try fewer questions or change the percentage.`,
+            `"${seg.chapterName}" ke ${lv.key} level ke sirf ${got.length}/${lv.count} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Sawal kam rakho ya percentage badlo.`));
+          window.scrollTo({ top: 0 });
+          setBusy(false); setGenBusy(false); return;
+        }
+        fresh.push(...got.slice(0, lv.count));
+      }
+      const approved = rotateDirections(fresh);
+      const planLabel = segments.map((seg) => `${seg.chapterName} ${seg.pct}%`).join(" + ");
+      const dppTitle = `Class ${builderClass} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
+      const chapterIds = [...new Set(segments.map((seg) => seg.chapterId))];
+      const topicIds: string[] = []; // chapter-only step: sub-topic seema nahi
+      const newDpp: Dpp = { id: uid("dpp"), title: dppTitle, type: "mixed", chapterIds, topicIds,
+        questionIds: approved.map((q) => q.id), scheduledFor: new Date().toISOString().slice(0, 10),
+        published: false, createdAt: new Date().toISOString(), config: effConfig };
+      update((st) => {
+        st.bank.push(...approved);
+        st.dpps.push(newDpp);
+        st.bank = st.bank.map((q) => approved.some((a) => a.id === q.id)
+          ? { ...q, status: "used" as QuestionStatus, usedInDppIds: [...q.usedInDppIds, newDpp.id] } : q);
+        return st;
+      });
+      const hisaab = segments.map((seg) => `${seg.chapterName}: ${seg.count} sawal (` +
+        seg.levels.filter((lv) => lv.count > 0).map((lv) => `${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} ${lv.count}`).join(", ") + ")").join(" · ");
+      setMsg(L(`${total} questions ready — ${hisaab}. No question repeated.`,
+               `${total} sawal taiyaar — ${hisaab}. Koi sawal repeat nahi hua.`));
+      setPrintDppId(newDpp.id); setJustGeneratedId(newDpp.id);
+      setLastMade({ dpp: newDpp, questions: approved, chapterId: chapterIds[0], level: "Teacher % plan" });
+      setTab("download"); window.scrollTo({ top: 0 });
+    } catch (e) {
+      setMsg(friendlyError(e)); window.scrollTo({ top: 0 });
+    }
+    setBusy(false); setGenBusy(false);
   }
 
   // PDF banao + download trigger karo. Overlay har step dikhata hai;
@@ -881,7 +951,7 @@ export default function Home() {
                 : `⬇ ${L("Answer Key PDF (teacher only)","Answer Key PDF (sirf teacher)")}`}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black"
               disabled={busy || Boolean(pdfBusy)}
-              onClick={() => { void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
+              onClick={() => { if (lastMade.level === "Teacher % plan" && lastPlanRef.current) void generatePercentage(lastPlanRef.current.segments, lastPlanRef.current.total); else void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
               ↻ {L("Make a NEW DPP (new questions)","NAYA DPP banao (naye sawal)")}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black" onClick={() => setTab("home")}>
               ⌂ {L("Back to Home — all chapters","Home par wapas — saare chapter")}</button>
@@ -901,7 +971,7 @@ export default function Home() {
         <section className="space-y-3">
           <p className="text-sm text-slate-600">{L("Add your own topic and its sub-topics here, class by class. Only topics you add will show here.","Yahan apna topic aur uske sub-topic khud add karo, har class ke alag. Yahan sirf tumhare add kiye topic dikhenge.")}</p>
           <label className="font-semibold">{L("Class","Class")}
-            <select className="input mt-1" value={progressClass} onChange={(e) => setProgressClass(Number(e.target.value))}>
+            <select className="input mt-1" value={progressClass} onChange={(e) => { const c = Number(e.target.value); setProgressClass(c); setBuilderClass(c); }}>
               {[3,4,5,6,7,8,9,10].map((cls) => <option key={cls} value={cls}>Class {cls}</option>)}
             </select></label>
           <TeachingSection lang={lang} cls={progressClass} />
@@ -912,8 +982,8 @@ export default function Home() {
         <section className="card space-y-4">
           <h2 className="text-2xl font-black text-brand">{L("Get DPP PDF","DPP PDF lo")}</h2>
           <p className="text-sm text-slate-600">{L(
-            "Choose class, subject, chapter, topic and level — then Generate. The PDF download button comes next. Class, chapter and level will be printed on the DPP paper.",
-            "Class, subject, chapter, topic aur level chuno — phir Generate dabao. Uske baad PDF download wala button aayega. Class, chapter aur level DPP paper par chhapega. Sawal sochne par majboor karte hain — ulta sawal, galti pakdo, pattern/logic, asli zindagi ki soch aur \"kyon\" wala saboot, sirf calculation nahi.")}</p>
+            "Your Teaching chapters come here by themselves. Fill each chapter percentage and its Basic / Moderate / Advance / Olympiad percentage — your command, nothing fixed. Then Generate; the PDF download button comes next.",
+            "Teaching wale chapter yahan khud aa jate hain. Har chapter ka percentage aur uske andar Basic / Moderate / Advance / Olympiad ka percentage bharo — tumhara command, kuch fixed nahi. Phir Generate dabao; uske baad PDF download wala button aayega.")}</p>
           {justGeneratedDpp && (
             <div role="status" className="rounded-2xl border-2 border-green-600 bg-green-50 p-4">
               <p className="text-xl font-black text-green-800">✓ {L("Your DPP is ready!","Tumhara DPP taiyaar hai!")}</p>
@@ -926,6 +996,22 @@ export default function Home() {
               </div>
             </div>
           )}
+          <GetPercentageSection lang={lang} cls={builderClass}
+            onClassChange={(cls) => { setBuilderClass(cls);
+              const first = chaptersOfClass(cls)[0];
+              if (first) { setSelChapter(first.id); setSelChapters([first.id]); }
+              setSelTopic("all"); setJustGeneratedId(""); }}
+            count={config.count} onCountChange={(n) => setConfig({ ...config, count: n })}
+            paperType={paperType} onPaperType={setPaperType}
+            testMarks={testMarks} onTestMarks={setTestMarks}
+            testMinutes={testMinutes} onTestMinutes={setTestMinutes}
+            qLang={qLang} onQLang={setQLang}
+            mcqCount={mcqCount} onMcqCount={setMcqCount}
+            busy={busy} onGoTeaching={() => { setProgressClass(builderClass); setTab("progress"); }}
+            onGenerate={generatePercentage} />
+          <details className="rounded-xl border p-3" style={{ borderColor: "#DCE6F5" }}>
+            <summary className="cursor-pointer font-black text-brand">{L("Old way — one chapter DPP (only if you want)","Purana tareeka — ek chapter ka DPP (chaaho to hi)")}</summary>
+            <div className="mt-3 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="font-semibold">{L("1. Class","1. Class")}
               <select className="input mt-1" value={builderClass} aria-label={L("Class","Class")}
@@ -1085,6 +1171,8 @@ export default function Home() {
               : `✎ ${L("Generate DPP","DPP Generate karo")} — Class ${builderClass} · ${chapterById(selChapter)?.nameEn} (${LEVEL_LABEL[difficultyPreset]})`}</button>
           <button className="btn-primary w-full py-3 text-lg" disabled={busy} onClick={() => generate(true)}>
             {genBusy ? `⏳ ${L("Building your DPP… please wait","Tumhara DPP ban raha hai… thoda ruko")}` : L("Weekly Test PDF — all chapters taught so far, new questions, never repeat","Weekly Test PDF — ab tak padhaye sab chapters, naye sawal, repeat kabhi nahi")}</button>
+            </div>
+          </details>
           <p className="text-sm text-slate-600">{L("Suggested time: about 45-60 minutes for 30 questions (not printed on the paper). Questions go easy to hard; Mixed is shuffled. Answer key has solution + common mistake for every question.","Salah: 30 sawal ke liye lagbhag 45-60 minute (paper par nahi chhapta). Sawal aasan se mushkil jaate hain; Mixed mile-jule hote hain. Answer key me har sawal ka hal + aam galti hai.")}</p>
           <p className="text-sm text-slate-600">{L(
             "Questions are made by us at NCERT / RS Aggarwal-level pattern, never copied from any book. Every question passes syllabus, answer, solution and duplicate checks. Old questions never repeat in the year — if questions run short you get a clear message, never a silent repeat.",
