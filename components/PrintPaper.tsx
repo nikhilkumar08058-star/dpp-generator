@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { commonMistake } from "@/lib/mistake";
-import { formatPaperDate, type PaperOptions } from "@/lib/pdf";
+import { formatPaperDate, paperNumberLabel, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Saaf header: upar bada
 // institute naam (rang logo ke mukhya rang se), neeche chhoti
 // Class/Chapter/Level line, logo bada kone me, watermark halka peeche.
@@ -51,8 +51,8 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       <div className="print-rule" style={{ margin: "8px 0 10px",
         background: `linear-gradient(to right, ${nameColor} 65%, #FFD93D 65%)` }} />
       <p className="mb-3 text-center" style={{ color: "#334155", fontSize: 14, fontWeight: 700 }}>
-        {[answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key` : isTest ? "Test Paper" : "DPP",
-          options.classNo ? `Class ${options.classNo}` : "", "Maths",
+        {[paperNumberLabel(options, answerKey),
+          options.classNo ? `Class ${options.classNo}` : "", "Subject: Maths",
           options.chapterLabel ? `Chapter: ${options.chapterLabel}` : title,
           options.levelLabel ? `Level: ${options.levelLabel}` : "",
           `${questions.length} Questions`,

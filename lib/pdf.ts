@@ -32,7 +32,23 @@ export interface PaperOptions {
   // Logo se nikala mukhya rang (andar hi bharte hain); na ho to navy.
   instituteColor?: string;
   classNo?: number; chapterLabel?: string; levelLabel?: string; questionCount?: number;
+  // Numbering: DPP No. + ongoing chapter number / Test No. (sirf session).
+  paperNumber?: number; chapterName?: string; chapterNumber?: number;
+  questionGap?: number; // andar ka layout hisaab (page fit ke liye)
 }
+
+// Paper par number wali pehchan: DPP = "DPP No. 55 · Real Numbers DPP 1",
+// Test = sirf "Test No. 1" (chapter wala dusra number bilkul nahi).
+export const paperNumberLabel = (opts: PaperOptions = {}, answerKey = false): string => {
+  const isTest = opts.paperType === "test";
+  const main = opts.paperNumber
+    ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : "";
+  const chapter = !isTest && opts.chapterName && opts.chapterNumber
+    ? `${opts.chapterName} DPP ${opts.chapterNumber}` : "";
+  const kind = answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key`
+    : isTest ? "Test Paper" : "DPP";
+  return [main, chapter, kind].filter(Boolean).join(" · ");
+};
 function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {
   const isTest = opts.paperType === "test";
   const custom = opts.instituteName?.trim();
@@ -47,9 +63,8 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
   // Lamba institute naam bhi kata na dikhe — lambai par font chhota.
   const nameLen = (custom || "STUDY POINT").length;
   const nameSize = nameLen > 30 ? 23 : nameLen > 22 ? 27 : 34;
-  const kind = answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key` : isTest ? "Test Paper" : "DPP";
-  const smallLine = [kind,
-    opts.classNo ? `Class ${opts.classNo}` : "", "Maths",
+  const smallLine = [paperNumberLabel(opts, answerKey),
+    opts.classNo ? `Class ${opts.classNo}` : "", "Subject: Maths",
     opts.chapterLabel ? `Chapter: ${esc(opts.chapterLabel)}` : esc(title),
     opts.levelLabel ? `Level: ${esc(opts.levelLabel)}` : "",
     opts.questionCount ? `${opts.questionCount} Questions` : "",
@@ -82,7 +97,7 @@ function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOpt
   // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
   const marksTag = opts.paperType === "test" && q.marks
     ? `<span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
-  return `<div style="margin-bottom:18px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${esc(opts.language === "en" && q.textEn ? q.textEn : q.textHi)}</div>${marksTag}</div>${options}${key}</div>`;
+  return `<div style="margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${esc(opts.language === "en" && q.textEn ? q.textEn : q.textHi)}</div>${marksTag}</div>${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }
@@ -122,44 +137,89 @@ async function buildOnce(args: {
   stage.style.cssText =
     `position:fixed;left:-10000px;top:0;width:${PAGE_W}px;background:#fff;color:#000;` +
     `font-family:'Noto Sans Devanagari','Nirmala UI',system-ui,sans-serif;` +
-    `font-size:${args.targetPages && args.targetPages <= 2 ? 14.5 : args.targetPages && args.targetPages >= 5 ? 19 : 17}px;line-height:${args.targetPages && args.targetPages <= 2 ? 1.45 : 1.65};`;
+    `font-size:17px;line-height:1.65;`;
   document.body.appendChild(stage);
   try {
     if (document.fonts?.ready) await document.fonts.ready;
 
-    // Measure header + each question, then pack whole questions into pages
-    // (a question is never cut across two pages).
-    const measure = document.createElement("div");
-    measure.style.cssText = `width:${PAGE_W - PAD * 2}px;`;
-    // overflow:hidden on every block: bina iske sawal ka margin-bottom
-    // wrapper se bahar collapse ho jata tha, offsetHeight har sawal ko
-    // 18px chhota batata tha, page asal me A4 se lamba ban jata tha aur
-    // bachi hui slice PDF me kheench (stretch) jati thi.
-    measure.innerHTML =
-      `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, { ...args, questionCount: questions.length })}</div>` +
-      questions.map((q, i) => `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, args)}</div>`).join("");
-    stage.appendChild(measure);
-    const blocks = Array.from(measure.children) as HTMLElement[];
-    const heights = blocks.map((b) => b.offsetHeight);
-    const headerH = heights[0] ?? 0;
-
-    const pages: number[][] = []; // question indexes per page
-    let current: number[] = [];
-    let used = headerH; // first page carries the header
     // 6px safety buffer: rounding/font ka chhota farak page ko A4 se
     // lamba na kare, warna aakhiri sawal kat/stretch hoga.
     const limit = CONTENT_H - 6;
-    questions.forEach((_, i) => {
-      const h = heights[i + 1] ?? 60;
-      if (current.length && used + h > limit) {
-        pages.push(current);
-        current = [];
-        used = 0;
+    // Teacher ne page ginti set ki hai to font/spacing ke kai hisaab
+    // naap kar bilkul utne page wala chuno (padhne layak font 11px se
+    // neeche kabhi nahi). Answer Key ki page ginti isse alag hai.
+    const target = !answerKey && args.targetPages
+      ? Math.round(args.targetPages) : 0;
+    type Layout = { font: number; lh: number; gap: number };
+    const measure = document.createElement("div");
+    measure.style.cssText = `width:${PAGE_W - PAD * 2}px;`;
+    stage.appendChild(measure);
+    const tryLayout = (layout: Layout) => {
+      stage.style.fontSize = `${layout.font}px`;
+      stage.style.lineHeight = String(layout.lh);
+      // overflow:hidden on every block: bina iske sawal ka margin-bottom
+      // wrapper se bahar collapse ho jata tha, offsetHeight har sawal ko
+      // chhota batata tha, page asal me A4 se lamba ban jata tha aur
+      // bachi hui slice PDF me kheench (stretch) jati thi.
+      measure.innerHTML =
+        `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, { ...args, questionCount: questions.length })}</div>` +
+        questions.map((q, i) => `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, { ...args, questionGap: layout.gap })}</div>`).join("");
+      const heights = (Array.from(measure.children) as HTMLElement[])
+        .map((b) => b.offsetHeight);
+      const headerH = heights[0] ?? 0;
+      const pages: number[][] = []; // question indexes per page
+      let current: number[] = [];
+      let used = headerH; // first page carries the header
+      questions.forEach((_, i) => {
+        const h = heights[i + 1] ?? 60;
+        if (current.length && used + h > limit) {
+          pages.push(current);
+          current = [];
+          used = 0;
+        }
+        current.push(i);
+        used += h;
+      });
+      if (current.length || !pages.length) pages.push(current);
+      // Ek akela sawal page se lamba ho to asal PDF me woh slices me
+      // katega — page ginti me woh bhi gino, andaza galat na ho.
+      let effective = 0;
+      pages.forEach((pg, p) => {
+        const contentH = (p === 0 ? headerH : 0)
+          + pg.reduce((sum, qi) => sum + (heights[qi + 1] ?? 60), 0);
+        effective += Math.max(1, Math.ceil((contentH + PAD * 2) / PAGE_H));
+      });
+      return { layout, heights, headerH, pages, effective };
+    };
+    let chosen: ReturnType<typeof tryLayout>;
+    if (target > 0) {
+      const candidates: ReturnType<typeof tryLayout>[] = [];
+      for (let font = 21; font >= 11; font -= 0.5) {
+        const lh = font >= 17 ? 1.6 : font >= 14 ? 1.5 : 1.38;
+        for (const gap of [60, 44, 34, 26, 20, 16, 12, 9])
+          candidates.push(tryLayout({ font, lh, gap }));
       }
-      current.push(i);
-      used += h;
-    });
-    if (current.length || !pages.length) pages.push(current);
+      const exact = candidates.filter((c) => c.effective === target);
+      if (!exact.length) {
+        const minPages = Math.min(...candidates.map((c) => c.effective));
+        const maxPages = Math.max(...candidates.map((c) => c.effective));
+        throw new Error(minPages > target
+          ? `Paper ${target} page me padhne layak fit nahi hoga — kam se kam ${minPages} page chahiye. Page ginti ${minPages} ya usse zyada set karo, ya sawal kam rakho. Zyada page ka paper chup-chaap nahi diya gaya.`
+          : `Paper ${target} page ka nahi ban sakta — itne sawal padhne layak bade font me bhi zyada se zyada ${maxPages} page ke honge. Page ginti ${maxPages} ya usse kam set karo.`);
+      }
+      // Sahi page walon me sabse padhne layak: font 17 ke aas-paas,
+      // gap aam 18 ke aas-paas.
+      exact.sort((a, b) =>
+        (Math.abs(a.layout.font - 17) * 10 + Math.abs(a.layout.gap - 18) * 0.3)
+        - (Math.abs(b.layout.font - 17) * 10 + Math.abs(b.layout.gap - 18) * 0.3));
+      chosen = exact[0];
+    } else {
+      chosen = tryLayout({ font: 17, lh: 1.65, gap: 18 });
+    }
+    const { heights, headerH, pages } = chosen;
+    stage.style.fontSize = `${chosen.layout.font}px`;
+    stage.style.lineHeight = String(chosen.layout.lh);
+    args = { ...args, questionGap: chosen.layout.gap };
     stage.removeChild(measure);
 
     const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });

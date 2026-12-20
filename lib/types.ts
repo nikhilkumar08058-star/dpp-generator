@@ -60,7 +60,14 @@ export interface DppConfig {
   // Kul marks = MCQ*1 + two*2 + three*3 + five*5, apne aap judta hai.
   testSubjectiveMarks?: { two: number; three: number; five: number };
   paperDate?: string; // teacher khud set kare (YYYY-MM-DD); khaali = paper par date nahi chhapegi
-  targetPages?: number; // approximate pages (font/spacing adjusts, never cuts questions)
+  targetPages?: number; // teacher set page ginti (font/spacing adjust, sawal kabhi nahi kat-te)
+  // Numbering (Manish order 20 Dec): class-wise alag. DPP = main session
+  // number + ongoing chapter ke naam ke saath chapter number. Test = sirf
+  // session Test number, chapter wala dusra number bilkul nahi.
+  classNo?: number;
+  paperNumber?: number; // DPP No. / Test No. (session, kabhi peeche nahi)
+  chapterName?: string; // sirf DPP: Teaching ka ongoing chapter (auto)
+  chapterNumber?: number; // sirf DPP: us chapter ka DPP number (1 se shuru)
   layer: CurriculumLayer;
   customTopics?: { name: string; weight: number }[];
   sessionStartMonth?: number; sessionEndMonth?: number;

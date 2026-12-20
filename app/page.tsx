@@ -34,6 +34,8 @@ export default function Home() {
   // Normal insaan ke liye simple error — technical table/database naam kabhi nahi.
   const friendlyError = (e: unknown) => {
     const raw = e instanceof Error ? e.message : String(e);
+    // Page-fit wala imaandaar message jaisa hai waisa dikhao.
+    if (/page me padhne layak|page ka nahi ban sakta/i.test(raw)) return raw;
     if (/permission|table|database|supabase|rls|policy|relation|column|schema/i.test(raw))
       return L("Record could not be saved right now. Your DPP is still ready to download.",
                "Record abhi save nahi ho paya. Tumhara DPP download ke liye taiyaar hai.");
@@ -71,7 +73,7 @@ export default function Home() {
     chapterId: string; level: string; fallbackUrl?: string; fallbackName?: string;
     pdfInfo?: string; pdfError?: string; recordNote?: string } | null>(null);
   const flowUrlRef = useRef("");
-  const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number; mcq: number; subjective: number; testPlan?: TestMarksPlan; paperDate?: string } | null>(null);
+  const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number; mcq: number; subjective: number; testPlan?: TestMarksPlan; paperDate?: string; paperPages?: number } | null>(null);
   const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
   // Teacher controls (Talk Me demands): language, MCQ split, pages,
   // Test Paper, 50-50 mix, logo/watermark. Saved on this device.
@@ -120,10 +122,50 @@ export default function Home() {
     if (!dpp) return {};
     const first = chapterById(dpp.chapterIds[0]);
     const level = dpp.title.match(/\(([^()]+)\)\s*$/)?.[1];
-    return { classNo: first?.classNo ?? 10,
+    return { classNo: dpp.config.classNo ?? first?.classNo ?? 10,
       chapterLabel: dpp.chapterIds.map((id) => chapterById(id)?.nameEn).filter(Boolean).join(", "),
-      levelLabel: level };
+      levelLabel: level,
+      paperNumber: dpp.config.paperNumber,
+      chapterName: dpp.config.chapterName,
+      chapterNumber: dpp.config.chapterNumber };
   };
+  // Numbering (Manish order 20 Dec): class-wise alag. DPP = main session
+  // number (kabhi peeche nahi) + Teaching ke ONGOING chapter ke naam ke
+  // saath chapter number (naya chapter = 1 se). Percentage kitna bhi
+  // badle, naam ongoing ka hi. Test = sirf session Test number.
+  // Number history se nikalta hai, isliye sirf successful generate par
+  // badhta hai; dobara download par wahi purana number chhapta hai.
+  const classOfDpp = (d: Dpp) => d.config.classNo
+    ?? chapterById(d.chapterIds[0])?.classNo
+    ?? Number(d.title.match(/Class (\d+)/)?.[1]) ?? 10;
+  const ongoingChapterName = (cls: number): string | undefined => {
+    try {
+      const raw = localStorage.getItem("dpp-teaching-my-topics-v1");
+      const topics = raw ? (JSON.parse(raw)[String(cls)] ?? []) : [];
+      const ongoing = (Array.isArray(topics) ? topics : [])
+        .filter((t: { status?: string }) => t?.status === "ongoing");
+      // Ek se zyada ongoing hon to sabse naya add kiya hua (list ke aakhir wala).
+      return ongoing.length ? String(ongoing[ongoing.length - 1].name) : undefined;
+    } catch { return undefined; }
+  };
+  const numberingFor = (cls: number, type: "dpp" | "test", chapterName?: string) => {
+    const same = state.dpps.filter((d) => classOfDpp(d) === cls
+      && (d.config.paperType ?? "dpp") === type
+      && !d.title.includes("Weekly Test"));
+    // Pehle ke bina-number wale paper bhi ginti me, taaki number dohra na ho.
+    const paperNumber = Math.max(same.length,
+      ...same.map((d) => d.config.paperNumber ?? 0)) + 1;
+    if (type === "test" || !chapterName) return { classNo: cls, paperNumber };
+    const sameChapter = same.filter((d) => d.config.chapterName === chapterName);
+    const chapterNumber = Math.max(sameChapter.length,
+      ...sameChapter.map((d) => d.config.chapterNumber ?? 0)) + 1;
+    return { classNo: cls, paperNumber, chapterName, chapterNumber };
+  };
+  const numberLabelOf = (cfg: DppConfig) => cfg.paperNumber
+    ? `${cfg.paperType === "test" ? "Test" : "DPP"} No. ${cfg.paperNumber}`
+      + (cfg.paperType !== "test" && cfg.chapterName && cfg.chapterNumber
+        ? ` · ${cfg.chapterName} DPP ${cfg.chapterNumber}` : "")
+    : "";
   // Saved class load ho to chapter bhi usi class ka ho — mixing nahi.
   useEffect(() => {
     if ((chapterById(selChapter)?.classNo ?? 10) !== builderClass) {
@@ -285,6 +327,9 @@ export default function Home() {
     if (!over && safeCount !== config.count) setConfig({ ...config, count: safeCount });
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
     const effClass = chapterById(effChapter)?.classNo ?? 10;
+    if (!weekly) Object.assign(effConfig, numberingFor(effClass,
+      effConfig.paperType ?? "dpp",
+      (effConfig.paperType ?? "dpp") === "dpp" ? ongoingChapterName(effClass) : undefined));
     const classChapters = chaptersOfClass(effClass);
     const selIdx = classChapters.findIndex((c) => c.id === effChapter);
     const previousChapters = classChapters.slice(0, Math.max(0, selIdx)).map((c) => c.id);
@@ -302,7 +347,7 @@ export default function Home() {
       : { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed", olympiad: "Olympiad/IIT" }[effLevel] ?? "Medium";
     const dppTitle = weekly
       ? `Class ${effClass} Maths — Weekly Test — ${weeklyChapters.map((id) => chapterById(id)?.nameEn).join(", ")}`
-      : `Class ${effClass} Maths — ` + (topicName
+      : `${numberLabelOf(effConfig) ? numberLabelOf(effConfig) + " · " : ""}Class ${effClass} Maths — ` + (topicName
         ? `${chapterById(effChapter)?.nameEn} — ${topicName}`
         : chapterIds.map((id) => chapterById(id)?.nameEn).join(", ")) + ` (${levelName})`;
     // Specific topic chosen => ONLY that topic. Revision mix would silently
@@ -439,7 +484,7 @@ export default function Home() {
   // topic+level hisse ke sawal alag bante hain, bank aage badhta jata hai
   // taaki ek DPP ke andar (aur purane record se) sawal repeat na ho.
   // Ek bhi hissa kam pade to poora DPP nahi banta — aadha paper kabhi nahi.
-  async function generatePercentage(segments: PercentageSegment[], total: number, mcq = 0, subjective = total, testPlan?: TestMarksPlan, paperDate?: string) {
+  async function generatePercentage(segments: PercentageSegment[], total: number, mcq = 0, subjective = total, testPlan?: TestMarksPlan, paperDate?: string, paperPages?: number) {
     if (!isTeacher || busy) return;
     if (mcq + subjective !== total) {
       setMsg(L(`MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. DPP nahi bana.`,
@@ -454,7 +499,7 @@ export default function Home() {
       }
     }
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
-    lastPlanRef.current = { segments, total, mcq, subjective, testPlan, paperDate };
+    lastPlanRef.current = { segments, total, mcq, subjective, testPlan, paperDate, paperPages };
     // Sub-topic plan hai to har sub-topic+level hissa alag, topicId ke saath
     // taaki sawal sirf usi sub-topic ke aayen; warna chapter+level hissa.
     const flat: { seg: PercentageSegment; sub?: PercentageSubSegment;
@@ -476,7 +521,9 @@ export default function Home() {
       testSubjectiveMarks: paperType === "test" && testPlan
         ? { two: testPlan.two, three: testPlan.three, five: testPlan.five } : undefined,
       paperDate: paperDate || undefined,
-      targetPages: targetPages || undefined };
+      targetPages: paperPages || undefined,
+      ...numberingFor(builderClass, paperType,
+        paperType === "dpp" ? ongoingChapterName(builderClass) : undefined) };
     try {
       const fresh: Question[] = [];
       for (let i = 0; i < flat.length; i++) {
@@ -527,7 +574,7 @@ export default function Home() {
         setTestMarks(testPlan.totalMarks); setTestMinutes(testPlan.minutes);
       } else { setTestMarks(null); setTestMinutes(null); }
       const planLabel = segments.map((seg) => `${seg.chapterName} ${seg.pct}%`).join(" + ");
-      const dppTitle = `Class ${builderClass} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
+      const dppTitle = `${numberLabelOf(effConfig)} · Class ${builderClass} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
       const chapterIds = [...new Set(segments.map((seg) => seg.chapterId))];
       const topicIds = [...new Set(segments.flatMap((seg) => seg.subs?.map((x) => x.topicId) ?? []))];
       const newDpp: Dpp = { id: uid("dpp"), title: dppTitle, type: "mixed", chapterIds, topicIds,
@@ -547,8 +594,8 @@ export default function Home() {
               .map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join("; ") + "]"
         : `${seg.chapterName}: ${seg.count} sawal (` +
           seg.levels.filter((lv) => lv.count > 0).map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join(" · ");
-      setMsg(L(`${total} questions ready (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Kul marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minutes` : ""} — ${hisaab}. No question repeated.`,
-               `${total} sawal taiyaar (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Kul marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minute` : ""} — ${hisaab}. Koi sawal repeat nahi hua.`));
+      setMsg(L(`${numberLabelOf(effConfig)} — ${total} questions ready (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Kul marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minutes` : ""} — ${hisaab}. No question repeated.`,
+               `${numberLabelOf(effConfig)} — ${total} sawal taiyaar (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Kul marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minute` : ""} — ${hisaab}. Koi sawal repeat nahi hua.`));
       setPrintDppId(newDpp.id); setJustGeneratedId(newDpp.id);
       setLastMade({ dpp: newDpp, questions: approved, chapterId: chapterIds[0], level: "Teacher % plan" });
       setTab("download"); window.scrollTo({ top: 0 });
@@ -569,7 +616,12 @@ export default function Home() {
     // Paper dobara download ho to bhi wahi kul marks/time chhape.
     const opts = dpp ? { ...paperOptions, paperType: dpp.config.paperType ?? "dpp" as const,
       testMarks: dpp.config.testMarks, testMinutes: dpp.config.testMinutes,
-      paperDate: dpp.config.paperDate } : paperOptions;
+      paperDate: dpp.config.paperDate,
+      // Page ginti sirf paper ki hai, Answer Key ke page alag hain.
+      targetPages: answerKey ? undefined : dpp.config.targetPages,
+      paperNumber: dpp.config.paperNumber,
+      chapterName: dpp.config.chapterName,
+      chapterNumber: dpp.config.chapterNumber } : paperOptions;
     const result = await pdf.buildDppPdf({
       title, questions: qs, answerKey, ...opts, ...meta,
       filename: pdf.dppPdfFilename(title, answerKey, opts.paperType),
@@ -1018,7 +1070,7 @@ export default function Home() {
                 : `⬇ ${L("Answer Key PDF (teacher only)","Answer Key PDF (sirf teacher)")}`}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black"
               disabled={busy || Boolean(pdfBusy)}
-              onClick={() => { if (lastMade.level === "Teacher % plan" && lastPlanRef.current) void generatePercentage(lastPlanRef.current.segments, lastPlanRef.current.total, lastPlanRef.current.mcq, lastPlanRef.current.subjective, lastPlanRef.current.testPlan, lastPlanRef.current.paperDate); else void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
+              onClick={() => { if (lastMade.level === "Teacher % plan" && lastPlanRef.current) void generatePercentage(lastPlanRef.current.segments, lastPlanRef.current.total, lastPlanRef.current.mcq, lastPlanRef.current.subjective, lastPlanRef.current.testPlan, lastPlanRef.current.paperDate, lastPlanRef.current.paperPages); else void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
               ↻ {L("Make a NEW DPP (new questions)","NAYA DPP banao (naye sawal)")}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black" onClick={() => setTab("home")}>
               ⌂ {L("Back to Home — all chapters","Home par wapas — saare chapter")}</button>
@@ -1254,7 +1306,7 @@ export default function Home() {
               {printDpp.published ? L("Unpublish","Publish hatao") : L("Publish for students","Students ke liye publish karo")}</button>}
           </div>
           {printDpp
-            ? <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, ...metaForDpp(printDpp) }} />
+            ? <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: undefined, ...metaForDpp(printDpp) }} />
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
         </section>
       )}

@@ -30,8 +30,8 @@ export interface PercentageSegment {
 }
 
 const TEACHING_KEY = "dpp-teaching-my-topics-v1";
-const PLAN_KEY = "dpp-get-percentage-v6";
-const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2", "dpp-get-percentage-v3", "dpp-get-percentage-v4", "dpp-get-percentage-v5"];
+const PLAN_KEY = "dpp-get-percentage-v7";
+const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2", "dpp-get-percentage-v3", "dpp-get-percentage-v4", "dpp-get-percentage-v5", "dpp-get-percentage-v6"];
 const EMPTY_ENTRY: Entry = { pct: null, basic: null, moderate: null, advance: null, olympiad: null };
 const LEVEL_LABEL: Record<LevelKey, string> = {
   basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad",
@@ -44,7 +44,7 @@ export function GetPercentageSection(props: {
   paperType: "dpp" | "test"; onPaperType: (p: "dpp" | "test") => void;
   qLang: "hi" | "en"; onQLang: (l: "hi" | "en") => void;
   busy: boolean; onGoTeaching: () => void;
-  onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number, testPlan?: TestMarksPlan, paperDate?: string) => void;
+  onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number, testPlan?: TestMarksPlan, paperDate?: string, paperPages?: number) => void;
 }) {
   const { lang, cls } = props;
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
@@ -60,6 +60,8 @@ export function GetPercentageSection(props: {
   const [minutes, setMinutes] = useState<number | null>(null);
   // Date teacher khud set karega — khaali aayega, aaj ki date apne se nahi.
   const [paperDate, setPaperDate] = useState("");
+  // Page ginti teacher set karega — khaali aayega, Ren tay nahi karega.
+  const [paperPages, setPaperPages] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
 
@@ -86,14 +88,15 @@ export function GetPercentageSection(props: {
           if (x.split) setSplit({ mcq: x.split.mcq ?? null, subjective: x.split.subjective ?? null });
           if (x.marks) setMarks({ two: x.marks.two ?? null, three: x.marks.three ?? null, five: x.marks.five ?? null });
           if (x.minutes != null) setMinutes(x.minutes);
-          if (typeof x.paperDate === "string") setPaperDate(x.paperDate); } }
+          if (typeof x.paperDate === "string") setPaperDate(x.paperDate);
+          if (x.paperPages != null) setPaperPages(x.paperPages); } }
     } catch { /* khaali shuru */ }
     setLoaded(true);
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ byClass: plan, split, marks, minutes, paperDate })); } catch { /* quota */ }
-  }, [plan, split, marks, minutes, paperDate, loaded]);
+    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ byClass: plan, split, marks, minutes, paperDate, paperPages })); } catch { /* quota */ }
+  }, [plan, split, marks, minutes, paperDate, paperPages, loaded]);
 
   const cleanEntry = (raw?: Entry): Entry => !raw ? { ...EMPTY_ENTRY }
     : { pct: raw.pct ?? null, basic: raw.basic ?? null, moderate: raw.moderate ?? null,
@@ -143,6 +146,9 @@ export function GetPercentageSection(props: {
     ? allocate(safeCount, rows.map((r) => r.pct)) : rows.map(() => 0);
 
   const generate = () => {
+    if (paperPages !== null && (!Number.isInteger(paperPages) || paperPages < 1 || paperPages > 20))
+      return setError(L("Paper pages must be a whole number from 1 to 20 — or leave the box empty. No paper was made.",
+        "Paper ke page 1 se 20 ke beech poora number rakho — ya box khaali chhod do. Paper nahi bana."));
     const chosen = rows.filter((r) => r.pct > 0);
     if (!chosen.length)
       return setError(L("Fill percentage in front of at least one chapter — how much of today's DPP should come from which chapter is your command.",
@@ -260,7 +266,7 @@ export function GetPercentageSection(props: {
       }
     }
     setError("");
-    props.onGenerate(segments, safeCount, split.mcq, split.subjective, testPlan, paperDate || undefined);
+    props.onGenerate(segments, safeCount, split.mcq, split.subjective, testPlan, paperDate || undefined, paperPages || undefined);
   };
 
   const pctInput = (value: number | null, onChange: (n: number | null) => void, label: string) => (
@@ -526,6 +532,25 @@ export function GetPercentageSection(props: {
         {paperDate && (
           <button type="button" className="btn-ghost mt-2 px-4 py-2 font-black"
             onClick={() => setPaperDate("")}>{L("Date hata do", "Date hata do")}</button>
+        )}
+      </div>
+
+      <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#DCE6F5", background: "#fff" }}>
+        <label className="font-semibold">{L("7. Paper kitne page ka?", "7. Paper kitne page ka?")}
+          <input type="number" min={1} max={20} value={paperPages ?? ""}
+            aria-label={L("Paper kitne page ka", "Paper kitne page ka")}
+            className="input mt-1 text-lg font-black"
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => { setError("");
+              setPaperPages(e.target.value === "" ? null
+                : Math.min(20, Math.max(0, Math.round(Number(e.target.value)) || 0))); }} />
+        </label>
+        <p className="mt-1 text-sm text-slate-600">{L(
+          "Box is empty — you set how many pages the DPP / Test Paper should be. Font and spacing will adjust to fit exactly that many pages. Leave it empty and the paper will be made as usual. Answer Key pages are separate from this count.",
+          "Box khaali hai — DPP / Test Paper kitne page ka hoga, tum set karo. Font aur jagah badal kar paper bilkul utne hi page ka banega. Khaali chhod diya to paper jaise aam taur par banta hai waisa banega. Answer Key ke page is ginti se alag hain.")}</p>
+        {paperPages !== null && (
+          <button type="button" className="btn-ghost mt-2 px-4 py-2 font-black"
+            onClick={() => setPaperPages(null)}>{L("Page ginti hata do", "Page ginti hata do")}</button>
         )}
       </div>
 
