@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
-import { answerKeyHeading, answerKeyLayout, answerText, effectiveLogoUrl, footerName, headerInstituteName, headerParts, watermarkText, type PaperOptions } from "@/lib/pdf";
+import { answerKeyHeading, answerKeyLayout, answerText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, watermarkText, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
@@ -23,7 +23,8 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
   }, [logoUrl]);
   const nameColor = options.instituteColor || logoColor || NAVY;
   const nameText = headerInstituteName(options);
-  const nameSize = nameText.length > 30 ? 20 : nameText.length > 22 ? 23 : 27;
+  // Page ginti set ho to header bhi sikude (pdf.ts headerMetrics).
+  const hm = headerMetrics(options);
   const { prominent, small } = headerParts(title, answerKey, options);
   // Answer Key plain paper (Manish 20 Dec): sirf pehchan line, phir
   // MCQ = number + sahi option, subjective = number + jawab.
@@ -61,29 +62,34 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       </div>
       {/* Saari jaankari header ke upar; line ke neeche seedha sawal. */}
       <div style={{ textAlign: "center", background: "#ffffff" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
-          {logoUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="" style={{ height: 54, width: 54, objectFit: "contain", opacity: 0.20, flex: "none" }} />
-          )}
-          <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "2px 0" }}>
-            <span style={{ color: nameColor, fontSize: nameSize, fontWeight: 700, letterSpacing: 1, lineHeight: 1.3 }}>
+        {/* Naam bilkul centre: grid 1fr/auto/1fr, logo bagal me
+            balanced — logo ke karan naam right nahi khisakta. */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
+          <div style={{ justifySelf: "end", paddingRight: hm.gap, display: "flex" }}>
+            {logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logoUrl} alt="" style={{ height: hm.logo, width: hm.logo, objectFit: "contain", opacity: 0.20, flex: "none" }} />
+            )}
+          </div>
+          <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "2px 0", textAlign: "center" }}>
+            <span style={{ color: nameColor, fontSize: hm.nameSize, fontWeight: 700, letterSpacing: 1, lineHeight: 1.3 }}>
               {nameText}
             </span>
           </div>
+          <div />
         </div>
-        <div style={{ fontSize: 17, fontWeight: 600, color: "#1e3a5f", marginTop: 6, lineHeight: 1.25 }}>{prominent}</div>
-        <p style={{ color: "#334155", fontSize: 14, fontWeight: 400, marginTop: 4 }}>{small.join(" · ")}</p>
+        <div style={{ fontSize: hm.prominentSize, fontWeight: 600, color: "#1e3a5f", marginTop: hm.prominentMargin, lineHeight: 1.25 }}>{prominent}</div>
+        <p style={{ color: "#334155", fontSize: hm.smallSize, fontWeight: 400, marginTop: hm.smallMargin }}>{small.join(" · ")}</p>
         {isTest && !answerKey && (
           <>
-            <div className="mt-2 flex justify-between font-bold">
+            <div className="flex justify-between font-bold" style={{ marginTop: hm.metaMargin, fontSize: hm.metaSize }}>
               <span>Maximum Marks: {options.testMarks ?? ""}</span>
               <span>Time: {options.testMinutes ?? ""} minutes</span>
             </div>
-            <p className="mt-1 text-left">Name: ______________________ &nbsp;&nbsp; Class: {options.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</p>
+            <p className="text-left" style={{ marginTop: Math.max(2, hm.metaMargin - 2), fontSize: hm.metaSize }}>Name: ______________________ &nbsp;&nbsp; Class: {options.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</p>
           </>
         )}
-        <div className="print-rule" style={{ margin: "10px 0 16px", height: 1, background: "rgba(47,111,208,0.25)" }} />
+        <div className="print-rule" style={{ margin: `${hm.ruleMarginTop}px 0 ${hm.ruleMarginBottom}px`, height: 1, background: "rgba(47,111,208,0.25)" }} />
       </div>
       {questions.map((q, i) => (
         <div key={q.id} className="print-q">

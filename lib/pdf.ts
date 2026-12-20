@@ -38,6 +38,9 @@ export interface PaperOptions {
   paperNumber?: number; chapterName?: string; chapterNumber?: number;
   sessionName?: string; // teacher ka set session naam; khaali = nahi chhapega
   questionGap?: number; // andar ka layout hisaab (page fit ke liye)
+  headerScale?: number; // andar ka layout hisaab: page ginti set ho to
+  // header bhi apna space kam kare (Manish 20 Dec, bahut zaroori) —
+  // logo/naam/chapter/info line sab proportionally chhote, ink bache.
 }
 
 
@@ -191,7 +194,32 @@ function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout): stri
   }
   return `<div style="display:flex;gap:20px;font-size:${layout.font}px;line-height:1.35;">${cols.join("")}</div>`;
 }
-function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {
+// Header ke naap ek jagah (PDF + screen preview dono yahi use karein).
+// scale 1 = normal fixed template. Page ginti set ho to scale 1 se kam:
+// logo, naam, chapter line, info line, margins sab proportionally
+// chhote — par padhne layak minimum se neeche kabhi nahi.
+export interface HeaderMetrics {
+  scale: number; logo: number; gap: number; nameSize: number;
+  prominentSize: number; prominentMargin: number;
+  smallSize: number; smallMargin: number; ruleMarginTop: number;
+  ruleMarginBottom: number; metaSize: number; metaMargin: number;
+}
+export function headerMetrics(opts: PaperOptions = {}): HeaderMetrics {
+  const scale = Math.min(1, Math.max(0.5, opts.headerScale ?? 1));
+  const nameLen = headerInstituteName(opts).length;
+  const nameBase = nameLen > 30 ? 20 : nameLen > 22 ? 23 : 27;
+  const r = (v: number, min: number) => Math.max(min, Math.round(v * scale * 10) / 10);
+  return {
+    scale,
+    logo: r(54, 28), gap: r(14, 7),
+    nameSize: r(nameBase, 15),
+    prominentSize: r(17, 12), prominentMargin: r(6, 2),
+    smallSize: r(14, 11), smallMargin: r(4, 1),
+    ruleMarginTop: r(10, 4), ruleMarginBottom: r(16, 7),
+    metaSize: r(14, 11), metaMargin: r(8, 3),
+  };
+}
+export function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {
   // Answer Key plain paper hai (Manish 20 Dec): logo/watermark/header
   // sajawat kuch nahi, sirf ek pehchan line, phir seedha jawab.
   if (answerKey) return `<div style="background:#ffffff;">
@@ -202,34 +230,35 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
   const nameColor = opts.instituteColor || NAVY;
   const place = "";
   // Manish (20 Dec): logo watermark me NAHI — naam ke bagal me, par
+  // naam BILKUL centre me: grid 1fr/auto/1fr se logo ki chaudai ka
+  // hisaab ho jata hai, naam right nahi khisakta, header balanced.
   // ekdum halka print (footer jaisa) taaki ink kam lage. Upload na
   // ho to Study Point ka default logo apne aap lagega.
   const logoUrl = effectiveLogoUrl(opts);
+  const hm = headerMetrics(opts);
   const logo = logoUrl
-    ? `<img src="${logoUrl}" style="height:54px;width:54px;object-fit:contain;opacity:0.20;flex:none;" />` : "";
-  const nameLen = headerInstituteName(opts).length;
-  // Ink-friendly (Manish 20 Dec): naam bhi bahut zyada bold/bada nahi.
-  const nameSize = nameLen > 30 ? 20 : nameLen > 22 ? 23 : 27;
+    ? `<img src="${logoUrl}" style="height:${hm.logo}px;width:${hm.logo}px;object-fit:contain;opacity:0.20;flex:none;" />` : "";
   const { prominent, small } = headerParts(title, answerKey, opts);
   const meta = isTest && !answerKey
-    ? `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-top:8px;">
+    ? `<div style="display:flex;justify-content:space-between;font-size:${hm.metaSize}px;font-weight:700;margin-top:${hm.metaMargin}px;">
          <span>Maximum Marks: ${opts.testMarks ?? ""}</span><span>Time: ${opts.testMinutes ?? ""} minutes</span></div>
-       <div style="text-align:left;font-size:14px;margin-top:6px;">Name: ______________________ &nbsp;&nbsp; Class: ${opts.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</div>`
+       <div style="text-align:left;font-size:${hm.metaSize}px;margin-top:${Math.max(2, hm.metaMargin - 2)}px;">Name: ______________________ &nbsp;&nbsp; Class: ${opts.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</div>`
     : "";
   // Saari jaankari header ke UPAR; patli line ke neeche seedha sawal.
   return `
   <div style="position:relative;text-align:center;background:#ffffff;">
-    <div style="display:flex;align-items:center;justify-content:center;gap:14px;">
-      ${logo}
-      <div style="color:${nameColor};font-size:${nameSize}px;font-weight:700;letter-spacing:1px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;">${name}${place}</div>
+    <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;">
+      <div style="justify-self:end;padding-right:${hm.gap}px;display:flex;">${logo}</div>
+      <div style="color:${nameColor};font-size:${hm.nameSize}px;font-weight:700;letter-spacing:1px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;text-align:center;">${name}${place}</div>
+      <div></div>
     </div>
-    <div style="font-size:17px;font-weight:600;color:#1e3a5f;margin-top:6px;line-height:1.25;">${esc(prominent)}</div>
-    <div style="font-size:14px;font-weight:400;color:#334155;margin-top:4px;">${small.map(esc).join(" &nbsp;·&nbsp; ")}</div>
+    <div style="font-size:${hm.prominentSize}px;font-weight:600;color:#1e3a5f;margin-top:${hm.prominentMargin}px;line-height:1.25;">${esc(prominent)}</div>
+    <div style="font-size:${hm.smallSize}px;font-weight:400;color:#334155;margin-top:${hm.smallMargin}px;">${small.map(esc).join(" &nbsp;·&nbsp; ")}</div>
     ${meta}
-    <div style="height:1px;background:rgba(47,111,208,0.25);margin:10px 0 16px;"></div>
+    <div style="height:1px;background:rgba(47,111,208,0.25);margin:${hm.ruleMarginTop}px 0 ${hm.ruleMarginBottom}px;"></div>
   </div>`;
 }
-function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOptions = {}): string {
+export function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOptions = {}): string {
   // Answer Key (Manish 20 Dec): plain paper, sirf utna hi —
   // MCQ me sawal number + sirf sahi option, subjective me sawal
   // number + uske bagal me jawab. Na sawal, na hal, na kuch aur.
@@ -299,10 +328,15 @@ async function buildOnce(args: {
     // neeche kabhi nahi). Answer Key ki page ginti isse alag hai.
     const target = !answerKey && args.targetPages
       ? Math.round(args.targetPages) : 0;
-    type Layout = { font: number; lh: number; gap: number };
+    type Layout = { font: number; lh: number; gap: number; headerScale: number };
     const measure = document.createElement("div");
     measure.style.cssText = `width:${PAGE_W - PAD * 2}px;`;
     stage.appendChild(measure);
+    // Naap cache: header ki unchai sirf headerScale par, sawal ki
+    // sirf font/gap par nirbhar hai — page-fit ke saikdo hisaab me
+    // har baar poora DOM naapna phone ko slow kar dega.
+    const headerCache = new Map<number, number>();
+    const questionCache = new Map<string, number[]>();
     const tryLayout = (layout: Layout) => {
       stage.style.fontSize = `${layout.font}px`;
       stage.style.lineHeight = String(layout.lh);
@@ -310,12 +344,23 @@ async function buildOnce(args: {
       // wrapper se bahar collapse ho jata tha, offsetHeight har sawal ko
       // chhota batata tha, page asal me A4 se lamba ban jata tha aur
       // bachi hui slice PDF me kheench (stretch) jati thi.
-      measure.innerHTML =
-        `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, args)}</div>` +
-        questions.map((q, i) => `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, { ...args, questionGap: layout.gap })}</div>`).join("");
-      const heights = (Array.from(measure.children) as HTMLElement[])
-        .map((b) => b.offsetHeight);
-      const headerH = heights[0] ?? 0;
+      let headerH = headerCache.get(layout.headerScale);
+      if (headerH === undefined) {
+        measure.innerHTML =
+          `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, { ...args, headerScale: layout.headerScale })}</div>`;
+        headerH = (measure.children[0] as HTMLElement)?.offsetHeight ?? 0;
+        headerCache.set(layout.headerScale, headerH);
+      }
+      const qKey = `${layout.font}|${layout.lh}|${layout.gap}`;
+      let qHeights = questionCache.get(qKey);
+      if (!qHeights) {
+        measure.innerHTML = questions.map((q, i) =>
+          `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, { ...args, questionGap: layout.gap })}</div>`).join("");
+        qHeights = (Array.from(measure.children) as HTMLElement[])
+          .map((b) => b.offsetHeight);
+        questionCache.set(qKey, qHeights);
+      }
+      const heights = [headerH, ...qHeights];
       const pages: number[][] = []; // question indexes per page
       let current: number[] = [];
       let used = headerH; // first page carries the header
@@ -348,7 +393,7 @@ async function buildOnce(args: {
     let akLayout: AnswerKeyLayout | null = null;
     let akScale = 1;
     if (answerKey) {
-      const base = tryLayout({ font: 17, lh: 1.65, gap: 18 });
+      const base = tryLayout({ font: 17, lh: 1.65, gap: 18, headerScale: 1 });
       const avail = limit - base.headerH;
       let picked: AnswerKeyLayout | null = null;
       let smallest: { layout: AnswerKeyLayout; h: number } | null = null;
@@ -363,10 +408,14 @@ async function buildOnce(args: {
       chosen = { ...base, pages: [questions.map((_, i) => i)] };
     } else if (target > 0) {
       const candidates: ReturnType<typeof tryLayout>[] = [];
+      // Page ginti set hai to header HAMESHA kuch kam hoga (scale 1
+      // kabhi nahi — Manish 20 Dec): halka fit par 0.9, tang fit par
+      // 0.55 tak. Header pehle sikude, sawal ka font baad me.
       for (let font = 21; font >= 11; font -= 0.5) {
         const lh = font >= 17 ? 1.6 : font >= 14 ? 1.5 : 1.38;
-        for (const gap of [60, 44, 34, 26, 20, 16, 12, 9])
-          candidates.push(tryLayout({ font, lh, gap }));
+        for (const gap of [60, 44, 34, 26, 20, 16, 12, 9, 6])
+          for (const headerScale of [0.9, 0.8, 0.7, 0.6, 0.55])
+            candidates.push(tryLayout({ font, lh, gap, headerScale }));
       }
       const exact = candidates.filter((c) => c.effective === target);
       if (!exact.length) {
@@ -378,17 +427,20 @@ async function buildOnce(args: {
       }
       // Sahi page walon me sabse padhne layak: font 17 ke aas-paas,
       // gap aam 18 ke aas-paas.
-      exact.sort((a, b) =>
-        (Math.abs(a.layout.font - 17) * 10 + Math.abs(a.layout.gap - 18) * 0.3)
-        - (Math.abs(b.layout.font - 17) * 10 + Math.abs(b.layout.gap - 18) * 0.3));
+      // Header sikudne ki keemat font sikudne se kam rakho: pehle
+      // header chhota ho, sawal padhne layak bade rahein.
+      const score = (c: ReturnType<typeof tryLayout>) =>
+        Math.abs(c.layout.font - 17) * 10 + Math.abs(c.layout.gap - 18) * 0.3
+        + (1 - c.layout.headerScale) * 6;
+      exact.sort((a, b) => score(a) - score(b));
       chosen = exact[0];
     } else {
-      chosen = tryLayout({ font: 17, lh: 1.65, gap: 18 });
+      chosen = tryLayout({ font: 17, lh: 1.65, gap: 18, headerScale: 1 });
     }
     const { heights, headerH, pages } = chosen;
     stage.style.fontSize = `${chosen.layout.font}px`;
     stage.style.lineHeight = String(chosen.layout.lh);
-    args = { ...args, questionGap: chosen.layout.gap };
+    args = { ...args, questionGap: chosen.layout.gap, headerScale: chosen.layout.headerScale };
     stage.removeChild(measure);
 
     const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
