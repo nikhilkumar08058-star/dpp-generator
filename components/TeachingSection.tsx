@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
+import { chooseGroups } from "@/lib/teachingOrder";
 
 // Teaching section (Manish order 20 Dec 2026):
 // Teacher apna Topic/Sub-topic khud add karega — jab chahe, jitni baar chahe,
@@ -355,15 +356,31 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
               <select className="input mt-1" value={photoFor}
                 onChange={(e) => setPhotoFor(e.target.value)}>
                 <option value="">{L("— Choose —", "— Chuno —")}</option>
-                {mine.length > 0 && (
-                  <optgroup label={L("My added topics", "Mere add kiye topic")}>
-                    {mine.flatMap((t) => [
-                      <option key={t.id} value={t.name}>{t.name} {L("(whole chapter)", "(poora chapter)")}</option>,
-                      ...t.subs.map((s) => (
-                        <option key={s.id} value={`${t.name} — ${s.name}`}>{t.name} — {s.name}</option>)),
-                    ])}
-                  </optgroup>
-                )}
+                {/* Order (Manish 20 Dec): ongoing chapter ka poora-chapter
+                    option + uske sub-topic pehle, baaki chapter neeche.
+                    Ongoing na ho to sabse haal ka chapter upar. */}
+                {(() => {
+                  const groups = chooseGroups(mine);
+                  const optionsOf = (topics: MyTopic[]) => topics.flatMap((t) => [
+                    <option key={t.id} value={t.name}>{t.name} {L("(whole chapter)", "(poora chapter)")}</option>,
+                    ...t.subs.map((s) => (
+                      <option key={s.id} value={`${t.name} — ${s.name}`}>{t.name} — {s.name}</option>)),
+                  ]);
+                  return (<>
+                    {groups.first.length > 0 && (
+                      <optgroup label={groups.firstIsOngoing
+                        ? L("Ongoing chapter — first", "Ongoing chapter — pehle ye")
+                        : L("Most recent chapter", "Sabse haal ka chapter")}>
+                        {optionsOf(groups.first)}
+                      </optgroup>
+                    )}
+                    {groups.rest.length > 0 && (
+                      <optgroup label={L("Other chapters", "Baaki chapter")}>
+                        {optionsOf(groups.rest)}
+                      </optgroup>
+                    )}
+                  </>);
+                })()}
               </select>
             </label>
             {mine.length === 0 && (
