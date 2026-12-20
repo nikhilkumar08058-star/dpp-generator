@@ -62,4 +62,7 @@ assert(H.HYBRID_DIFFICULTY.basic < H.HYBRID_DIFFICULTY.olympiad);
 // Fingerprint/structural asal code se
 assert.strictEqual(q1.fingerprint, D.fingerprint(q1.textHi));
 
+assert.strictEqual(H.cleanDraft({ ...good,
+  textHi: 'do sankhyaon ka HCF 12 hai aur LCM 360 hai, dusri sankhya pata karo jaldi' }), null,
+  'Roman Hindi textHi reject');
 console.log('hybrid-test: PASS');

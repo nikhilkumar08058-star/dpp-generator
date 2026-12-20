@@ -101,7 +101,7 @@ SAKHT NIYAM:
 1. Book/photo ke sawal COPY bilkul nahi. Concept wahi, sawal tumhara apna naya.
 2. Sirf digit/number/naam badal kar wahi sawal dobara NAHI — ye rata hai, mana hai. Har sawal ka ANGLE alag ho.
 3. Angle sirf inme se chuno, lagatar do sawal ek angle ke na hon: ${ANGLE_LIST}.
-4. Bhasha: textHi simple boli wali Hindi (Devanagari), bookish shabd nahi (jaise pustak/upgrah nahi). textEn simple English me wahi sawal.
+4. Bhasha: textHi SIRF Devanagari akshar me simple boli wali Hindi — Roman Hindi (jaise "do sankhyaon ka") bilkul mana hai, aisa sawal reject ho jayega. Bookish shabd nahi (jaise pustak/upgrah nahi). textEn simple English me wahi sawal.
 5. Saaf format: koi underline, bold nishan, LaTeX, $ ya ajeeb chinh nahi. Ghaat ko x^2, vargmool ko √ aise likho.
 6. Har sawal ka ek hi pakka jawab ho. MCQ ke 4 vikalp alag-alag, jawab unme se ek (answer me vikalp ka poora roop likho, akshar nahi).
 7. solutionHi me chhota saaf hal (2-4 line), jawab tak ka raasta.

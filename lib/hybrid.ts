@@ -55,6 +55,11 @@ export function cleanDraft(raw: unknown): AiDraft | null {
   const solutionHi = s(d.solutionHi, 1500);
   if (!level || !type || textHi.length < 25 || !answer || solutionHi.length < 20) return null;
   if (BAD_FORMAT.test(textHi) || BAD_FORMAT.test(answer) || BAD_FORMAT.test(solutionHi)) return null;
+  // textHi Devanagari me hi ho (live test me Roman Hindi aa gaya tha).
+  // HCF/LCM jaise chhote English shabd chalenge, poora Roman nahi.
+  const deva = (textHi.match(/[\u0900-\u097f]/g) ?? []).length;
+  const latin = (textHi.match(/[A-Za-z]/g) ?? []).length;
+  if (deva < 15 || latin > deva) return null;
   let options: string[] | undefined;
   if (type === "mcq") {
     if (!Array.isArray(d.options)) return null;
