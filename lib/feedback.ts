@@ -2,7 +2,7 @@ import { db } from "./db";
 
 // Feedback: anyone (guest, no login) can send; only a logged-in teacher can
 // read the list (RLS in supabase/feedback.sql). Feedback never changes the
-// website by itself — it is stored for Manish to see and approve work on.
+// website by itself — it is stored for the team to see and approve work on.
 
 export type FeedbackType = "liked" | "problem" | "change";
 
@@ -80,7 +80,7 @@ export function queueFeedbackLocally(input: FeedbackInput): void {
   } catch { /* storage full/blocked — copy text is still shown to the user */ }
 }
 
-/** WhatsApp-style plain text the user can copy and send to Manish/Ren. */
+/** WhatsApp-style plain text the user can copy and send on WhatsApp. */
 export function feedbackCopyText(input: FeedbackInput): string {
   const typeLabel = { liked: "Kya achha laga", problem: "Problem hai", change: "Change chahiye" }[input.type];
   return [

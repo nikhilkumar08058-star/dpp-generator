@@ -2,7 +2,7 @@
 // a safety net if the AI call fails). It talks freely like a dost/partner, asks a
 // follow-up to understand the problem deeply, and only when the problem is
 // clear does it produce a short SUMMARY. Only that summary is saved for
-// Ren/Manish — casual baat-cheet is never stored.
+// the team — casual baat-cheet is never stored.
 
 import type { FeedbackType } from "./feedback";
 
@@ -109,7 +109,7 @@ function tipFor(text: string, hi: boolean): string {
 }
 
 const isGreetingOnly = (t: string) =>
-  /^((hi|hello|hey|namaste|namaskar|bhai|boss|ren|kaise ho|kya haal|good (morning|evening|afternoon))[\s!.]*){1,3}$/i.test(t.trim());
+  /^((hi|hello|hey|namaste|namaskar|bhai|boss|kaise ho|kya haal|good (morning|evening|afternoon))[\s!.]*){1,3}$/i.test(t.trim());
 
 const wantsSend = (t: string) =>
   /bhej do|bhej dijiye|send it|send karo|bas itna|itna hi|summary|note kar lo|likh lo|done|ho gaya bas/i.test(t);
@@ -181,8 +181,8 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
     if (lastHasPhoto) {
       const tip = tipFor(last, hi);
       const ask = hi
-        ? `${photoCount} photo mil gayi boss, dhanyavaad. Ek imaandaar baat — abhi mera AI dimag (Gemini key) laga nahi hai, isliye photo khud dekh nahi sakta. Tum bas bata do screenshot me kya dikh raha hai aur exactly kahan atke — chapter/level bhi bata dena. Photo record me save ho jayegi aur problem ka saar Ren ko bhej dunga.`
-        : `${photoCount} photo(s) received, thank you. Honestly, my AI brain (Gemini key) is not connected yet, so I cannot see the photo myself. Just tell me what the screenshot shows and exactly where you got stuck — chapter/level too. The photo will be saved in the record and I will send the problem summary to Ren.`;
+        ? `${photoCount} photo mil gayi boss, dhanyavaad. Ek imaandaar baat — abhi mera AI dimag (Gemini key) laga nahi hai, isliye photo khud dekh nahi sakta. Tum bas bata do screenshot me kya dikh raha hai aur exactly kahan atke — chapter/level bhi bata dena. Photo record me save ho jayegi aur problem ka saar team tak bhej dunga.`
+        : `${photoCount} photo(s) received, thank you. Honestly, my AI brain (Gemini key) is not connected yet, so I cannot see the photo myself. Just tell me what the screenshot shows and exactly where you got stuck — chapter/level too. The photo will be saved in the record and I will send the problem summary to our team.`;
       return { ...base, reply: [ask, tip].filter(Boolean).join("\n\n") };
     }
     const tip = tipFor(last, hi);
@@ -194,7 +194,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
     return { ...base, reply: [tip, followUp].filter(Boolean).join("\n\n") };
   }
 
-  // Problem is clear — make ONLY a short summary for Ren. Casual baat stays here.
+  // Problem is clear — make ONLY a short summary for the team. Casual baat stays here.
   const clean = substantive.map((m) => m.text.trim()).join(" ").replace(/\s+/g, " ").slice(0, 600);
   const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
   const summary = `[${typeLabel}] ${clean}`
@@ -205,7 +205,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   return {
     ...base, summaryReady: true, summary,
     reply: hi
-      ? "Pakad liya boss, baat saaf ho gayi. Maine sirf problem ka saar Ren ko bhej diya hai — hamari puri baat-cheet nahi jayegi. Website main khud nahi badal sakta, change Manish sir ki haan ke baad Ren karega. Aur kuch hai to khul ke bolo, main yahi hoon."
-      : "Got it clearly. I have sent only a short summary of the problem to Ren — our full conversation stays here. I cannot change the website myself; Ren will make the change after Manish sir's approval. Anything else, just say it freely.",
+      ? "Pakad liya boss, baat saaf ho gayi. Maine sirf problem ka saar team tak bhej diya hai — hamari puri baat-cheet nahi jayegi. Website main khud nahi badal sakta, change team dekhegi. Aur kuch hai to khul ke bolo, main yahi hoon."
+      : "Got it clearly. I have sent only a short summary of the problem to our team — our full conversation stays here. I cannot change the website myself; the team will look at the change. Anything else, just say it freely.",
   };
 }

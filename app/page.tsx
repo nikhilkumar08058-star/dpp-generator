@@ -58,7 +58,7 @@ export default function Home() {
   const [pdfBusy, setPdfBusy] = useState<"dpp" | "key" | "">("");
   // ONE-TAP flow overlay: level dabate hi DPP bane aur PDF download ho.
   // Har step bade aksharon me dikhe; fail ho to saaf message + retry.
-  // Chupchaap fail kabhi nahi (Manish phone par yahi dikkat thi).
+  // Chupchaap fail kabhi nahi (phone par yahi dikkat thi).
   type FlowStage = "generating" | "pdf" | "done" | "error";
   const [flow, setFlow] = useState<{ stage: FlowStage; title: string; detail?: string;
     fallbackUrl?: string; fallbackName?: string } | null>(null);

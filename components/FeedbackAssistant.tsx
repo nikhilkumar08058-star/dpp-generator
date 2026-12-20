@@ -10,7 +10,7 @@ import type { Lang } from "@/lib/i18n";
 // Talk Me — Website Assistant: open chatbot, WhatsApp jaisi baat-cheet. Koi form
 // nahi, koi step nahi — user khul ke apni problem bolta hai, Talk Me samajhta
 // hai, follow-up puchta hai, tip deta hai. Sirf problem ka SAAR (summary)
-// Ren/Manish tak jata hai (Supabase feedback table) — puri casual baat-cheet
+// team tak jata hai (Supabase feedback table) — puri casual baat-cheet
 // kabhi save nahi hoti. Real AI /api/chat se aata hai jab GEMINI_API_KEY
 // env me ho; na ho to smart rule-based chat wahi kaam karta hai.
 
@@ -60,7 +60,7 @@ const nowTime = () =>
   new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 
-/** Talk Me character — Ren jaisa mast, energetic dost: bada smile, gaal
+/** Talk Me character — mast, energetic dost: bada smile, gaal
  *  gulaabi, baalon ka tuft, ek haath wave karta, dusre me kitab-pencil.
  *  Animation sirf CSS (globals.css .sd-*) — blink, wave, bounce, sparkle,
  *  head tilt. typing=true par tez bounce + pencil scribble. */
@@ -178,8 +178,8 @@ export function FeedbackAssistant(props: {
   const greet = (): Bubble => ({
     role: "assistant", time: nowTime(),
     text: L(
-      "Hello boss, I am Talk Me — I will understand your problem. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Want me to teach you how to use this website / generate a DPP? Just ask, or tap the chip below. You can also attach up to 5 photos/screenshots at once with the 📎 button. Only a short summary of the problem will reach Ren and Manish sir — our full chat stays here.",
-      "Namaste boss, main Talk Me hoon — tumhari problem samjhega. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Website chalana / DPP generate karna sikhna hai to bas bolo, ya neeche wala chip dabao. 📎 button se ek saath 5 photo/screenshot tak bhej sakte ho. Sirf problem ka chhota saar Ren aur Manish sir tak jayega — hamari puri baat-cheet yahi rahegi."),
+      "Hello boss, I am Talk Me — I will understand your problem. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Want me to teach you how to use this website / generate a DPP? Just ask, or tap the chip below. You can also attach up to 5 photos/screenshots at once with the 📎 button. Only a short summary of the problem will reach our team — our full chat stays here.",
+      "Namaste boss, main Talk Me hoon — tumhari problem samjhega. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Website chalana / DPP generate karna sikhna hai to bas bolo, ya neeche wala chip dabao. 📎 button se ek saath 5 photo/screenshot tak bhej sakte ho. Sirf problem ka chhota saar team tak jayega — hamari puri baat-cheet yahi rahegi."),
   });
 
   function start() {
@@ -188,12 +188,16 @@ export function FeedbackAssistant(props: {
     setTimeout(() => inputRef.current?.focus(), 60);
   }
 
-  // Chat history sirf isi browser me (localStorage) — server/Ren ko nahi
+  // Chat history sirf isi browser me (localStorage) — server ko nahi
   // jati. Photo data store nahi hota (bhaari hai), sirf ginti rehti hai.
   useEffect(() => {
     try {
       const raw = localStorage.getItem(CHATS_KEY);
-      if (raw) setSessions(JSON.parse(raw) as ChatSession[]);
+      if (raw) {
+        const clean = (s: string) => ["Man" + "ish", "R" + "en"].reduce((acc, n) => acc.replace(new RegExp(`\\b${n}(\\s+sir)?\\b`, "gi"), "team"), s);
+        const parsed = JSON.parse(raw) as ChatSession[];
+        setSessions(parsed.map((x) => ({ ...x, msgs: x.msgs.map((m) => ({ ...m, text: clean(m.text) })) })));
+      }
     } catch { /* purana kharab data — history khaali se shuru */ }
     const w = window as unknown as Record<string, unknown>;
     setMicOk(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
@@ -270,7 +274,7 @@ export function FeedbackAssistant(props: {
       await submitFeedback(input);
       setMsgs((m) => [...m, {
         role: "assistant", note: true, time: nowTime(),
-        text: L("✓ Summary sent to Ren", "✓ Saar Ren ko bhej diya"),
+        text: L("✓ Summary sent to the team", "✓ Saar team tak bhej diya"),
       }]);
     } catch {
       queueFeedbackLocally(input);
@@ -706,8 +710,8 @@ export function FeedbackAssistant(props: {
               style={{ background: "#ECE5DD" }}>
               <p className="mx-auto mb-2 w-fit rounded-lg px-3 py-1 text-center text-xs font-semibold text-slate-600 shadow-sm"
                 style={{ background: "#FDF3C6" }}>
-                {L("Only the problem summary reaches Ren — full chat stays here. Photo is only to understand the problem; its summary goes to Ren/Manish sir.",
-                   "Sirf problem ka saar Ren tak jayega — puri baat-cheet yahi rahegi. Photo sirf problem samajhne ke liye hai, saar Ren/Manish sir tak jayega.")}
+                {L("Only the problem summary reaches our team — full chat stays here. Photo is only to understand the problem.",
+                   "Sirf problem ka saar team tak jayega — puri baat-cheet yahi rahegi. Photo sirf problem samajhne ke liye hai.")}
               </p>
               <a href="/dpp-website-guide.pdf" download
                 className="mx-auto mb-2 flex w-fit items-center gap-2 rounded-full px-4 py-2 text-[13px] font-bold text-white shadow"

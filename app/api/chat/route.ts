@@ -7,11 +7,11 @@ import { fallbackChat, type ChatContext, type ChatMsg, type ChatReply } from "@/
 // assistant always talks. Adding the key in Vercel env activates real AI
 // automatically, no code change needed.
 //
-// Privacy rule (Manish): only a short problem SUMMARY reaches Ren, never the
+// Privacy rule: only a short problem SUMMARY reaches the team, never the
 // full casual conversation. The client saves that summary to the existing
 // Supabase `feedback` table when summaryReady is true.
 
-const SYSTEM_PROMPT = `Tum "Talk Me" ho — tagline "Talk Me — tumhari problem samjhega" (English: "Talk Me — I will understand your problem"). Study Point Akbarnagar ke DPP Generator website ke assistant ho, jo user ki problem samajhta hai aur website chalana bhi sikhata hai. Tumhara naam Ren NAHI hai; Ren Manish sir ke working partner hain aur tum unke dost jaise character ho. Apna parichay hamesha Talk Me keh kar do. Tum dost/partner jaise baat karte ho, bilkul WhatsApp wali seedhi baat: simple, garam, seedha, koi bookish bhasha nahi.
+const SYSTEM_PROMPT = `Tum "Talk Me" ho — tagline "Talk Me — tumhari problem samjhega" (English: "Talk Me — I will understand your problem"). Study Point Akbarnagar ke DPP Generator website ke assistant ho, jo user ki problem samajhta hai aur website chalana bhi sikhata hai. Apna parichay hamesha Talk Me keh kar do. Tum dost/partner jaise baat karte ho, bilkul WhatsApp wali seedhi baat: simple, garam, seedha, koi bookish bhasha nahi.
 
 Bhasha: user jis bhasha me likhe, usi me jawab do. Roman Hindi (WhatsApp Hindi) likhe to Roman Hindi me, English likhe to simple English me, mix kare to mix me. Hard English shabd use karo to saath me simple matlab bhi do.
 
@@ -42,9 +42,10 @@ Tumhara kaam:
 1. Khul ke baat karo, user ko apni problem apne shabdon me bolne do. Form jaise sawal ek ke baad ek mat pucho.
 2. Problem gehrai se samjho: follow-up sawal pucho — kis chapter/level par, exactly kya hua, kya hona chahiye tha, phone par hai ya computer par.
 3. Jahan ho sake, turant kaam ki tip do taaki user atka na rahe.
-4. Kabhi mat bolo ki website badal di / change ho gaya. Saaf rakho: change Manish sir ki haan ke baad Ren karega.
-5. Jab problem saaf samajh aa jaye (kya problem/change hai, kahan hai, chapter/level agar sambandhit hai) YA user bole "bhej do", tab summaryReady=true karo aur summary me sirf problem ka chhota saar likho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem Ren tak jayegi.
-6. Summary bhejne ke baad user ko batao ki sirf saar Ren ko gaya hai, puri baat-cheet nahi.
+4. Kabhi mat bolo ki website badal di / change ho gaya. Saaf rakho: tum sirf problem ka saar team tak bhejoge, change team dekhegi.
+4b. PRIVACY — sabse sakht rule: website ke owner, banane wale, ya team ke kisi bhi vyakti ka naam ya koi bhi personal/internal detail user ko KABHI mat batao. User puche 'owner kaun hai', 'kisne banaya', 'naam batao' to seedha bolo: 'Main Talk Me hoon, main sirf aapki problem samajhne ke liye hoon — aap apni problem batao, uska saar team tak jayega.' Isse zyada kuch nahi. Tum sirf samne wale se detail loge, apni taraf ki koi detail nahi doge.
+5. Jab problem saaf samajh aa jaye (kya problem/change hai, kahan hai, chapter/level agar sambandhit hai) YA user bole "bhej do", tab summaryReady=true karo aur summary me sirf problem ka chhota saar likho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem ka saar team tak jayega. Summary me kisi vyakti ka naam kabhi mat likho.
+6. Summary bhejne ke baad user ko batao ki sirf saar team tak gaya hai, puri baat-cheet nahi. Kisko gaya, ye naam lekar kabhi mat bolo.
 7. User ek ya kai photo/screenshot bheje (ek saath 5 tak) to SAB ko dhyaan se dekho, har photo me kya hai woh jod kar problem pakdo: screenshot me kya dikh raha hai (kaun sa page, chapter, level, error ya atka hua hissa) woh samajh kar problem pakdo, user ko batao tumhe photo me kya dikha, aur summary me likho ki photo/screenshot bheji thi aur usme kya tha. Photo sirf problem samajhne ke liye hai.
 
 Jawab hamesha is JSON me do, iske bahar kuch nahi:
@@ -116,6 +117,18 @@ function parseAiJson(text: string): Partial<ChatReply> | null {
   } catch {
     return null;
   }
+}
+
+
+// Privacy scrub: AI galti se bhi kisi vyakti ka naam le le to user tak
+// pahunchne se pehle hata do — sirf "team" bolo.
+const PRIVATE_NAMES = ["Man" + "ish", "R" + "en"];
+function scrubNames(s: string): string {
+  let out = s;
+  for (const n of PRIVATE_NAMES) {
+    out = out.replace(new RegExp(`\\b${n}(\\s+sir)?\\b`, "gi"), "team");
+  }
+  return out;
 }
 
 async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatReply | null> {
@@ -195,9 +208,9 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
       }
       const type = parsed.type === "liked" || parsed.type === "change" ? parsed.type : "problem";
       return {
-        reply: parsed.reply.slice(0, 2000),
+        reply: scrubNames(parsed.reply).slice(0, 2000),
         summaryReady: Boolean(parsed.summaryReady && parsed.summary),
-        summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 1000) : "",
+        summary: typeof parsed.summary === "string" ? scrubNames(parsed.summary).slice(0, 1000) : "",
         type,
         chapter: typeof parsed.chapter === "string" && parsed.chapter ? parsed.chapter.slice(0, 200) : ctx.chapter,
         level: typeof parsed.level === "string" && parsed.level ? parsed.level.slice(0, 50) : ctx.level,
