@@ -44,6 +44,7 @@ export interface Question {
   // match na ho (jaise Centroid) tab bhi teacher ke naam se mil jayein.
   hybridLevel?: "basic" | "moderate" | "advance" | "olympiad";
   hybridClassNo?: number;
+  hybridClassName?: string; // teacher ki banayi class ka naam (paper ke liye)
   hybridChapterName?: string;
   hybridSubTopicName?: string;
 }
@@ -72,6 +73,7 @@ export interface DppConfig {
   // number + ongoing chapter ke naam ke saath chapter number. Test = sirf
   // session Test number, chapter wala dusra number bilkul nahi.
   classNo?: number;
+  className?: string; // teacher ki banayi class ka likha naam; paper par wahi chhapega
   sessionId?: string; // kaun sa session (reset par naya, numbering 1 se)
   sessionName?: string; // teacher ka set kiya session naam; khaali = nahi chhapega
   paperNumber?: number; // DPP No. / Test No. (session, kabhi peeche nahi)

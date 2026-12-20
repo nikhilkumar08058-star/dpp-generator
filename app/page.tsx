@@ -13,8 +13,12 @@ import { GET_PLAN_KEY, TEACHING_KEY, currentSessionBank, isCurrentSessionDpp,
   saveSession, type SessionInfoLocal } from "@/lib/session";
 import { LEVEL_PRESET, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
 import { cleanDraft, draftToQuestion, isRataOrDuplicate, loadPhotoRecords,
-  normName, resolveSubTopic, savePhotoRecord, touchRefillTry, HYBRID_LEVELS,
+  normName, removePhotoRecordsForClass, resolveSubTopic, savePhotoRecord,
+  touchRefillTry, HYBRID_LEVELS,
   type AiDraft, type PhotoRecord } from "@/lib/hybrid";
+import { STANDARD_CLASSES, classDisplayName, createCustomClass,
+  customClassNameError, deleteCustomClass, isCustomClassId,
+  loadCustomClasses, type CustomClass } from "@/lib/customClasses";
 import { rotateDirections } from "@/lib/direction";
 import dynamic from "next/dynamic";
 import type { SessionInfo } from "@/lib/db";
@@ -106,6 +110,82 @@ export default function Home() {
   const setTeacherClass = (cls: number) => {
     setSelClass(cls); setBuilderClass(cls); setProgressClass(cls);
   };
+  // Teacher ki banayi nayi class (Manish 20 Dec 19:29): naam khud likho,
+  // poori class system me ready — Teaching/bank/Get/numbering sab alag.
+  const [customClasses, setCustomClasses] = useState<CustomClass[]>([]);
+  const [newClassName, setNewClassName] = useState("");
+  const [newClassError, setNewClassError] = useState("");
+  const [deleteClassAsk, setDeleteClassAsk] = useState<CustomClass | null>(null);
+  const classNameOf = (cls: number) => classDisplayName(cls, customClasses);
+  const allClassOptions = [
+    ...STANDARD_CLASSES.map((c) => ({ id: c, name: `Class ${c}` })),
+    ...customClasses.map((c) => ({ id: c.id, name: c.name })),
+  ];
+  const makeCustomClass = () => {
+    const err = customClassNameError(newClassName, customClasses);
+    if (err) {
+      setNewClassError(err === "empty"
+        ? L("Write the class name first — e.g. Class 11 or Olympiad Batch.",
+            "Pehle class ka naam likho — jaise Class 11 ya Olympiad Batch.")
+        : err === "long"
+        ? L("Keep the class name short (40 letters at most).",
+            "Class ka naam chhota rakho (zyada se zyada 40 akshar).")
+        : L("This class already exists. Write another name.",
+            "Ye class pehle se hai. Dusra naam likho."));
+      return;
+    }
+    const created = createCustomClass(newClassName);
+    if (!created) {
+      setNewClassError(L("Class could not be made. Please try once more.",
+        "Class nahi ban payi. Ek baar phir try karo."));
+      return;
+    }
+    setCustomClasses(loadCustomClasses());
+    setNewClassName(""); setNewClassError(""); setDeleteClassAsk(null);
+    setTeacherClass(created.id);
+    setMsg(L(`✓ ${created.name} is ready. Add your chapters in Teaching, send photo/PDF — questions will fill its own bank.`,
+      `✓ ${created.name} taiyaar hai. Teaching me apne chapter add karo, photo/PDF bhejo — sawal iske apne bank me bharenge.`));
+  };
+  // Class hatana: pakka poochhne ke baad hi. Sirf usi class ka record
+  // mitega — Teaching chapter, Get plan, bank sawal, paper, photo record.
+  const removeCustomClass = (target: CustomClass) => {
+    deleteCustomClass(target.id);
+    setCustomClasses(loadCustomClasses());
+    try {
+      const raw = localStorage.getItem(TEACHING_KEY);
+      if (raw) { const byClass = JSON.parse(raw); delete byClass[String(target.id)];
+        localStorage.setItem(TEACHING_KEY, JSON.stringify(byClass)); }
+    } catch { /* record kharab ho to chhodo */ }
+    try {
+      const raw = localStorage.getItem(GET_PLAN_KEY);
+      if (raw) { const x = JSON.parse(raw);
+        if (x?.byClass) { delete x.byClass[String(target.id)];
+          localStorage.setItem(GET_PLAN_KEY, JSON.stringify(x)); } }
+    } catch { /* ignore */ }
+    removePhotoRecordsForClass(target.id);
+    update((st) => {
+      const goneDppIds = new Set(st.dpps
+        .filter((d) => d.config.classNo === target.id).map((d) => d.id));
+      const goneQuestionIds = new Set(st.dpps
+        .filter((d) => goneDppIds.has(d.id)).flatMap((d) => d.questionIds));
+      st.dpps = st.dpps.filter((d) => !goneDppIds.has(d.id));
+      st.bank = st.bank.filter((q) => q.hybridClassNo !== target.id
+        && !goneQuestionIds.has(q.id));
+      st.attempts = st.attempts.filter((a) => !goneDppIds.has(a.dppId)
+        && !goneQuestionIds.has(a.questionId));
+      st.jobs = st.jobs.filter((j) => j.config.classNo !== target.id);
+      return st;
+    });
+    if (lastMade?.dpp.config.classNo === target.id) setLastMade(null);
+    setDeleteClassAsk(null);
+    if (builderClass === target.id || selClass === target.id) {
+      setTeacherClass(10); setSelClass(null);
+    }
+    setSessionEpoch((n) => n + 1); // Teaching/Get dobara padhein
+    setMsg(L(`${target.name} removed, with its record. Other classes are safe.`,
+      `${target.name} hata di gayi, uske record ke saath. Baaki class surakshit hain.`));
+    window.scrollTo({ top: 0 });
+  };
   const [homeCount, setHomeCount] = useState(30);
   const [marksText, setMarksText] = useState("Rahul, 42\nPriya, 48\nAmit, 35");
   const [marksTotal, setMarksTotal] = useState(50);
@@ -123,11 +203,15 @@ export default function Home() {
   const [sessionStart, setSessionStart] = useState(4); // April
   const [sessionEnd, setSessionEnd] = useState(3); // March
   useEffect(() => {
+    const loadedCustom = loadCustomClasses();
+    setCustomClasses(loadedCustom);
     try {
       const raw = localStorage.getItem("dpp-teacher-settings");
       if (raw) { const x = JSON.parse(raw);
         if (x.qLang) setQLang(x.qLang); if (x.logoDataUrl) setLogoDataUrl(x.logoDataUrl);
-        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd); if (x.homeCount) setHomeCount(Math.min(100,Math.max(5,x.homeCount))); if (x.builderClass>=3&&x.builderClass<=10) setTeacherClass(x.builderClass);
+        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd); if (x.homeCount) setHomeCount(Math.min(100,Math.max(5,x.homeCount))); if ((x.builderClass>=3&&x.builderClass<=10)
+          || loadedCustom.some((c) => c.id === x.builderClass))
+          setTeacherClass(x.builderClass);
       }
     } catch { /* ignore */ }
   }, []);
@@ -148,7 +232,10 @@ export default function Home() {
     const first = chapterById(dpp.chapterIds[0]);
     // Paper ki class wahi jo sawalo ke chapter ki hai — purane record
     // me config.classNo galat bandha ho to bhi sahi class chhapegi.
-    return { classNo: first?.classNo ?? dpp.config.classNo ?? 10,
+    const metaClassNo = first?.classNo ?? dpp.config.classNo ?? 10;
+    return { classNo: metaClassNo,
+      className: dpp.config.className
+        ?? (isCustomClassId(metaClassNo) ? classNameOf(metaClassNo) : undefined),
       paperNumber: dpp.config.paperNumber,
       sessionName: dpp.config.sessionName,
       // Badi line me sirf teacher ka Teaching wala chapter naam
@@ -188,12 +275,14 @@ export default function Home() {
       ...same.map((d) => d.config.paperNumber ?? 0)) + 1;
     const sess = { sessionId: sessionInfo.id,
       sessionName: sessionInfo.name.trim() || undefined };
-    if (type === "test" || !chapterName) return { classNo: cls, paperNumber, ...sess };
+    const className = isCustomClassId(cls) ? classNameOf(cls) : undefined;
+    if (type === "test" || !chapterName)
+      return { classNo: cls, className, paperNumber, ...sess };
     const sameChapter = same.filter((d) => d.config.chapterName === chapterName
       || (!d.config.chapterName && d.title.includes(chapterName)));
     const chapterNumber = Math.max(sameChapter.length,
       ...sameChapter.map((d) => d.config.chapterNumber ?? 0)) + 1;
-    return { classNo: cls, paperNumber, chapterName, chapterNumber, ...sess };
+    return { classNo: cls, className, paperNumber, chapterName, chapterNumber, ...sess };
   };
   // No-repeat pool: sirf abhi wale session me use hue sawal roke jayenge.
   const sessionBank = () => currentSessionBank(state.bank, state.dpps, sessionInfo.id);
@@ -366,6 +455,11 @@ export default function Home() {
   async function generate(weekly = false, over?: { chapterId: string; level: string }):
     Promise<{ dpp: Dpp; questions: Question[]; recordNote?: string } | null> {
     if (!isTeacher) { requireLogin(); return null; }
+    if (!over && isCustomClassId(builderClass)) {
+      setMsg(L(`${classNameOf(builderClass)} has no ready-made chapters — add your chapter in Teaching, send photo/PDF, then make the DPP from Get.`,
+        `${classNameOf(builderClass)} ke ready-made chapter nahi hain — Teaching me apna chapter add karo, photo/PDF bhejo, phir Get se DPP banao.`));
+      return null;
+    }
     const effChapter = over?.chapterId ?? selChapter;
     const effLevel = over?.level ?? difficultyPreset;
     const effConfig: DppConfig = over
@@ -569,7 +663,9 @@ export default function Home() {
       if (isRataOrDuplicate(d, meta.topicId, [...pool,
         ...fresh.map((q) => ({ textHi: q.textHi, topicId: q.topicId,
           fingerprint: q.fingerprint, structuralKey: q.structuralKey }))])) continue;
-      fresh.push(draftToQuestion(d, { ...meta, classNo: cls, chapterName, subTopicName },
+      fresh.push(draftToQuestion(d, { ...meta, classNo: cls,
+        className: isCustomClassId(cls) ? classNameOf(cls) : undefined,
+        chapterName, subTopicName },
         fresh.length));
     }
     if (fresh.length) update((st) => {
@@ -643,6 +739,7 @@ export default function Home() {
     for (const lv of Object.keys(want) as LevelKey[]) touchRefillTry(rec.id, lv);
     try {
       const data = await callHybrid({ mode: "refill", classNo: rec.classNo,
+        className: rec.className,
         chapterName: rec.chapterName, subTopicName: rec.subTopicName,
         note: rec.note, levels: want,
         avoidTexts: avoidTextsFor(rec.chapterName, rec.subTopicName) });
@@ -656,7 +753,7 @@ export default function Home() {
         try {
           const fb = await import("@/lib/feedback");
           await fb.submitFeedback({ name: "Hybrid refill", type: "problem",
-            message: `Hybrid refill fail — Class ${rec.classNo} | ${rec.chapterName}`
+            message: `Hybrid refill fail — ${rec.className || `Class ${rec.classNo}`} | ${rec.chapterName}`
               + `${rec.subTopicName ? ` — ${rec.subTopicName}` : ""} | level: ${Object.keys(want).join(",")}`
               + ` | Photo path: feedback-images/${rec.photoPath}`,
             page: "Teaching", chapter: rec.chapterName, level: "hybrid-refill" });
@@ -673,6 +770,7 @@ export default function Home() {
       "✓ Photo received and reached the team. Next time choose the topic/sub-topic too — then questions will be made from the photo and added to the bank. DPP will keep coming from the bank.",
       "✓ Photo mil gayi aur team tak pahunch gayi. Agli baar topic/sub-topic bhi chuno — tab photo se sawal bankar bank me judenge. DPP bank se banta rahega.");
     const rec: PhotoRecord = { id: uid("photo"), classNo: cls,
+      className: isCustomClassId(cls) ? classNameOf(cls) : undefined,
       chapterName: p.chapterName, subTopicName: p.subTopicName,
       chapterId: "", topicId: "", note: p.note, photoPath: p.photoPath,
       createdAt: new Date().toISOString() };
@@ -683,6 +781,7 @@ export default function Home() {
       const [head, data] = p.dataUrl.split(",");
       const mimeType = head.match(/data:(image\/[a-z]+)/)?.[1] ?? "image/jpeg";
       const result = await callHybrid({ mode: "photo", classNo: cls,
+        className: isCustomClassId(cls) ? classNameOf(cls) : undefined,
         chapterName: p.chapterName, subTopicName: p.subTopicName,
         subTopicNames: p.subTopicNames, note: p.note,
         image: { mimeType, data },
@@ -716,6 +815,7 @@ export default function Home() {
       "✓ PDF received and reached the team. Next time choose the topic/sub-topic too — then questions will be made from the PDF and added to the bank. DPP will keep coming from the bank.",
       "✓ PDF mil gaya aur team tak pahunch gaya. Agli baar topic/sub-topic bhi chuno — tab PDF se sawal bankar bank me judenge. DPP bank se banta rahega.");
     const rec: PhotoRecord = { id: uid("pdf"), classNo: cls,
+      className: isCustomClassId(cls) ? classNameOf(cls) : undefined,
       chapterName: p.chapterName, subTopicName: p.subTopicName,
       chapterId: "", topicId: "", note: p.note, photoPath: p.firstPagePath,
       createdAt: new Date().toISOString() };
@@ -741,6 +841,7 @@ export default function Home() {
           return { mimeType: head.match(/data:(image\/[a-z]+)/)?.[1] ?? "image/jpeg", data };
         });
         const result = await callHybrid({ mode: "pdf", classNo: cls,
+          className: isCustomClassId(cls) ? classNameOf(cls) : undefined,
           chapterName: p.chapterName, subTopicName: p.subTopicName,
           subTopicNames: p.subTopicNames, note: p.note,
           images, levels: { basic: thisPer, moderate: thisPer, advance: thisPer, olympiad: thisPer },
@@ -763,7 +864,9 @@ export default function Home() {
       for (const sub of new Set(addedAll.map((q) => q.hybridSubTopicName ?? ""))) {
         if (sub === p.subTopicName) continue;
         const m = hybridMetaFor(cls, p.chapterName, sub);
-        savePhotoRecord({ id: uid("pdf"), classNo: cls, chapterName: p.chapterName,
+        savePhotoRecord({ id: uid("pdf"), classNo: cls,
+          className: isCustomClassId(cls) ? classNameOf(cls) : undefined,
+          chapterName: p.chapterName,
           subTopicName: sub, chapterId: m.chapterId, topicId: m.topicId,
           note: p.note, photoPath: p.firstPagePath, createdAt: new Date().toISOString() });
       }
@@ -801,8 +904,8 @@ export default function Home() {
       !seg.chapterId.startsWith("photo-chapter:")
       && (chapterById(seg.chapterId)?.classNo ?? builderClass) !== builderClass);
     if (wrongClass) {
-      setMsg(L(`"${wrongClass.chapterName}" is not a Class ${builderClass} chapter — DPP was not made. Choose the right class first.`,
-        `"${wrongClass.chapterName}" Class ${builderClass} ka chapter nahi hai — DPP nahi bana. Pehle sahi class chuno.`));
+      setMsg(L(`"${wrongClass.chapterName}" is not a ${classNameOf(builderClass)} chapter — DPP was not made. Choose the right class first.`,
+        `"${wrongClass.chapterName}" ${classNameOf(builderClass)} ka chapter nahi hai — DPP nahi bana. Pehle sahi class chuno.`));
       window.scrollTo({ top: 0 }); return;
     }
     if (mcq + subjective !== total) {
@@ -926,7 +1029,7 @@ export default function Home() {
         setTestMarks(testPlan.totalMarks); setTestMinutes(testPlan.minutes);
       } else { setTestMarks(null); setTestMinutes(null); }
       const planLabel = segments.map((seg) => `${seg.chapterName} ${seg.pct}%`).join(" + ");
-      const dppTitle = `${numberLabelOf(effConfig)} · Class ${builderClass} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
+      const dppTitle = `${numberLabelOf(effConfig)} · ${classNameOf(builderClass)} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
       const chapterIds = [...new Set(segments.map((seg) => seg.chapterId))];
       const topicIds = [...new Set(segments.flatMap((seg) => seg.subs?.map((x) => x.topicId) ?? []))];
       const newDpp: Dpp = { id: uid("dpp"), title: dppTitle, type: "mixed", chapterIds, topicIds,
@@ -1252,7 +1355,7 @@ export default function Home() {
             <h3 className="text-xl font-black text-brand">{L("Choose your class","Apni class chuno")}</h3>
             <p className="mb-3 font-semibold text-slate-700">{L("Every class has its own separate page — chapters, levels and PDF download. No mixing.","Har class ka apna alag page hai — chapter, level aur PDF download. Koi mixing nahi.")}</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[3,4,5,6,7,8,9,10].map((cls) => (
+              {STANDARD_CLASSES.map((cls) => (
                 <button key={cls} onClick={() => setTeacherClass(cls)}
                   className="rounded-2xl border-2 p-5 text-center shadow-sm transition hover:scale-[1.02]"
                   style={{ borderColor: "#FFD93D", background: "linear-gradient(160deg,#0B3D91,#0A2E6E)" }}>
@@ -1261,18 +1364,108 @@ export default function Home() {
                   <span className="mt-1 block text-sm text-blue-100">{chaptersOfClass(cls).length} {L("chapters","chapter")} · Maths{cls >= 6 ? " · RD Sharma" : " · NCERT"}</span>
                 </button>
               ))}
+              {customClasses.map((c) => (
+                <div key={c.id} className="rounded-2xl border-2 p-3 text-center shadow-sm"
+                  style={{ borderColor: "#FFD93D", background: "linear-gradient(160deg,#14532d,#052e16)" }}>
+                  <button onClick={() => setTeacherClass(c.id)} className="w-full p-2">
+                    <span className="block break-words text-2xl font-black text-white">{c.name}</span>
+                    <span className="mt-1 block text-sm text-green-100">{L("Your made class · Maths","Tumhari banayi class · Maths")}</span>
+                  </button>
+                  <button onClick={() => setDeleteClassAsk(c)}
+                    className="mt-1 rounded-lg bg-white/15 px-3 py-1 text-sm font-bold text-white">
+                    {L("Remove class","Class hatao")}</button>
+                </div>
+              ))}
             </div>
+            {/* Nayi class generate karo (Manish 20 Dec): naam teacher khud
+                likhega, box khaali aayega — banate hi poori class ready. */}
+            <div className="mt-4 rounded-2xl border-2 border-dashed p-4" style={{ borderColor: "#0B3D91" }}>
+              <h4 className="text-lg font-black text-brand">
+                + {L("Make a new class","Nayi class banao")}</h4>
+              <p className="text-sm text-slate-600">{L(
+                "Write any class name — e.g. Class 11, Class 12, Olympiad Batch. Its Teaching chapters, photo/PDF question bank, DPP numbering and record will all be separate, like every other class.",
+                "Class ka koi bhi naam likho — jaise Class 11, Class 12, Olympiad Batch. Uske Teaching chapter, photo/PDF sawal-bank, DPP numbering aur record sab alag honge, baaki class ki tarah.")}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input className="input min-w-0 flex-1 text-lg font-bold" value={newClassName}
+                  placeholder={L("New class name, e.g. Class 11","Nayi class ka naam, jaise Class 11")}
+                  aria-label={L("New class name","Nayi class ka naam")}
+                  onChange={(e) => { setNewClassName(e.target.value); setNewClassError(""); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") makeCustomClass(); }} />
+                <button className="btn-primary px-5 py-3 text-lg font-black" onClick={makeCustomClass}>
+                  + {L("Make class","Class banao")}</button>
+              </div>
+              {newClassError && <p role="alert" className="mt-2 font-bold text-red-700">{newClassError}</p>}
+            </div>
+            {deleteClassAsk && (
+              <div role="alertdialog" className="mt-4 rounded-2xl border-2 border-red-500 bg-red-50 p-4">
+                <p className="text-lg font-black text-red-800">{L(
+                  `Remove ${deleteClassAsk.name}?`,
+                  `${deleteClassAsk.name} hata dein?`)}</p>
+                <p className="mt-1 font-semibold text-red-900">{L(
+                  "Only this class will be removed — its Teaching chapters, question bank, DPP/Test papers and record will be deleted. Other classes will stay safe. This cannot be undone.",
+                  "Sirf yahi class hategi — uske Teaching chapter, sawal-bank, DPP/Test paper aur record mit jayenge. Baaki class surakshit rahengi. Ye wapas nahi aayega.")}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button className="rounded-xl bg-red-700 px-5 py-3 font-black text-white"
+                    onClick={() => removeCustomClass(deleteClassAsk)}>
+                    {L("Yes, remove this class","Haan, ye class hata do")}</button>
+                  <button className="btn-ghost px-5 py-3 font-black"
+                    onClick={() => setDeleteClassAsk(null)}>
+                    {L("No, keep it","Nahi, rehne do")}</button>
+                </div>
+              </div>
+            )}
           </div>
           ) : (
           <div className="card">
             <button className="btn-ghost mb-3 px-4 py-2 font-black" onClick={() => setSelClass(null)}>
               ← {L("All classes","Saari class")}</button>
-            <h3 className="text-lg font-black text-brand">{L(
-              `Class ${selClass} Maths${selClass >= 6 ? " — RD Sharma" : " — NCERT"} — every chapter: Basic to Olympiad/IIT`,`Class ${selClass} Maths${selClass >= 6 ? " — RD Sharma" : " — NCERT"} — har chapter: Basic se Olympiad/IIT tak`)}</h3>
+            <h3 className="text-lg font-black text-brand">{isCustomClassId(selClass ?? 0)
+              ? L(`${classNameOf(selClass ?? 0)} Maths — your made class`,
+                  `${classNameOf(selClass ?? 0)} Maths — tumhari banayi class`)
+              : L(`Class ${selClass} Maths${(selClass ?? 0) >= 6 ? " — RD Sharma" : " — NCERT"} — every chapter: Basic to Olympiad/IIT`,
+                  `Class ${selClass} Maths${(selClass ?? 0) >= 6 ? " — RD Sharma" : " — NCERT"} — har chapter: Basic se Olympiad/IIT tak`)}</h3>
+            {isCustomClassId(selClass ?? 0) ? (<>
+              <p className="mb-3 font-semibold text-slate-700">{L(
+                "This class has no ready-made chapters. First add your chapter in Teaching and send its photo/PDF — questions will fill this class's own bank. Then make DPP/Test from Get with your percentage command. Paper will print this class name.",
+                "Is class ke ready-made chapter nahi hain. Pehle Teaching me apna chapter add karo aur uski photo/PDF bhejo — sawal is class ke apne bank me bharenge. Phir Get se apne percentage command par DPP/Test banao. Paper par yahi class naam chhapega.")}</p>
+              <div className="flex flex-wrap gap-2">
+                <button className="btn-primary flex-1 py-4 text-lg font-black"
+                  onClick={() => setTab("progress")}>
+                  {L("Go to Teaching — add chapter, send photo/PDF","Teaching me jao — chapter add karo, photo/PDF bhejo")}</button>
+                <button className="btn-gold flex-1 py-4 text-lg font-black"
+                  onClick={() => setTab("builder")}>
+                  {L("Go to Get — make DPP/Test","Get me jao — DPP/Test banao")}</button>
+              </div>
+              {customClasses.find((c) => c.id === selClass) && (
+                <button className="btn-ghost mt-3 px-4 py-2 font-bold text-red-700"
+                  onClick={() => setDeleteClassAsk(
+                    customClasses.find((c) => c.id === selClass) ?? null)}>
+                  {L("Remove this class","Ye class hatao")}</button>
+              )}
+              {deleteClassAsk?.id === selClass && (
+                <div role="alertdialog" className="mt-3 rounded-2xl border-2 border-red-500 bg-red-50 p-4">
+                  <p className="text-lg font-black text-red-800">{L(
+                    `Remove ${deleteClassAsk.name}?`,
+                    `${deleteClassAsk.name} hata dein?`)}</p>
+                  <p className="mt-1 font-semibold text-red-900">{L(
+                    "Only this class will be removed — its Teaching chapters, question bank, DPP/Test papers and record will be deleted. Other classes will stay safe. This cannot be undone.",
+                    "Sirf yahi class hategi — uske Teaching chapter, sawal-bank, DPP/Test paper aur record mit jayenge. Baaki class surakshit rahengi. Ye wapas nahi aayega.")}</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button className="rounded-xl bg-red-700 px-5 py-3 font-black text-white"
+                      onClick={() => removeCustomClass(deleteClassAsk)}>
+                      {L("Yes, remove this class","Haan, ye class hata do")}</button>
+                    <button className="btn-ghost px-5 py-3 font-black"
+                      onClick={() => setDeleteClassAsk(null)}>
+                      {L("No, keep it","Nahi, rehne do")}</button>
+                  </div>
+                </div>
+              )}
+            </>) : (<>
             <p className="mb-3 font-semibold text-slate-700">{L(
               "Tap a level — PDF downloads by itself.",
               "Level dabao — PDF apne aap download hoga.")}</p>
             {isTeacher && countSelector}
+            </>)}
             <div className="space-y-2">
               {chaptersOfClass(selClass ?? 10).map((c) => (
                 <div key={c.id} className="flex flex-col gap-2 rounded-xl border px-3 py-3 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "#DCE6F5" }}>
@@ -1440,11 +1633,13 @@ export default function Home() {
           <p className="text-sm text-slate-600">{L("Add your own topic and its sub-topics here, class by class. Only topics you add will show here.","Yahan apna topic aur uske sub-topic khud add karo, har class ke alag. Yahan sirf tumhare add kiye topic dikhenge.")}</p>
           <label className="font-semibold">{L("Class","Class")}
             <select className="input mt-1" value={progressClass} onChange={(e) => setTeacherClass(Number(e.target.value))}>
-              {[3,4,5,6,7,8,9,10].map((cls) => <option key={cls} value={cls}>Class {cls}</option>)}
+              {allClassOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></label>
           <SessionSection lang={lang} sessionName={sessionInfo.name}
             onSessionName={setSessionName} onReset={resetSession} />
-          <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass} onPhotoHybrid={onPhotoHybrid} onPdfHybrid={onPdfHybrid} />
+          <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass}
+            className={isCustomClassId(progressClass) ? classNameOf(progressClass) : undefined}
+            onPhotoHybrid={onPhotoHybrid} onPdfHybrid={onPdfHybrid} />
         </section>
       )}
 
@@ -1467,6 +1662,8 @@ export default function Home() {
             </div>
           )}
           <GetPercentageSection key={sessionEpoch} lang={lang} cls={builderClass}
+            classOptions={allClassOptions}
+            className={isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined}
             onClassChange={(cls) => { setTeacherClass(cls);
               const first = chaptersOfClass(cls)[0];
               if (first) { setSelChapter(first.id); setSelChapters([first.id]); }

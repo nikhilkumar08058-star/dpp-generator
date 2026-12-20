@@ -69,9 +69,10 @@ async function compressPhoto(file: File): Promise<{ dataUrl: string; blob: Blob 
   }
 }
 
-export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
+export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybrid }: {
   lang: Lang;
   cls: number;
+  className?: string; // teacher ki banayi class ka naam (screen/feedback ke liye)
   // Hybrid: photo ke baad peeche AI sawal bank me jodega; jawab me
   // user ko dikhane wali saaf line milegi. DPP is par kabhi atke nahi.
   onPhotoHybrid?: (p: { chapterName: string; subTopicName: string;
@@ -84,6 +85,7 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
     pageCount: number; truncated: boolean; firstPagePath: string }) => Promise<string>;
 }) {
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
+  const clsLabel = className?.trim() || `Class ${cls}`;
   const [byClass, setByClass] = useState<ByClass>({});
   const [loaded, setLoaded] = useState(false);
   const [newTopic, setNewTopic] = useState("");
@@ -172,14 +174,14 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
         name: "Teacher (Teaching photo)",
         type: "change",
         message: [
-          `Teaching photo — Class ${cls}`,
+          `Teaching photo — ${clsLabel}`,
           photoFor ? `Topic/Sub-topic: ${photoFor}` : "Topic/Sub-topic: (chuna nahi)",
           `Date: ${today}`,
           photoNote.trim() ? `Note: ${photoNote.trim()}` : null,
           `Photo path: feedback-images/${uploadedPathRef.current}`,
         ].filter(Boolean).join(" | "),
         page: "Teaching",
-        chapter: photoFor || `Class ${cls}`,
+        chapter: photoFor || clsLabel,
         level: "photo",
       });
       const sentDataUrl = photo.dataUrl;
@@ -265,7 +267,7 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
         name: "Teacher (Teaching PDF)",
         type: "change",
         message: [
-          `Teaching PDF — Class ${cls}`,
+          `Teaching PDF — ${clsLabel}`,
           photoFor ? `Topic/Sub-topic: ${photoFor}` : "Topic/Sub-topic: (chuna nahi)",
           `PDF: ${pdf.name} (${pdf.pageCount} page${pdf.truncated ? ", pehle 20 padhe" : ""})`,
           `Date: ${today}`,
@@ -273,7 +275,7 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
           paths.length ? `Page photo path: ${paths.map((x) => `feedback-images/${x}`).join(", ")}` : "Page photo upload nahi hua",
         ].filter(Boolean).join(" | "),
         page: "Teaching",
-        chapter: photoFor || `Class ${cls}`,
+        chapter: photoFor || clsLabel,
         level: "pdf",
       });
       const sent = { ...pdf };
@@ -399,7 +401,7 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
       {/* Teacher ke apne topic/sub-topic */}
       <div className="card space-y-3">
         <h3 className="text-lg font-black text-brand">
-          {L(`My topics — Class ${cls}`, `Mere topic — Class ${cls}`)}</h3>
+          {L(`My topics — ${clsLabel}`, `Mere topic — ${clsLabel}`)}</h3>
         <p className="text-sm text-slate-600">{L(
           "Add a topic when you start it — like Real Numbers now, Polynomials when you reach it. Add as many times as you want.",
           "Jab topic shuru karo tab add karo — jaise abhi Real Numbers, Polynomial par jao tab woh. Jitni baar chaaho add kar sakte ho.")}</p>

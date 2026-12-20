@@ -17,6 +17,7 @@ const MAX_IMAGE_B64 = 2_800_000;
 interface HybridBody {
   mode?: "photo" | "refill" | "pdf";
   classNo?: number;
+  className?: string; // teacher ki banayi class ka naam
   chapterName?: string;
   subTopicName?: string;
   note?: string;
@@ -89,7 +90,7 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>): string {
   // Prompt Devanagari me hai taaki sawal bhi Devanagari me banein
   // (Roman prompt par model Roman Hindi sawal de raha tha — live test).
   return `तुम एक गणित अध्यापक के लिए DPP (रोज़ का अभ्यास) के सवाल बनाने वाले हो।
-Class ${body.classNo ?? 10}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
+${body.className?.trim() || `Class ${body.classNo ?? 10}`}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
 ${body.mode === "photo"
   ? "साथ में class की photo है — उसे पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है। उसी concept/pattern पर अपने नए सवाल बनाओ।"
   : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ (photo पहले आ चुकी है, ये bank भरने के लिए है)।"}

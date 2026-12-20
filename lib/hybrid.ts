@@ -107,6 +107,7 @@ export function isRataOrDuplicate(
 
 export interface HybridMeta {
   classNo: number;
+  className?: string; // teacher ki banayi class ka naam
   chapterId: string;
   topicId: string;
   chapterName: string; // teacher ka likha naam
@@ -132,14 +133,14 @@ export function draftToQuestion(d: AiDraft, meta: HybridMeta, n: number): Questi
       { name: "format_check", passed: true, detail: "Saaf format, bug/underline nahi" },
     ] },
     createdAt: new Date().toISOString(), usedInDppIds: [],
-    hybridLevel: d.level, hybridClassNo: meta.classNo,
+    hybridLevel: d.level, hybridClassNo: meta.classNo, hybridClassName: meta.className,
     hybridChapterName: meta.chapterName, hybridSubTopicName: meta.subTopicName,
   };
 }
 
 /** Photo record — refill ke liye bacha rahe, dobara photo na bhejni pade. */
 export interface PhotoRecord {
-  id: string; classNo: number;
+  id: string; classNo: number; className?: string;
   chapterName: string; subTopicName: string;
   chapterId: string; topicId: string;
   note: string; photoPath: string; createdAt: string;
@@ -193,4 +194,13 @@ export function resolveSubTopic(aiName: string | undefined, teacherSubs: string[
     if (hit > bestScore) { bestScore = hit; best = t; }
   }
   return bestScore >= 0.6 ? best : "";
+}
+
+/** Class hatane par us class ke photo/PDF record bhi mitein — dusri
+ *  class ke record ko haath nahi lagega. */
+export function removePhotoRecordsForClass(classNo: number) {
+  try {
+    const list = loadPhotoRecords().filter((r) => r.classNo !== classNo);
+    localStorage.setItem(RECORD_KEY, JSON.stringify(list));
+  } catch { /* ignore */ }
 }

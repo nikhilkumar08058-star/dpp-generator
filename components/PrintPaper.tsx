@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
-import { answerKeyHeading, answerKeyLayout, answerText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, watermarkText, type PaperOptions } from "@/lib/pdf";
+import { answerKeyHeading, answerKeyLayout, answerText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
@@ -86,7 +86,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
               <span>Maximum Marks: {options.testMarks ?? ""}</span>
               <span>Time: {options.testMinutes ?? ""} minutes</span>
             </div>
-            <p className="text-left" style={{ marginTop: Math.max(2, hm.metaMargin - 2), fontSize: hm.metaSize }}>Name: ______________________ &nbsp;&nbsp; Class: {options.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</p>
+            <p className="text-left" style={{ marginTop: Math.max(2, hm.metaMargin - 2), fontSize: hm.metaSize }}>Name: ______________________ &nbsp;&nbsp; Class: {paperClassName(options) || "______"} &nbsp;&nbsp; Roll No.: ______</p>
           </>
         )}
         <div className="print-rule" style={{ margin: `${hm.ruleMarginTop}px 0 ${hm.ruleMarginBottom}px`, height: 1, background: "rgba(47,111,208,0.25)" }} />

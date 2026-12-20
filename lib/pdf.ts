@@ -32,6 +32,7 @@ export interface PaperOptions {
   // Logo se nikala mukhya rang (andar hi bharte hain); na ho to navy.
   instituteColor?: string;
   classNo?: number; chapterLabel?: string;
+  className?: string; // teacher ki banayi class ka naam — paper par wahi chhapega
   // Level aur sawal-ginti paper par KABHI nahi (Manish 20 Dec):
   // andar ki baat hai, bachcha Advance dekh kar darega.
   // Numbering: DPP No. + ongoing chapter number / Test No. (sirf session).
@@ -70,6 +71,10 @@ export const watermarkText = (opts: PaperOptions = {}): string =>
 // chapter number ke roop me aaye — badi line kabhi khaali na rahe.
 export const chapterDppNumber = (opts: PaperOptions = {}): number =>
   opts.chapterNumber || opts.paperNumber || 1;
+// Paper par class ka naam: teacher ki banayi class ka likha naam waisa
+// hi ("Class 11" / "Olympiad Batch"), baaki ke liye "Class N".
+export const paperClassName = (opts: PaperOptions = {}): string =>
+  opts.className?.trim() || (opts.classNo ? `Class ${opts.classNo}` : "");
 
 // Paper par number wali pehchan: DPP = "DPP No. 55 · Real Numbers DPP 1",
 // Test = sirf "Test No. 1" (chapter wala dusra number bilkul nahi).
@@ -112,7 +117,7 @@ export function headerParts(title: string, answerKey: boolean, opts: PaperOption
   const main = opts.paperNumber
     ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : (isTest ? "" : "DPP");
   const small = [main,
-    opts.classNo ? `Class ${opts.classNo}` : "", "Subject: Maths",
+    paperClassName(opts), "Subject: Maths",
     opts.sessionName?.trim() ? `Session: ${opts.sessionName.trim()}` : "",
     formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : "",
   ].filter(Boolean);
@@ -127,7 +132,7 @@ export function answerKeyHeading(title: string, opts: PaperOptions = {}): string
   const parts = ["Answer Key",
     opts.paperNumber ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : "",
     !isTest && chapter ? `${chapter} DPP ${chapterDppNumber(opts)}` : "",
-    opts.classNo ? `Class ${opts.classNo}` : "",
+    paperClassName(opts),
     formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : "",
   ].filter(Boolean);
   return parts.join(" · ");
@@ -242,7 +247,7 @@ export function headerHtml(title: string, answerKey: boolean, opts: PaperOptions
   const meta = isTest && !answerKey
     ? `<div style="display:flex;justify-content:space-between;font-size:${hm.metaSize}px;font-weight:700;margin-top:${hm.metaMargin}px;">
          <span>Maximum Marks: ${opts.testMarks ?? ""}</span><span>Time: ${opts.testMinutes ?? ""} minutes</span></div>
-       <div style="text-align:left;font-size:${hm.metaSize}px;margin-top:${Math.max(2, hm.metaMargin - 2)}px;">Name: ______________________ &nbsp;&nbsp; Class: ${opts.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</div>`
+       <div style="text-align:left;font-size:${hm.metaSize}px;margin-top:${Math.max(2, hm.metaMargin - 2)}px;">Name: ______________________ &nbsp;&nbsp; Class: ${esc(paperClassName(opts) || "______")} &nbsp;&nbsp; Roll No.: ______</div>`
     : "";
   // Saari jaankari header ke UPAR; patli line ke neeche seedha sawal.
   return `

@@ -41,7 +41,7 @@ assert.ok(page.includes('const [progressClass, setProgressClass] = useState(10)'
 assert.ok(!page.includes('useState(6)'));
 assert.ok((page.match(/setTeacherClass\(/g) || []).length >= 5,
   'Home/Get/Teaching/one-tap/saved sab sync');
-assert.ok(page.includes('classNo: first?.classNo ?? dpp.config.classNo'));
+assert.ok(page.includes('const metaClassNo = first?.classNo ?? dpp.config.classNo'));
 assert.ok(page.includes('const wrongClass = segments.find'));
 
 // Class 10 sample PNG (Manish ko dikhane ke liye).

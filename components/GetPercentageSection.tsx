@@ -41,6 +41,9 @@ const clampPct = (v: number) => Math.min(100, Math.max(0, Math.round(Number(v) |
 
 export function GetPercentageSection(props: {
   lang: Lang; cls: number; onClassChange: (cls: number) => void;
+  // Saari class: 3-10 + teacher ki banayi class (naam teacher ka likha).
+  classOptions?: { id: number; name: string }[];
+  className?: string;
   count: number; onCountChange: (n: number) => void;
   paperType: "dpp" | "test"; onPaperType: (p: "dpp" | "test") => void;
   qLang: "hi" | "en"; onQLang: (l: "hi" | "en") => void;
@@ -51,6 +54,9 @@ export function GetPercentageSection(props: {
   onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number, testPlan?: TestMarksPlan, paperDate?: string, paperPages?: number) => void;
 }) {
   const { lang, cls } = props;
+  const clsLabel = props.className?.trim() || `Class ${cls}`;
+  const classOptions = props.classOptions?.length ? props.classOptions
+    : [3, 4, 5, 6, 7, 8, 9, 10].map((c) => ({ id: c, name: `Class ${c}` }));
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
   const hasPhotoChapter = (name: string) =>
     (props.photoChapters ?? []).includes(normName(name));
@@ -291,17 +297,17 @@ export function GetPercentageSection(props: {
         <label className="font-semibold">{L("1. Class", "1. Class")}
           <select className="input mt-1" value={cls} aria-label={L("Class", "Class")}
             onChange={(e) => props.onClassChange(Number(e.target.value))}>
-            {[3, 4, 5, 6, 7, 8, 9, 10].map((c) => <option key={c} value={c}>Class {c}</option>)}
+            {classOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></label>
         <label className="font-semibold">{L("2. Subject", "2. Subject")}
           <select className="input mt-1" value="maths" onChange={() => {}}>
-            <option value="maths">{cls >= 6 ? "Maths (RD Sharma)" : "Maths (NCERT)"}</option>
+            <option value="maths">{cls >= 101 ? "Maths" : cls >= 6 ? "Maths (RD Sharma)" : "Maths (NCERT)"}</option>
           </select></label>
       </div>
 
       <div>
         <h3 className="text-lg font-black text-brand">
-          {L(`3. Your Teaching chapters — Class ${cls}`, `3. Tumhare Teaching wale chapter — Class ${cls}`)}</h3>
+          {L(`3. Your Teaching chapters — ${clsLabel}`, `3. Tumhare Teaching wale chapter — ${clsLabel}`)}</h3>
         <p className="text-sm text-slate-600">{L(
           "Chapters you added in Teaching come here by themselves, with their sub-topics below. Fill chapter percent, chapter level percent, then sub-topic percent and its level. Nothing is filled or fixed from our side — every box is empty, you fill it. Empty or 0% means that part will not come today.",
           "Teaching me add kiye chapter yahan khud aa jate hain, unke sub-topic bhi neeche khud aate hain. Pehle chapter ka percentage, phir chapter ka level, phir sub-topic ka percentage aur uska level bharo. Hamari taraf se kuch bhara ya fixed nahi — har box khaali hai, tum bharoge. Khaali ya 0% matlab woh hissa aaj nahi aayega.")}</p>
@@ -310,8 +316,8 @@ export function GetPercentageSection(props: {
       {topics.length === 0 && (
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
           <p className="font-bold">{L(
-            `No chapter added for Class ${cls} yet. First add your chapter in Teaching — it will come here by itself.`,
-            `Class ${cls} me abhi koi chapter add nahi hai. Pehle Teaching me apna chapter add karo — woh yahan khud aa jayega.`)}</p>
+            `No chapter added for ${clsLabel} yet. First add your chapter in Teaching — it will come here by itself.`,
+            `${clsLabel} me abhi koi chapter add nahi hai. Pehle Teaching me apna chapter add karo — woh yahan khud aa jayega.`)}</p>
           <button type="button" className="btn-primary mt-3 px-5 py-3 font-black" onClick={props.onGoTeaching}>
             {L("Go to Teaching — add chapter", "Teaching me jao — chapter add karo")}</button>
         </div>
@@ -633,7 +639,7 @@ export function GetPercentageSection(props: {
       <button type="button" disabled={props.busy} onClick={generate} aria-live="polite"
         className="btn-gold w-full py-4 text-xl font-black">
         {props.busy ? `⏳ ${L("Building your DPP… please wait", "Tumhara DPP ban raha hai… thoda ruko")}`
-          : `✎ ${props.paperType === "test" ? L("Generate Test Paper", "Test Paper Generate karo") : L("Generate DPP", "DPP Generate karo")} — Class ${cls} · ${safeCount} ${L("questions", "sawal")}`}
+          : `✎ ${props.paperType === "test" ? L("Generate Test Paper", "Test Paper Generate karo") : L("Generate DPP", "DPP Generate karo")} — ${clsLabel} · ${safeCount} ${L("questions", "sawal")}`}
       </button>
     </div>
   );
