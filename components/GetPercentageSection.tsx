@@ -211,7 +211,10 @@ export function GetPercentageSection(props: {
                 `"${s.sub.name}" ka percentage khaali hai par level bhara hai. Ya percentage bharo, ya level box khaali karo. DPP nahi bana.`));
             continue;
           }
-          if ((!s.match || !s.match.hasQuestions) && !hasPhotoSub(r.topic.name, s.sub.name))
+          // Sub-topic ka seedha template na mile par chapter pakka mile to
+          // DPP roko mat — pehle usi sub-topic ke photo sawal, baaki usi
+          // chapter ke sawal se hissa pura hoga (generatePercentage).
+          if ((!s.match || !s.match.hasQuestions) && !hasPhotoSub(r.topic.name, s.sub.name) && !r.match)
             return setError(L(`Questions for sub-topic "${s.sub.name}" are not in the bank yet, so no DPP was made from another sub-topic. Send its class photo from Teaching — questions will be made from the photo.`,
               `Sub-topic "${s.sub.name}" ke sawal abhi bank me nahi hain, isliye dusre sub-topic ke sawal nahi diye gaye. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.`));
           if (s.levelTotal > 0 && s.levelTotal !== 100)
@@ -255,7 +258,9 @@ export function GetPercentageSection(props: {
           const levelCounts = allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k]));
           seg.subs.push({
             subName: s.sub.name, status: s.sub.status,
-            topicId: s.match?.topicId ?? `photo-sub:${normName(s.sub.name)}`,
+            topicId: s.match?.hasQuestions ? s.match.topicId
+              : r.match ? `chapter-fallback:${r.match.chapter.id}`
+              : `photo-sub:${normName(s.sub.name)}`,
             matchedName: s.match?.matchedName ?? s.sub.name,
             pct: s.pct, count: subCounts[j],
             levels: LEVEL_KEYS.map((k, m) => ({ key: k, pct: usePct[k], count: levelCounts[m] })),
@@ -413,9 +418,13 @@ export function GetPercentageSection(props: {
                                 {x.match?.hasQuestions ? <>{L("Questions from", "Sawal isse banenge")}: {x.match.matchedName}</>
                                   : L("Photo questions are in the bank for this sub-topic", "Is sub-topic ke photo wale sawal bank me hain")}
                                 {subCounts[j] > 0 && <> · ≈ {subCounts[j]} {L("questions", "sawal")}</>}</p>
-                            : <p className="mt-1 text-sm font-bold text-red-700">{L(
-                                "Questions for this sub-topic are not in the bank yet. Send its class photo from Teaching — questions will be made from the photo.",
-                                "Is sub-topic ke sawal abhi bank me nahi hain. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.")}</p>}
+                            : r.match
+                              ? <p className="mt-1 text-sm font-semibold text-slate-600">{L(
+                                  `Questions will come from the whole chapter (${r.match.matchedName}) — DPP will be made.`,
+                                  `Sawal poore chapter (${r.match.matchedName}) se aayenge — DPP ban jayega.`)}</p>
+                              : <p className="mt-1 text-sm font-bold text-red-700">{L(
+                                  "Questions for this sub-topic are not in the bank yet. Send its class photo from Teaching — questions will be made from the photo.",
+                                  "Is sub-topic ke sawal abhi bank me nahi hain. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.")}</p>}
                           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                             {LEVEL_KEYS.map((k, m) => (
                               <label key={k} className="rounded-xl bg-slate-50 p-2 text-center font-bold shadow-sm">
@@ -634,7 +643,8 @@ export function GetPercentageSection(props: {
         );
       })()}
 
-      {error && <p role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
+      {error && <p role="alert" ref={(el) => el?.scrollIntoView({ behavior: "smooth", block: "center" })}
+        className="rounded-2xl border-2 border-red-500 bg-red-50 p-3 text-lg font-black text-red-800">{error}</p>}
 
       <button type="button" disabled={props.busy} onClick={generate} aria-live="polite"
         className="btn-gold w-full py-4 text-xl font-black">

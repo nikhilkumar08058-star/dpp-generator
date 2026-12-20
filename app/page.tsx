@@ -968,10 +968,27 @@ export default function Home() {
             || normName(q.hybridSubTopicName ?? "") === normName(sub.subName)));
         // MCQ hisaab pehle bank se, phir subjective — kul hisaab pakka.
         const mcqWant = Math.min(lv.count, mcqAlloc[i]);
-        const fromBank = [
+        let fromBank = [
           ...bankPool.filter((q) => q.type === "mcq").slice(0, mcqWant),
           ...bankPool.filter((q) => q.type !== "mcq").slice(0, lv.count - mcqWant),
         ].slice(0, lv.count);
+        // Sub-topic ka seedha template na mile to pehle usi sub-topic ke
+        // photo sawal (upar), phir usi chapter ke bank sawal — DPP atke nahi.
+        if (fromBank.length < lv.count && sub?.topicId.startsWith("chapter-fallback:")) {
+          const have = new Set(fromBank.map((q) => q.id));
+          const chapterPool = state.bank.filter((q) => q.source === "gemini"
+            && q.status === "approved" && q.hybridLevel === lv.key
+            && q.hybridClassNo === builderClass
+            && !usedThisSession.has(q.id) && !pickedIds.has(q.id) && !have.has(q.id)
+            && (q.chapterId === seg.chapterId
+              || normName(q.hybridChapterName ?? "") === normName(seg.chapterName)));
+          const mcqHave = fromBank.filter((q) => q.type === "mcq").length;
+          fromBank = [...fromBank,
+            ...chapterPool.filter((q) => q.type === "mcq").slice(0, Math.max(0, mcqWant - mcqHave)),
+            ...chapterPool.filter((q) => q.type !== "mcq")
+              .slice(0, lv.count - fromBank.length - Math.max(0, mcqWant - mcqHave)),
+          ].slice(0, lv.count);
+        }
         // Bank me ek prakar kam ho to dusra prakar zyada mat lo —
         // MCQ/subjective kul hisaab teacher ka command hai.
         const bankMcq = fromBank.filter((q) => q.type === "mcq").length;
@@ -983,7 +1000,8 @@ export default function Home() {
           const res = await fetch("/api/generate", { method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chapterIds: [seg.chapterId],
-              topicIds: sub ? [sub.topicId] : undefined,
+              topicIds: sub && !sub.topicId.startsWith("chapter-fallback:")
+                ? [sub.topicId] : undefined,
               config: { ...effConfig, count: need, mcqCount: Math.min(need, Math.max(0, needMcq)),
                 distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
               bank: [...sessionBank(), ...fresh, ...fromBank].map((q) => ({ id: q.id, textHi: q.textHi,
@@ -994,8 +1012,9 @@ export default function Home() {
             ...(data.questions ?? []).filter((q: Question) => q.status === "approved")];
         }
         if (got.length < lv.count) {
-          setMsg(L(`Only ${got.length} of ${lv.count} new ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} questions could be made for "${partName}" — no DPP was created and old questions were not repeated. Try fewer questions or change the percentage.`,
-            `"${partName}" ke ${lv.key} level ke sirf ${got.length}/${lv.count} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Sawal kam rakho ya percentage badlo.`));
+          const possibleTotal = Math.max(0, total - (lv.count - got.length));
+          setMsg(L(`Only ${got.length} of ${lv.count} new ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} questions could be made for "${partName}" — no DPP was created and old questions were not repeated. Right now a DPP of about ${possibleTotal} questions can be made: keep total questions ${possibleTotal} or less, or change the percentage.`,
+            `"${partName}" ke ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} level ke sirf ${got.length}/${lv.count} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Abhi lagbhag ${possibleTotal} sawal ka DPP ban sakta hai: kul sawal ${possibleTotal} ya usse kam rakho, ya percentage badlo.`));
           window.scrollTo({ top: 0 });
           setBusy(false); setGenBusy(false); return;
         }

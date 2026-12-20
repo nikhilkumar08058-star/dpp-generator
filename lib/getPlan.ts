@@ -22,6 +22,10 @@ export interface TopicMatch {
 const norm = (s: string) =>
   s.toLowerCase()
     .replace(/co-?ordinate/g, "coordinate")
+    // Teacher ke haath ki aam spelling galti par DPP rukna nahi chahiye.
+    .replace(/airthmetic|arithmatic|arthmetic/g, "arithmetic")
+    .replace(/algorithim|algorithem/g, "algorithm")
+    .replace(/euclid'?s/g, "euclid")
     .replace(/[^a-z0-9\u0900-\u097f ]+/g, " ")
     .split(/\s+/)
     .filter(Boolean)
@@ -97,7 +101,36 @@ export interface SubTopicMatch {
  * RD Sharma Class 10 me kuch sub-topic (jaise Centroid) ka seedha template
  * map nahi hai: naam milne par bhi hasQuestions=false rahega.
  */
+// Teacher ke likhe sub-topic ke aam naam -> usi chapter ka syllabus
+// sub-topic. RD Sharma ke Real Numbers chapter me teacher aksar book ke
+// heading likhta hai (Introduction, Divisibility, Euclid's division
+// algorithm...) — ye naam seedhe syllabus list me nahi hain, isliye pehle
+// Get yahin ruk jata tha aur DPP generate hi nahi hota tha.
+const SUB_ALIASES: Record<string, string> = {
+  introduction: "Fundamental Theorem of Arithmetic",
+  intro: "Fundamental Theorem of Arithmetic",
+  divisibility: "Euclid's Division Lemma",
+  "euclid division algorithm": "Euclid's Division Lemma",
+  "euclid division lemma": "Euclid's Division Lemma",
+  "fundamental theorem of arithmetic": "Fundamental Theorem of Arithmetic",
+  "the fundamental theorem of arithmetic": "Fundamental Theorem of Arithmetic",
+  "some application of the fundamental theorem of arithmetic": "HCF and LCM",
+  "application of the fundamental theorem of arithmetic": "HCF and LCM",
+  "finding hcf and lcm of positive integer": "HCF and LCM",
+  "hcf and lcm of positive integer": "HCF and LCM",
+};
+
 export function matchTeachingSubTopic(chapter: Chapter, name: string): SubTopicMatch | null {
+  const alias = SUB_ALIASES[norm(name)];
+  if (alias) {
+    const topic = chapter.topics.find((t) => norm(t.nameEn) === norm(alias));
+    if (topic) {
+      const hasQuestions = chapter.templateChapterId
+        ? Object.values(chapter.topicMap ?? {}).includes(topic.id)
+        : true;
+      return { topicId: topic.id, matchedName: topic.nameEn, hasQuestions };
+    }
+  }
   let best: { s: number; topicId: string; matchedName: string } | null = null;
   let tie = false;
   for (const topic of chapter.topics) {
