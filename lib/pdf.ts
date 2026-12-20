@@ -7,6 +7,7 @@
 // file is a normal PDF that can be shared on WhatsApp / printed anywhere.
 import type { Question } from "./types";
 import { commonMistake } from "./mistake";
+import { extractLogoColor, NAVY } from "./logoColor";
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -20,17 +21,24 @@ export interface PaperOptions {
   language?: "hi" | "en"; paperType?: "dpp" | "test";
   testMarks?: number; testMinutes?: number; targetPages?: number;
   logoDataUrl?: string; watermark?: string; instituteName?: string;
+  // Logo se nikala mukhya rang (andar hi bharte hain); na ho to navy.
+  instituteColor?: string;
   classNo?: number; chapterLabel?: string; levelLabel?: string; questionCount?: number;
 }
 function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {
   const isTest = opts.paperType === "test";
   const custom = opts.instituteName?.trim();
   const name = esc(custom || "STUDY POINT");
+  // Naam ka rang logo ke mukhya rang se; logo na ho to purana navy.
+  const nameColor = opts.instituteColor || NAVY;
   const place = custom ? "" :
-    ` <span style="color:#B8860B;font-size:13px;font-weight:800;letter-spacing:4px;">AKBARNAGAR</span>`;
-  // Logo chhota, kone me — institute line ki jagah nahi khata.
+    ` <span style="color:${opts.instituteColor || "#B8860B"};font-size:14px;font-weight:800;letter-spacing:4px;">AKBARNAGAR</span>`;
+  // Logo thoda bada (72px), bayein kone me upar.
   const logo = opts.logoDataUrl
-    ? `<img src="${opts.logoDataUrl}" style="position:absolute;left:0;top:0;height:44px;max-width:88px;object-fit:contain;" />` : "";
+    ? `<img src="${opts.logoDataUrl}" style="position:absolute;left:0;top:0;height:72px;max-width:132px;object-fit:contain;" />` : "";
+  // Lamba institute naam bhi kata na dikhe — lambai par font chhota.
+  const nameLen = (custom || "STUDY POINT").length;
+  const nameSize = nameLen > 30 ? 23 : nameLen > 22 ? 27 : 34;
   const kind = answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key` : isTest ? "Test Paper" : "DPP";
   const smallLine = [kind,
     opts.classNo ? `Class ${opts.classNo}` : "", "Maths",
@@ -45,10 +53,10 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
   // Saaf design: ek line institute naam, uske neeche ek chhoti line
   // Class/Chapter/Level. Sawal ki jagah nahi khata.
   return `
-  <div style="position:relative;text-align:center;">
+  <div style="position:relative;text-align:center;min-height:${opts.logoDataUrl ? 78 : 0}px;">
     ${logo}
-    <div style="color:#0A2E6E;font-size:28px;font-weight:900;letter-spacing:2px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 92px;">${name}${place}</div>
-    <div style="height:3px;border-radius:2px;background:linear-gradient(to right,#0A2E6E 65%,#FFD93D 65%);margin:8px 0 10px;"></div>
+    <div style="color:${nameColor};font-size:${nameSize}px;font-weight:900;letter-spacing:2px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px ${opts.logoDataUrl ? 140 : 0}px ${opts.logoDataUrl ? 20 : 2}px;">${name}${place}</div>
+    <div style="height:3px;border-radius:2px;background:linear-gradient(to right,${nameColor} 65%,#FFD93D 65%);margin:8px 0 10px;"></div>
     <div style="font-size:14px;font-weight:700;color:#334155;margin-bottom:14px;">${smallLine}</div>
     ${meta}
   </div>`;
@@ -85,6 +93,10 @@ async function buildOnce(args: {
 } & PaperOptions, scale: number, quality: number): Promise<DppPdfResult> {
   const { title, questions, filename } = args;
   if (!questions.length) throw new Error("No questions in this DPP — PDF not made.");
+  // Logo ho to uska mukhya rang naam ke liye nikalo (na mile to navy).
+  if (args.logoDataUrl && !args.instituteColor) {
+    args = { ...args, instituteColor: (await extractLogoColor(args.logoDataUrl)) ?? undefined };
+  }
   const answerKey = Boolean(args.answerKey);
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
     import("html2canvas"),
