@@ -24,6 +24,7 @@ interface HybridBody {
   images?: { mimeType?: string; data?: string }[]; // PDF ke page photo (batch)
   levels?: Partial<Record<LevelKey, number>>; // refill: kis level kitne
   avoidTexts?: string[]; // bank ke maujooda sawal (rata/duplicate se bacho)
+  subTopicNames?: string[]; // teacher ke sub-topic (poora chapter PDF)
 }
 
 function parseJson(text: string): unknown {
@@ -93,6 +94,10 @@ ${body.mode === "photo"
   ? "साथ में class की photo है — उसे पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है। उसी concept/pattern पर अपने नए सवाल बनाओ।"
   : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ (photo पहले आ चुकी है, ये bank भरने के लिए है)।"}
 ${body.note ? `अध्यापक का note: ${body.note}` : ""}
+${!body.subTopicName && (body.subTopicNames ?? []).length ? `
+ये पूरे chapter का PDF/photo है, एक sub-topic का नहीं। अध्यापक के sub-topic ये हैं:
+${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
+हर page/हिस्सा पढ़कर खुद पहचानो कि सवाल किस sub-topic का है। हर सवाल में "subTopic" में ऊपर की list से बिल्कुल वही नाम लिखो जिस sub-topic से सवाल बना है। सवाल उन सभी sub-topics में बाँटो जो page में दिखें — सारे सवाल एक ही sub-topic में मत डालो। जो हिस्सा किसी sub-topic से न मिले, उसके सवाल में "subTopic": "" लिखो।` : ""}
 
 कुल ${total} सवाल बनाओ, level का हिसाब बिल्कुल ये:
 - basic: ${want.basic} सवाल (नींव, सीधा पर सोच वाला)
@@ -112,7 +117,7 @@ ${body.note ? `अध्यापक का note: ${body.note}` : ""}
 ${avoid ? `\nये सवाल bank में पहले से हैं — इन जैसा (digit बदला भी) बिल्कुल मत बनाओ:\n${avoid}` : ""}
 
 जवाब सिर्फ इस JSON में दो, बाहर कुछ नहीं:
-{"pattern":"photo/topic से समझा pattern एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"answer":"...","solutionHi":"देवनागरी हल"}]}
+{"pattern":"photo/topic से समझा pattern एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"answer":"...","solutionHi":"देवनागरी हल","subTopic":"sub-topic का नाम या खाली"}]}
 Subjective में options मत दो।`;
 }
 

@@ -65,4 +65,19 @@ assert.strictEqual(q1.fingerprint, D.fingerprint(q1.textHi));
 assert.strictEqual(H.cleanDraft({ ...good,
   textHi: 'do sankhyaon ka HCF 12 hai aur LCM 360 hai, dusri sankhya pata karo jaldi' }), null,
   'Roman Hindi textHi reject');
+
+// Poora chapter PDF: AI sub-topic pehchane, teacher ke naam se mile
+const teacherSubs = ['INTRODUCTION', 'Divisibility', "Euclid's division lemma",
+  'Finding HCF and LCM of positive integers'];
+assert.strictEqual(H.resolveSubTopic('Divisibility', teacherSubs), 'Divisibility');
+assert.strictEqual(H.resolveSubTopic('introduction', teacherSubs), 'INTRODUCTION');
+assert.strictEqual(H.resolveSubTopic('HCF and LCM', teacherSubs),
+  'Finding HCF and LCM of positive integers');
+assert.strictEqual(H.resolveSubTopic('Trigonometry', teacherSubs), '',
+  'na mile to chapter level, sawal khoye nahi');
+assert.strictEqual(H.resolveSubTopic('', teacherSubs), '');
+assert.strictEqual(H.resolveSubTopic(undefined, teacherSubs), '');
+// cleanDraft subTopic bachaye rakhe
+const withSub = H.cleanDraft({ ...good, subTopic: 'Divisibility' });
+assert.strictEqual(withSub.subTopic, 'Divisibility');
 console.log('hybrid-test: PASS');

@@ -75,9 +75,11 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
   // Hybrid: photo ke baad peeche AI sawal bank me jodega; jawab me
   // user ko dikhane wali saaf line milegi. DPP is par kabhi atke nahi.
   onPhotoHybrid?: (p: { chapterName: string; subTopicName: string;
+    subTopicNames: string[];
     note: string; dataUrl: string; photoPath: string }) => Promise<string>;
   // PDF hybrid: poora chapter PDF ek baar me, page batch me AI padhega.
   onPdfHybrid?: (p: { chapterName: string; subTopicName: string;
+    subTopicNames: string[];
     note: string; pageDataUrls: string[]; pdfName: string;
     pageCount: number; truncated: boolean; firstPagePath: string }) => Promise<string>;
 }) {
@@ -117,6 +119,12 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
   useEffect(() => { setPhotoFor(""); }, [cls]);
 
   const mine = byClass[String(cls)] ?? [];
+  // Chune hue chapter ke sub-topic — poora chapter PDF ho to AI inhi
+  // me se khud pehchanega kaun sa sawal kis sub-topic ka hai.
+  const subsOfChosen = (chosen: string) => {
+    const chapter = chosen.split(" — ")[0]?.trim();
+    return mine.find((t) => t.name === chapter)?.subs.map((x) => x.name) ?? [];
+  };
   const setMine = (topics: MyTopic[]) =>
     setByClass((b) => ({ ...b, [String(cls)]: topics }));
 
@@ -187,7 +195,8 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
       if (onPhotoHybrid) {
         const [chapterName, ...rest] = sentFor.split(" — ");
         onPhotoHybrid({ chapterName: (chapterName ?? "").trim(),
-          subTopicName: rest.join(" — ").trim(), note: sentNote,
+          subTopicName: rest.join(" — ").trim(),
+          subTopicNames: subsOfChosen(sentFor), note: sentNote,
           dataUrl: sentDataUrl, photoPath: sentPath })
           .then((line) => setPhotoMsg({ ok: true, text: line }))
           .catch(() => setPhotoMsg({ ok: true, text: L(
@@ -278,7 +287,8 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
       if (onPdfHybrid) {
         const [chapterName, ...rest] = sentFor.split(" — ");
         onPdfHybrid({ chapterName: (chapterName ?? "").trim(),
-          subTopicName: rest.join(" — ").trim(), note: sentNote,
+          subTopicName: rest.join(" — ").trim(),
+          subTopicNames: subsOfChosen(sentFor), note: sentNote,
           pageDataUrls: sent.dataUrls, pdfName: sent.name,
           pageCount: sent.pageCount, truncated: sent.truncated,
           firstPagePath: paths[0] ?? "" })
@@ -302,8 +312,8 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
         <h3 className="text-lg font-black text-brand">
           {L("Send today's class photo or chapter PDF", "Aaj ki class ki photo ya chapter ka PDF bhejo")}</h3>
         <p className="text-sm text-slate-600">{L(
-          "Send a photo of what you taught today, or the whole chapter PDF at once (up to 20 pages, 25 MB). Choose which sub-topic it is of. Questions will be made from it and added to the bank.",
-          "Aaj jo padhaya uski photo bhejo, ya poore chapter ka PDF ek baar me bhejo (20 page tak, 25 MB tak). Saath me chuno ki ye kis sub-topic ka hai. Isse sawal bankar bank me judenge.")}</p>
+          "Send a photo of what you taught today, or the whole chapter PDF at once (up to 20 pages, 25 MB). For a whole chapter PDF just choose the chapter — questions will go into the right sub-topics by themselves. Choose a sub-topic only when the photo/PDF is of that one sub-topic.",
+          "Aaj jo padhaya uski photo bhejo, ya poore chapter ka PDF ek baar me bhejo (20 page tak, 25 MB tak). Poore chapter ke PDF ke liye sirf chapter chuno — sawal sahi sub-topic me khud jud jayenge. Sub-topic tabhi chuno jab photo/PDF sirf usi ek sub-topic ka ho.")}</p>
         <input ref={fileRef} type="file" accept="image/*" className="hidden"
           aria-label={L("Choose photo", "Photo chuno")}
           onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
@@ -339,14 +349,14 @@ export function TeachingSection({ lang, cls, onPhotoHybrid, onPdfHybrid }: {
               </div>
             )}
             <label className="block font-semibold">
-              {photo ? L("This photo is of which topic / sub-topic?", "Ye photo kis topic / sub-topic ki hai?") : L("This PDF is of which topic / sub-topic?", "Ye PDF kis topic / sub-topic ka hai?")}
+              {photo ? L("This photo is of which chapter / sub-topic?", "Ye photo kis chapter / sub-topic ki hai?") : L("This PDF is of which chapter? (whole chapter = choose only the chapter)", "Ye PDF kis chapter ka hai? (poora chapter hai to sirf chapter chuno)")}
               <select className="input mt-1" value={photoFor}
                 onChange={(e) => setPhotoFor(e.target.value)}>
                 <option value="">{L("— Choose —", "— Chuno —")}</option>
                 {mine.length > 0 && (
                   <optgroup label={L("My added topics", "Mere add kiye topic")}>
                     {mine.flatMap((t) => [
-                      <option key={t.id} value={t.name}>{t.name}</option>,
+                      <option key={t.id} value={t.name}>{t.name} {L("(whole chapter)", "(poora chapter)")}</option>,
                       ...t.subs.map((s) => (
                         <option key={s.id} value={`${t.name} — ${s.name}`}>{t.name} — {s.name}</option>)),
                     ])}

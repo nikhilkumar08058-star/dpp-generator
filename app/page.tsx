@@ -13,7 +13,7 @@ import { GET_PLAN_KEY, TEACHING_KEY, currentSessionBank, isCurrentSessionDpp,
   saveSession, type SessionInfoLocal } from "@/lib/session";
 import { LEVEL_PRESET, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
 import { cleanDraft, draftToQuestion, isRataOrDuplicate, loadPhotoRecords,
-  normName, savePhotoRecord, touchRefillTry, HYBRID_LEVELS,
+  normName, resolveSubTopic, savePhotoRecord, touchRefillTry, HYBRID_LEVELS,
   type AiDraft, type PhotoRecord } from "@/lib/hybrid";
 import { rotateDirections } from "@/lib/direction";
 import dynamic from "next/dynamic";
@@ -553,13 +553,15 @@ export default function Home() {
       chapterId: match?.chapter.id ?? `photo-chapter:${normName(chapterName)}`,
       topicId: subMatch?.topicId
         ?? (subTopicName ? `photo-sub:${normName(subTopicName)}`
-          : match?.chapter.topics[0]?.id ?? `photo-sub:${normName(chapterName)}`),
+          // Chapter-level sawal: kisi sub-topic ke topicId se NA mile,
+          // warna poore chapter ke sawal pehle sub-topic me ghus jayenge.
+          : `photo-chapter-topic:${normName(chapterName)}`),
       layer: (topic?.layer === "enrichment" ? "enrichment" : "bihar_board") as Question["layer"],
     };
   };
   const addHybridDrafts = (drafts: AiDraft[], meta: ReturnType<typeof hybridMetaFor>,
-    cls: number, chapterName: string, subTopicName: string) => {
-    const pool = state.bank.map((q) => ({ textHi: q.textHi, topicId: q.topicId,
+    cls: number, chapterName: string, subTopicName: string, extraPool: Question[] = []) => {
+    const pool = [...state.bank, ...extraPool].map((q) => ({ textHi: q.textHi, topicId: q.topicId,
       fingerprint: q.fingerprint, structuralKey: q.structuralKey }));
     const fresh: Question[] = [];
     for (const d of drafts) {
@@ -576,6 +578,31 @@ export default function Home() {
       return st;
     });
     return fresh;
+  };
+  // Poora chapter PDF/photo: teacher ne sirf chapter chuna, AI ne har
+  // sawal ka sub-topic pehchana — sawal usi sub-topic ke naam judein.
+  // Na mile to chapter level (khoye nahi). Ek sub-topic chuna ho to
+  // saare sawal usi me (pehle jaisa).
+  const addHybridGrouped = (drafts: AiDraft[], cls: number, chapterName: string,
+    chosenSub: string, subTopicNames: string[], extraPool: Question[] = []) => {
+    const groups = new Map<string, AiDraft[]>();
+    for (const d of drafts) {
+      const sub = chosenSub || resolveSubTopic(d.subTopic, subTopicNames);
+      groups.set(sub, [...(groups.get(sub) ?? []), d]);
+    }
+    const added: Question[] = [];
+    for (const [sub, list] of groups)
+      added.push(...addHybridDrafts(list, hybridMetaFor(cls, chapterName, sub),
+        cls, chapterName, sub, [...extraPool, ...added]));
+    return added;
+  };
+  const subCountLine = (added: Question[]) => {
+    const counts = new Map<string, number>();
+    for (const q of added) counts.set(q.hybridSubTopicName ?? "",
+      (counts.get(q.hybridSubTopicName ?? "") ?? 0) + 1);
+    if (counts.size <= 1 && counts.has("")) return "";
+    return [...counts.entries()].map(([sub, n]) =>
+      `${sub || L("Whole chapter", "Poora chapter")} ${n}`).join(" · ");
   };
   const callHybrid = async (body: Record<string, unknown>) => {
     const ctrl = new AbortController();
@@ -639,6 +666,7 @@ export default function Home() {
     refillRunning.current = false;
   };
   const onPhotoHybrid = async (p: { chapterName: string; subTopicName: string;
+    subTopicNames: string[];
     note: string; dataUrl: string; photoPath: string }): Promise<string> => {
     const cls = progressClass;
     if (!p.chapterName) return L(
@@ -655,20 +683,22 @@ export default function Home() {
       const [head, data] = p.dataUrl.split(",");
       const mimeType = head.match(/data:(image\/[a-z]+)/)?.[1] ?? "image/jpeg";
       const result = await callHybrid({ mode: "photo", classNo: cls,
-        chapterName: p.chapterName, subTopicName: p.subTopicName, note: p.note,
+        chapterName: p.chapterName, subTopicName: p.subTopicName,
+        subTopicNames: p.subTopicNames, note: p.note,
         image: { mimeType, data },
         avoidTexts: avoidTextsFor(p.chapterName, p.subTopicName) });
       const drafts = (Array.isArray(result?.questions) ? result.questions : [])
         .map(cleanDraft).filter(Boolean) as AiDraft[];
       const added = result?.ok
-        ? addHybridDrafts(drafts, meta, cls, p.chapterName, p.subTopicName) : [];
+        ? addHybridGrouped(drafts, cls, p.chapterName, p.subTopicName, p.subTopicNames) : [];
       if (added.length) {
         const per = HYBRID_LEVELS.map((lv) =>
           `${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv]} ${added.filter((q) => q.hybridLevel === lv).length}`).join(" · ");
         // Kisi level me kam jude hon to peeche refill ki koshish bhi ho.
         void maybeRefill(rec, added);
-        return L(`✓ Photo received. ${added.length} new questions added to the bank (${per}). They will come in the next DPPs — no need to send this photo again.`,
-          `✓ Photo mil gayi. ${added.length} naye sawal bank me jud gaye (${per}). Agle DPP me aayenge — ye photo dobara bhejne ki zaroorat nahi.`);
+        const subLine = subCountLine(added);
+        return L(`✓ Photo received. ${added.length} new questions added to the bank (${per})${subLine ? ` — ${subLine}` : ""}. They will come in the next DPPs — no need to send this photo again.`,
+          `✓ Photo mil gayi. ${added.length} naye sawal bank me jud gaye (${per})${subLine ? ` — ${subLine}` : ""}. Agle DPP me aayenge — ye photo dobara bhejne ki zaroorat nahi.`);
       }
     } catch { /* neeche wala saaf message jayega */ }
     return L("✓ Photo received and reached the team. Questions could not be made from it right now — DPP will keep coming from the bank, and the team will add questions from your photo.",
@@ -678,6 +708,7 @@ export default function Home() {
   // baar me, page batch-batch me AI padhe, sawal wahi hybrid niyam se
   // bank me judein. Zyada page = zyada sawal, par AI call seema me.
   const onPdfHybrid = async (p: { chapterName: string; subTopicName: string;
+    subTopicNames: string[];
     note: string; pageDataUrls: string[]; pdfName: string;
     pageCount: number; truncated: boolean; firstPagePath: string }): Promise<string> => {
     const cls = progressClass;
@@ -710,7 +741,8 @@ export default function Home() {
           return { mimeType: head.match(/data:(image\/[a-z]+)/)?.[1] ?? "image/jpeg", data };
         });
         const result = await callHybrid({ mode: "pdf", classNo: cls,
-          chapterName: p.chapterName, subTopicName: p.subTopicName, note: p.note,
+          chapterName: p.chapterName, subTopicName: p.subTopicName,
+          subTopicNames: p.subTopicNames, note: p.note,
           images, levels: { basic: thisPer, moderate: thisPer, advance: thisPer, olympiad: thisPer },
           avoidTexts: [...avoidTextsFor(p.chapterName, p.subTopicName),
             ...addedAll.map((q) => q.textHi)].slice(-40) });
@@ -718,19 +750,30 @@ export default function Home() {
           .map(cleanDraft).filter(Boolean) as AiDraft[];
         if (result?.ok) {
           anyOk = true;
-          addedAll.push(...addHybridDrafts(drafts, meta, cls, p.chapterName, p.subTopicName));
+          addedAll.push(...addHybridGrouped(drafts, cls, p.chapterName,
+            p.subTopicName, p.subTopicNames, addedAll));
         }
       } catch { /* ek batch fail ho to baaki batch chalega */ }
     }
     if (addedAll.length) {
       const per = HYBRID_LEVELS.map((lv) =>
         `${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv]} ${addedAll.filter((q) => q.hybridLevel === lv).length}`).join(" · ");
+      // Har sub-topic ka record bache — refill usi sub-topic ke liye ho,
+      // dobara PDF na bhejna pade.
+      for (const sub of new Set(addedAll.map((q) => q.hybridSubTopicName ?? ""))) {
+        if (sub === p.subTopicName) continue;
+        const m = hybridMetaFor(cls, p.chapterName, sub);
+        savePhotoRecord({ id: uid("pdf"), classNo: cls, chapterName: p.chapterName,
+          subTopicName: sub, chapterId: m.chapterId, topicId: m.topicId,
+          note: p.note, photoPath: p.firstPagePath, createdAt: new Date().toISOString() });
+      }
       void maybeRefill(rec, addedAll);
+      const subLine = subCountLine(addedAll);
       const trunc = p.truncated ? L(
         ` PDF has ${p.pageCount} pages — first 20 pages were read. Send the remaining pages as a separate PDF.`,
         ` PDF me ${p.pageCount} page hain — pehle 20 page padhe gaye. Baaki page alag PDF bana kar bhej do.`) : "";
-      return L(`✓ PDF received (${p.pageCount} pages). ${addedAll.length} new questions added to the bank (${per}). They will come in the next DPPs — no need to send this PDF again.${trunc}`,
-        `✓ PDF mil gaya (${p.pageCount} page). ${addedAll.length} naye sawal bank me jud gaye (${per}). Agle DPP me aayenge — ye PDF dobara bhejne ki zaroorat nahi.${trunc}`);
+      return L(`✓ PDF received (${p.pageCount} pages). ${addedAll.length} new questions added to the bank (${per})${subLine ? ` — ${subLine}` : ""}. They will come in the next DPPs — no need to send this PDF again.${trunc}`,
+        `✓ PDF mil gaya (${p.pageCount} page). ${addedAll.length} naye sawal bank me jud gaye (${per})${subLine ? ` — ${subLine}` : ""}. Agle DPP me aayenge — ye PDF dobara bhejne ki zaroorat nahi.${trunc}`);
     }
     void anyOk;
     return L("✓ PDF received and reached the team. Questions could not be made from it right now (AI limit may be over) — DPP will keep coming from the bank, and the team will add questions from your PDF.",

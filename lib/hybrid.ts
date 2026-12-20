@@ -36,6 +36,7 @@ export interface AiDraft {
   options?: string[];
   answer: string;
   solutionHi: string;
+  subTopic?: string; // poora chapter PDF: AI ne pehchana sub-topic
 }
 
 export const normName = (s: string) =>
@@ -73,11 +74,11 @@ export function cleanDraft(raw: unknown): AiDraft | null {
       const idx = "abcd".indexOf(letter);
       if (idx < 0 || letter.length !== 1) return null;
       return { level, type, angle: s(d.angle, 40), textHi, textEn: s(d.textEn, 1200),
-        options, answer: options[idx], solutionHi };
+        options, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined };
     }
   }
   return { level, type, angle: s(d.angle, 40), textHi, textEn: s(d.textEn, 1200),
-    options, answer, solutionHi };
+    options, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined };
 }
 
 export function draftDirection(d: AiDraft): Direction {
@@ -167,4 +168,29 @@ export function touchRefillTry(recId: string, level: LevelKey) {
       ? { ...r, lastRefillTry: { ...(r.lastRefillTry ?? {}), [level]: Date.now() } } : r);
     localStorage.setItem(RECORD_KEY, JSON.stringify(list));
   } catch { /* ignore */ }
+}
+
+/**
+ * Poora chapter PDF: AI ke diye sub-topic naam ko teacher ke Teaching
+ * sub-topics se milao. Exact/contains match ho to teacher ka hi naam
+ * lagega; na mile to "" (chapter level — sawal khoye nahi).
+ */
+export function resolveSubTopic(aiName: string | undefined, teacherSubs: string[]): string {
+  const ai = normName(aiName ?? "");
+  if (!ai) return "";
+  for (const t of teacherSubs) if (normName(t) === ai) return t;
+  for (const t of teacherSubs) {
+    const tn = normName(t);
+    if (tn && (ai.includes(tn) || tn.includes(ai))) return t;
+  }
+  // Shabd-milan: aadhe se zyada khaas shabd milein to wahi sub-topic.
+  const aiWords = new Set(ai.split(" ").filter((w) => w.length > 2));
+  let best = ""; let bestScore = 0;
+  for (const t of teacherSubs) {
+    const words = normName(t).split(" ").filter((w) => w.length > 2);
+    if (!words.length) continue;
+    const hit = words.filter((w) => aiWords.has(w)).length / words.length;
+    if (hit > bestScore) { bestScore = hit; best = t; }
+  }
+  return bestScore >= 0.6 ? best : "";
 }
