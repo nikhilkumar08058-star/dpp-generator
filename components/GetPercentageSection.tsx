@@ -10,7 +10,8 @@ import { LEVEL_KEYS, allocate, matchTeachingTopic, type LevelKey } from "@/lib/g
 
 interface MySub { id: string; name: string; status: string }
 interface MyTopic { id: string; name: string; status: "ongoing" | "completed"; subs: MySub[] }
-interface Entry { pct: number; basic: number; moderate: number; advance: number; olympiad: number }
+// Khaali box = null (teacher ne abhi bhara nahi). Hisaab me 0, par dikhega khaali hi.
+interface Entry { pct: number | null; basic: number | null; moderate: number | null; advance: number | null; olympiad: number | null }
 export interface PercentageSegment {
   chapterName: string; status: string; chapterId: string;
   matchedName: string; pct: number; count: number;
@@ -18,7 +19,8 @@ export interface PercentageSegment {
 }
 
 const TEACHING_KEY = "dpp-teaching-my-topics-v1";
-const PLAN_KEY = "dpp-get-percentage-v1";
+const PLAN_KEY = "dpp-get-percentage-v2";
+const OLD_PLAN_KEY = "dpp-get-percentage-v1";
 const LEVEL_LABEL: Record<LevelKey, string> = {
   basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad",
 };
@@ -57,6 +59,8 @@ export function GetPercentageSection(props: {
   }, [cls]);
   useEffect(() => {
     try {
+      // Manish order: Ren ka bhara kuch na dikhe — purana saved plan saaf.
+      localStorage.removeItem(OLD_PLAN_KEY);
       const raw = localStorage.getItem(PLAN_KEY);
       if (raw) setPlan(JSON.parse(raw));
     } catch { /* khaali shuru */ }
@@ -68,10 +72,11 @@ export function GetPercentageSection(props: {
   }, [plan, loaded]);
 
   const entryOf = (id: string): Entry => {
-    const raw = plan[String(cls)]?.[id] as (Entry & { iit?: number }) | undefined;
-    if (!raw) return { pct: 0, basic: 0, moderate: 100, advance: 0, olympiad: 0 };
-    return { pct: raw.pct ?? 0, basic: raw.basic ?? 0, moderate: raw.moderate ?? 0,
-      advance: raw.advance ?? 0, olympiad: raw.olympiad ?? raw.iit ?? 0 };
+    const raw = plan[String(cls)]?.[id];
+    // Kuch bhi pehle se bhara nahi — sab box khaali, teacher khud bharega.
+    if (!raw) return { pct: null, basic: null, moderate: null, advance: null, olympiad: null };
+    return { pct: raw.pct ?? null, basic: raw.basic ?? null, moderate: raw.moderate ?? null,
+      advance: raw.advance ?? null, olympiad: raw.olympiad ?? null };
   };
   const setEntry = (id: string, patch: Partial<Entry>) => {
     setError("");
@@ -79,26 +84,20 @@ export function GetPercentageSection(props: {
       ...(p[String(cls)] ?? {}), [id]: { ...entryOf(id), ...patch } } }));
   };
 
-  const rows = useMemo(() => topics.map((t) => ({
-    topic: t, entry: entryOf(t.id), match: matchTeachingTopic(cls, t.name),
+  const rows = useMemo(() => topics.map((t) => {
+    const entry = entryOf(t.id);
+    return { topic: t, entry, pct: entry.pct ?? 0,
+      levelPct: Object.fromEntries(LEVEL_KEYS.map((k) => [k, entry[k] ?? 0])) as Record<LevelKey, number>,
+      match: matchTeachingTopic(cls, t.name) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  })), [topics, plan, cls]);
-  const totalPct = rows.reduce((a, r) => a + r.entry.pct, 0);
+  }), [topics, plan, cls]);
+  const totalPct = rows.reduce((a, r) => a + r.pct, 0);
   const safeCount = Math.min(100, Math.max(5, Math.round(props.count) || 30));
   const topicCounts = totalPct === 100
-    ? allocate(safeCount, rows.map((r) => r.entry.pct)) : rows.map(() => 0);
-
-  const equalSplit = () => {
-    if (!topics.length) return;
-    const base = Math.floor(100 / topics.length);
-    const rest = 100 - base * topics.length;
-    setPlan((p) => ({ ...p, [String(cls)]: Object.fromEntries(topics.map((t, i) =>
-      [t.id, { ...entryOf(t.id), pct: base + (i < rest ? 1 : 0) }])) }));
-    setError("");
-  };
+    ? allocate(safeCount, rows.map((r) => r.pct)) : rows.map(() => 0);
 
   const generate = () => {
-    const chosen = rows.filter((r) => r.entry.pct > 0);
+    const chosen = rows.filter((r) => r.pct > 0);
     if (!chosen.length)
       return setError(L("Fill percentage in front of at least one chapter — how much of today's DPP should come from which chapter is your command.",
         "Kam se kam ek chapter ke saamne percentage bharo — aaj ke DPP me kis chapter se kitna aayega, ye tumhara command hai."));
@@ -106,7 +105,7 @@ export function GetPercentageSection(props: {
       return setError(L(`Chapter percentage total is ${totalPct}%, it must be 100%. Fix it, then Generate. No DPP was made.`,
         `Chapter ka kul percentage ${totalPct}% hai, 100% hona chahiye. Theek karke phir Generate dabao. DPP nahi bana.`));
     for (const r of chosen) {
-      const lt = LEVEL_KEYS.reduce((a, k) => a + r.entry[k], 0);
+      const lt = LEVEL_KEYS.reduce((a, k) => a + r.levelPct[k], 0);
       if (lt !== 100)
         return setError(L(`"${r.topic.name}" level total is ${lt}%, it must be 100% (Basic + Moderate + Advance + Olympiad). No DPP was made.`,
           `"${r.topic.name}" ke level ka kul ${lt}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad). DPP nahi bana.`));
@@ -116,19 +115,19 @@ export function GetPercentageSection(props: {
     }
     const segments: PercentageSegment[] = [];
     rows.forEach((r, i) => {
-      if (r.entry.pct <= 0) return;
+      if (r.pct <= 0) return;
       const count = topicCounts[i];
       if (count <= 0) {
-        setError(L(`In ${safeCount} questions, "${r.topic.name}" (${r.entry.pct}%) gets no question. Increase questions or its percentage.`,
-          `${safeCount} sawal me "${r.topic.name}" (${r.entry.pct}%) ko ek bhi sawal nahi mil raha. Sawal badhao ya iska percentage badhao.`));
+        setError(L(`In ${safeCount} questions, "${r.topic.name}" (${r.pct}%) gets no question. Increase questions or its percentage.`,
+          `${safeCount} sawal me "${r.topic.name}" (${r.pct}%) ko ek bhi sawal nahi mil raha. Sawal badhao ya iska percentage badhao.`));
         return;
       }
-      const levelCounts = allocate(count, LEVEL_KEYS.map((k) => r.entry[k]));
+      const levelCounts = allocate(count, LEVEL_KEYS.map((k) => r.levelPct[k]));
       segments.push({
         chapterName: r.topic.name, status: r.topic.status,
         chapterId: r.match!.chapter.id,
-        matchedName: r.match!.matchedName, pct: r.entry.pct, count,
-        levels: LEVEL_KEYS.map((k, j) => ({ key: k, pct: r.entry[k], count: levelCounts[j] })),
+        matchedName: r.match!.matchedName, pct: r.pct, count,
+        levels: LEVEL_KEYS.map((k, j) => ({ key: k, pct: r.levelPct[k], count: levelCounts[j] })),
       });
     });
     if (segments.length !== chosen.length) return; // upar error lag chuka
@@ -141,11 +140,11 @@ export function GetPercentageSection(props: {
     props.onGenerate(segments, safeCount);
   };
 
-  const pctInput = (value: number, onChange: (n: number) => void, label: string) => (
-    <input type="number" min={0} max={100} value={value} aria-label={label}
+  const pctInput = (value: number | null, onChange: (n: number | null) => void, label: string) => (
+    <input type="number" min={0} max={100} value={value ?? ""} aria-label={label}
       className="input w-20 text-center text-lg font-black"
       onFocus={(e) => e.target.select()}
-      onChange={(e) => onChange(clampPct(Number(e.target.value)))} />
+      onChange={(e) => onChange(e.target.value === "" ? null : clampPct(Number(e.target.value)))} />
   );
 
   return (
@@ -166,8 +165,8 @@ export function GetPercentageSection(props: {
         <h3 className="text-lg font-black text-brand">
           {L(`3. Your Teaching chapters — Class ${cls}`, `3. Tumhare Teaching wale chapter — Class ${cls}`)}</h3>
         <p className="text-sm text-slate-600">{L(
-          "Chapters you added in Teaching come here by themselves. Fill how much percent of today's DPP should come from each chapter, and inside it how much Basic / Moderate / Advance / Olympiad. Nothing is fixed from our side — 0% means that part will not come.",
-          "Teaching me add kiye chapter yahan khud aa jate hain. Har chapter ke saamne bharo aaj ke DPP me usse kitna percent aaye, aur uske andar Basic / Moderate / Advance / Olympiad kitna. Hamari taraf se kuch fixed nahi — 0% matlab woh hissa nahi aayega.")}</p>
+          "Chapters you added in Teaching come here by themselves. Fill how much percent of today's DPP should come from each chapter, and inside it how much Basic / Moderate / Advance / Olympiad. Nothing is filled or fixed from our side — every box is empty, you fill it. Empty or 0% means that part will not come.",
+          "Teaching me add kiye chapter yahan khud aa jate hain. Har chapter ke saamne bharo aaj ke DPP me usse kitna percent aaye, aur uske andar Basic / Moderate / Advance / Olympiad kitna. Hamari taraf se kuch bhara ya fixed nahi — har box khaali hai, tum bharoge. Khaali ya 0% matlab woh hissa nahi aayega.")}</p>
       </div>
 
       {topics.length === 0 && (
@@ -181,13 +180,13 @@ export function GetPercentageSection(props: {
       )}
 
       {rows.map((r, i) => {
-        const levelTotal = LEVEL_KEYS.reduce((a, k) => a + r.entry[k], 0);
+        const levelTotal = LEVEL_KEYS.reduce((a, k) => a + r.levelPct[k], 0);
         const levelCounts = totalPct === 100 && topicCounts[i] > 0
-          ? allocate(topicCounts[i], LEVEL_KEYS.map((k) => r.entry[k])) : LEVEL_KEYS.map(() => 0);
+          ? allocate(topicCounts[i], LEVEL_KEYS.map((k) => r.levelPct[k])) : LEVEL_KEYS.map(() => 0);
         return (
           <div key={r.topic.id} className="rounded-2xl border-2 p-3"
-            style={{ borderColor: r.entry.pct > 0 ? "#FFD93D" : "#DCE6F5",
-                     background: r.entry.pct > 0 ? "#FFFBEA" : "#fff" }}>
+            style={{ borderColor: r.pct > 0 ? "#FFD93D" : "#DCE6F5",
+                     background: r.pct > 0 ? "#FFFBEA" : "#fff" }}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-[150px] flex-1 break-words text-lg font-black text-brand">{r.topic.name}</span>
               <span className={`badge ${r.topic.status === "completed" ? "bg-green-200" : "bg-amber-200"}`}>
@@ -200,12 +199,11 @@ export function GetPercentageSection(props: {
             {r.match
               ? <p className="mt-1 text-sm font-semibold text-slate-600">
                   {L("Questions from", "Sawal isse banenge")}: {r.match.matchedName}
-                  {totalPct === 100 && r.entry.pct > 0 && <> · ≈ {topicCounts[i]} {L("questions", "sawal")}</>}</p>
+                  {totalPct === 100 && r.pct > 0 && <> · ≈ {topicCounts[i]} {L("questions", "sawal")}</>}</p>
               : <p className="mt-1 text-sm font-bold text-red-700">{L(
                   "Questions for this chapter are not in the bank yet. Send its class photo from Teaching — questions will be made from the photo.",
                   "Is chapter ke sawal abhi bank me nahi hain. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.")}</p>}
-            {r.entry.pct > 0 && (
-              <div className="mt-3 border-t pt-3">
+            <div className="mt-3 border-t pt-3">
                 <p className="font-bold text-brand">{L(
                   `Inside "${r.topic.name}" — level percentage (your command)`,
                   `"${r.topic.name}" ke andar — level ka percentage (tumhara command)`)}</p>
@@ -222,21 +220,18 @@ export function GetPercentageSection(props: {
                     </label>
                   ))}
                 </div>
-                <p className={`mt-2 font-black ${levelTotal === 100 ? "text-green-700" : "text-red-700"}`}>
+                <p className={`mt-2 font-black ${levelTotal === 100 ? "text-green-700" : (r.pct > 0 || levelTotal > 0) ? "text-red-700" : "text-slate-500"}`}>
                   {L("Level total", "Level kul")}: {levelTotal}% / 100%
-                  {levelTotal !== 100 && L(" — make it 100", " — 100 karo")}</p>
-              </div>
-            )}
+                  {levelTotal !== 100 && (r.pct > 0 || levelTotal > 0) && L(" — make it 100", " — 100 karo")}</p>
+            </div>
           </div>
         );
       })}
 
       {topics.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
-          <p className={`text-lg font-black ${totalPct === 100 ? "text-green-700" : "text-red-700"}`}>
+          <p className={`text-lg font-black ${totalPct === 100 ? "text-green-700" : totalPct > 0 ? "text-red-700" : "text-slate-500"}`}>
             {L("Chapter total", "Chapter kul")}: {totalPct}% / 100%</p>
-          <button type="button" className="btn-ghost px-4 py-2 font-bold" onClick={equalSplit}>
-            {L("Split equally", "Barabar baant do")}</button>
         </div>
       )}
 
