@@ -1,26 +1,35 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/lib/i18n";
-import { LEVEL_KEYS, allocate, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
+import { LEVEL_KEYS, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
 
 // Get section (Manish order 20 Dec 2026): Teaching me jo topic Completed/
 // Ongoing hai woh yahan khud update ho jaye, naam dobara na likhna pade.
-// Har topic se kitna % sawal, aur us topic me Basic/Moderate/Advance/Olympiad
-// kitna % — sab teacher decide karega, Ren ki taraf se kuch fixed nahi.
+// Flow: chapter ka % -> chapter ka level % -> neeche Teaching wale
+// sub-topic khud, har sub-topic ka % aur uska level %. Sab teacher decide
+// karega, Ren ki taraf se kuch bhara/fixed nahi. Khaali/0 = woh hissa nahi.
 
 interface MySub { id: string; name: string; status: string }
 interface MyTopic { id: string; name: string; status: "ongoing" | "completed"; subs: MySub[] }
 // Khaali box = null (teacher ne abhi bhara nahi). Hisaab me 0, par dikhega khaali hi.
 interface Entry { pct: number | null; basic: number | null; moderate: number | null; advance: number | null; olympiad: number | null }
+interface TopicEntry extends Entry { subs?: Record<string, Entry> }
+export interface PercentageSubSegment {
+  subName: string; status: string; topicId: string; matchedName: string;
+  pct: number; count: number;
+  levels: { key: LevelKey; pct: number; count: number }[];
+}
 export interface PercentageSegment {
   chapterName: string; status: string; chapterId: string;
   matchedName: string; pct: number; count: number;
   levels: { key: LevelKey; pct: number; count: number }[];
+  subs?: PercentageSubSegment[];
 }
 
 const TEACHING_KEY = "dpp-teaching-my-topics-v1";
-const PLAN_KEY = "dpp-get-percentage-v2";
-const OLD_PLAN_KEY = "dpp-get-percentage-v1";
+const PLAN_KEY = "dpp-get-percentage-v3";
+const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2"];
+const EMPTY_ENTRY: Entry = { pct: null, basic: null, moderate: null, advance: null, olympiad: null };
 const LEVEL_LABEL: Record<LevelKey, string> = {
   basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad",
 };
@@ -40,7 +49,7 @@ export function GetPercentageSection(props: {
   const { lang, cls } = props;
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
   const [topics, setTopics] = useState<MyTopic[]>([]);
-  const [plan, setPlan] = useState<Record<string, Record<string, Entry>>>({});
+  const [plan, setPlan] = useState<Record<string, Record<string, TopicEntry>>>({});
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
 
@@ -60,7 +69,7 @@ export function GetPercentageSection(props: {
   useEffect(() => {
     try {
       // Manish order: Ren ka bhara kuch na dikhe — purana saved plan saaf.
-      localStorage.removeItem(OLD_PLAN_KEY);
+      OLD_PLAN_KEYS.forEach((k) => localStorage.removeItem(k));
       const raw = localStorage.getItem(PLAN_KEY);
       if (raw) setPlan(JSON.parse(raw));
     } catch { /* khaali shuru */ }
@@ -71,24 +80,46 @@ export function GetPercentageSection(props: {
     try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch { /* quota */ }
   }, [plan, loaded]);
 
-  const entryOf = (id: string): Entry => {
+  const cleanEntry = (raw?: Entry): Entry => !raw ? { ...EMPTY_ENTRY }
+    : { pct: raw.pct ?? null, basic: raw.basic ?? null, moderate: raw.moderate ?? null,
+        advance: raw.advance ?? null, olympiad: raw.olympiad ?? null };
+  const entryOf = (id: string): TopicEntry => {
     const raw = plan[String(cls)]?.[id];
     // Kuch bhi pehle se bhara nahi — sab box khaali, teacher khud bharega.
-    if (!raw) return { pct: null, basic: null, moderate: null, advance: null, olympiad: null };
-    return { pct: raw.pct ?? null, basic: raw.basic ?? null, moderate: raw.moderate ?? null,
-      advance: raw.advance ?? null, olympiad: raw.olympiad ?? null };
+    return { ...cleanEntry(raw), subs: raw?.subs ?? {} };
   };
   const setEntry = (id: string, patch: Partial<Entry>) => {
     setError("");
     setPlan((p) => ({ ...p, [String(cls)]: {
       ...(p[String(cls)] ?? {}), [id]: { ...entryOf(id), ...patch } } }));
   };
+  const setSubEntry = (topicId: string, subId: string, patch: Partial<Entry>) => {
+    setError("");
+    setPlan((p) => {
+      const cur = p[String(cls)]?.[topicId];
+      const subs = { ...(cur?.subs ?? {}),
+        [subId]: { ...cleanEntry(cur?.subs?.[subId]), ...patch } };
+      return { ...p, [String(cls)]: { ...(p[String(cls)] ?? {}),
+        [topicId]: { ...cleanEntry(cur), subs } } };
+    });
+  };
 
   const rows = useMemo(() => topics.map((t) => {
     const entry = entryOf(t.id);
+    const match = matchTeachingTopic(cls, t.name);
+    const subs = (t.subs ?? []).map((s) => {
+      const se = cleanEntry(entry.subs?.[s.id]);
+      const levelPct = Object.fromEntries(LEVEL_KEYS.map((k) => [k, se[k] ?? 0])) as Record<LevelKey, number>;
+      return { sub: s, entry: se, pct: se.pct ?? 0, levelPct,
+        levelTotal: LEVEL_KEYS.reduce((a, k) => a + levelPct[k], 0),
+        match: match ? matchTeachingSubTopic(match.chapter, s.name) : null };
+    });
     return { topic: t, entry, pct: entry.pct ?? 0,
       levelPct: Object.fromEntries(LEVEL_KEYS.map((k) => [k, entry[k] ?? 0])) as Record<LevelKey, number>,
-      match: matchTeachingTopic(cls, t.name) };
+      match, subs,
+      subTotal: subs.reduce((a, s) => a + s.pct, 0),
+      // Sub-topic me kuch bhi bhara (% ya level) to sub-topic wala hisaab chalega.
+      subMode: subs.some((s) => s.pct > 0 || s.levelTotal > 0) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [topics, plan, cls]);
   const totalPct = rows.reduce((a, r) => a + r.pct, 0);
@@ -105,37 +136,91 @@ export function GetPercentageSection(props: {
       return setError(L(`Chapter percentage total is ${totalPct}%, it must be 100%. Fix it, then Generate. No DPP was made.`,
         `Chapter ka kul percentage ${totalPct}% hai, 100% hona chahiye. Theek karke phir Generate dabao. DPP nahi bana.`));
     for (const r of chosen) {
-      const lt = LEVEL_KEYS.reduce((a, k) => a + r.levelPct[k], 0);
-      if (lt !== 100)
-        return setError(L(`"${r.topic.name}" level total is ${lt}%, it must be 100% (Basic + Moderate + Advance + Olympiad). No DPP was made.`,
-          `"${r.topic.name}" ke level ka kul ${lt}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad). DPP nahi bana.`));
       if (!r.match)
         return setError(L(`Questions for "${r.topic.name}" are not in the bank yet, so no DPP was made from another chapter. Send its class photo from Teaching — questions will be made from the photo.`,
           `"${r.topic.name}" ke sawal abhi bank me nahi hain, isliye dusre chapter ke sawal nahi diye gaye. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.`));
+      const chapterLevelTotal = LEVEL_KEYS.reduce((a, k) => a + r.levelPct[k], 0);
+      if (r.subMode) {
+        // Sub-topic hisaab: bhare hue sub-topic ka kul 100% ho.
+        if (r.subTotal !== 100)
+          return setError(L(`In "${r.topic.name}", sub-topic percentage total is ${r.subTotal}%, it must be 100% — or leave every sub-topic box empty to take the whole chapter. No DPP was made.`,
+            `"${r.topic.name}" me sub-topic ka kul percentage ${r.subTotal}% hai, 100% hona chahiye — ya saare sub-topic box khaali chhod do, tab poora chapter chalega. DPP nahi bana.`));
+        let chapterLevelUsed = false;
+        for (const s of r.subs) {
+          if (s.pct <= 0) {
+            if (s.levelTotal > 0)
+              return setError(L(`"${s.sub.name}" percentage is empty but its level is filled. Fill its percentage, or clear its level boxes. No DPP was made.`,
+                `"${s.sub.name}" ka percentage khaali hai par level bhara hai. Ya percentage bharo, ya level box khaali karo. DPP nahi bana.`));
+            continue;
+          }
+          if (!s.match || !s.match.hasQuestions)
+            return setError(L(`Questions for sub-topic "${s.sub.name}" are not in the bank yet, so no DPP was made from another sub-topic. Send its class photo from Teaching — questions will be made from the photo.`,
+              `Sub-topic "${s.sub.name}" ke sawal abhi bank me nahi hain, isliye dusre sub-topic ke sawal nahi diye gaye. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.`));
+          if (s.levelTotal > 0 && s.levelTotal !== 100)
+            return setError(L(`"${s.sub.name}" level total is ${s.levelTotal}%, it must be 100% (Basic + Moderate + Advance + Olympiad) — or leave its level boxes empty, then the chapter level will apply. No DPP was made.`,
+              `"${s.sub.name}" ke level ka kul ${s.levelTotal}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad) — ya uske level box khaali chhod do, tab chapter wala level chalega. DPP nahi bana.`));
+          if (s.levelTotal === 0) chapterLevelUsed = true;
+        }
+        // Chapter level ka check tabhi, jab woh asal me use ho raha ho.
+        if (chapterLevelUsed && chapterLevelTotal !== 100)
+          return setError(L(`Some sub-topic of "${r.topic.name}" has empty level boxes, so the chapter level will apply there — but chapter level total is ${chapterLevelTotal}%, it must be 100%. No DPP was made.`,
+            `"${r.topic.name}" ke kuch sub-topic ke level box khaali hain, wahan chapter wala level chalega — par chapter level ka kul ${chapterLevelTotal}% hai, 100% hona chahiye. DPP nahi bana.`));
+      } else if (chapterLevelTotal !== 100) {
+        return setError(L(`"${r.topic.name}" level total is ${chapterLevelTotal}%, it must be 100% (Basic + Moderate + Advance + Olympiad). No DPP was made.`,
+          `"${r.topic.name}" ke level ka kul ${chapterLevelTotal}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad). DPP nahi bana.`));
+      }
     }
     const segments: PercentageSegment[] = [];
-    rows.forEach((r, i) => {
-      if (r.pct <= 0) return;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r.pct <= 0) continue; // chhoda hua chapter — sawal nahi, check nahi
       const count = topicCounts[i];
-      if (count <= 0) {
-        setError(L(`In ${safeCount} questions, "${r.topic.name}" (${r.pct}%) gets no question. Increase questions or its percentage.`,
+      if (count <= 0)
+        return setError(L(`In ${safeCount} questions, "${r.topic.name}" (${r.pct}%) gets no question. Increase questions or its percentage.`,
           `${safeCount} sawal me "${r.topic.name}" (${r.pct}%) ko ek bhi sawal nahi mil raha. Sawal badhao ya iska percentage badhao.`));
-        return;
-      }
-      const levelCounts = allocate(count, LEVEL_KEYS.map((k) => r.levelPct[k]));
-      segments.push({
+      const seg: PercentageSegment = {
         chapterName: r.topic.name, status: r.topic.status,
         chapterId: r.match!.chapter.id,
         matchedName: r.match!.matchedName, pct: r.pct, count,
-        levels: LEVEL_KEYS.map((k, j) => ({ key: k, pct: r.levelPct[k], count: levelCounts[j] })),
-      });
-    });
-    if (segments.length !== chosen.length) return; // upar error lag chuka
-    for (const s of segments)
-      for (const lv of s.levels)
-        if (lv.pct > 0 && lv.count <= 0)
-          return setError(L(`"${s.chapterName}" me ${LEVEL_LABEL[lv.key]} ${lv.pct}% ko ek bhi sawal nahi mil raha. Sawal badhao ya level percentage badhao.`,
-            `"${s.chapterName}" me ${LEVEL_LABEL[lv.key]} ${lv.pct}% ko ek bhi sawal nahi mil raha. Sawal badhao ya level percentage badhao.`));
+        levels: LEVEL_KEYS.map((k) => ({ key: k, pct: r.levelPct[k], count: 0 })),
+      };
+      if (r.subMode) {
+        const subCounts = allocate(count, r.subs.map((s) => s.pct));
+        seg.subs = [];
+        for (let j = 0; j < r.subs.length; j++) {
+          const s = r.subs[j];
+          if (s.pct <= 0) continue;
+          if (subCounts[j] <= 0)
+            return setError(L(`"${s.sub.name}" (${s.pct}% of "${r.topic.name}") gets no question. Increase questions or its percentage.`,
+              `"${s.sub.name}" ("${r.topic.name}" ka ${s.pct}%) ko ek bhi sawal nahi mil raha. Sawal badhao ya iska percentage badhao.`));
+          const usePct = s.levelTotal > 0 ? s.levelPct : r.levelPct;
+          const levelCounts = allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k]));
+          seg.subs.push({
+            subName: s.sub.name, status: s.sub.status,
+            topicId: s.match!.topicId, matchedName: s.match!.matchedName,
+            pct: s.pct, count: subCounts[j],
+            levels: LEVEL_KEYS.map((k, m) => ({ key: k, pct: usePct[k], count: levelCounts[m] })),
+          });
+        }
+      } else {
+        const levelCounts = allocate(count, LEVEL_KEYS.map((k) => r.levelPct[k]));
+        seg.levels = LEVEL_KEYS.map((k, j) => ({ key: k, pct: r.levelPct[k], count: levelCounts[j] }));
+      }
+      segments.push(seg);
+    }
+    const zeroLevel = (name: string, levels: { key: LevelKey; pct: number; count: number }[]) =>
+      levels.find((lv) => lv.pct > 0 && lv.count <= 0);
+    for (const s of segments) {
+      const parts = s.subs?.length
+        ? s.subs.map((x) => ({ name: `${s.chapterName} — ${x.subName}`, levels: x.levels }))
+        : [{ name: s.chapterName, levels: s.levels }];
+      for (const part of parts) {
+        const lv = zeroLevel(part.name, part.levels);
+        if (lv)
+          return setError(L(`"${part.name}" me ${LEVEL_LABEL[lv.key]} ${lv.pct}% gets no question. Increase questions or the level percentage.`,
+            `"${part.name}" me ${LEVEL_LABEL[lv.key]} ${lv.pct}% ko ek bhi sawal nahi mil raha. Sawal badhao ya level percentage badhao.`));
+      }
+    }
     setError("");
     props.onGenerate(segments, safeCount);
   };
@@ -165,8 +250,8 @@ export function GetPercentageSection(props: {
         <h3 className="text-lg font-black text-brand">
           {L(`3. Your Teaching chapters — Class ${cls}`, `3. Tumhare Teaching wale chapter — Class ${cls}`)}</h3>
         <p className="text-sm text-slate-600">{L(
-          "Chapters you added in Teaching come here by themselves. Fill how much percent of today's DPP should come from each chapter, and inside it how much Basic / Moderate / Advance / Olympiad. Nothing is filled or fixed from our side — every box is empty, you fill it. Empty or 0% means that part will not come.",
-          "Teaching me add kiye chapter yahan khud aa jate hain. Har chapter ke saamne bharo aaj ke DPP me usse kitna percent aaye, aur uske andar Basic / Moderate / Advance / Olympiad kitna. Hamari taraf se kuch bhara ya fixed nahi — har box khaali hai, tum bharoge. Khaali ya 0% matlab woh hissa nahi aayega.")}</p>
+          "Chapters you added in Teaching come here by themselves, with their sub-topics below. Fill chapter percent, chapter level percent, then sub-topic percent and its level. Nothing is filled or fixed from our side — every box is empty, you fill it. Empty or 0% means that part will not come today.",
+          "Teaching me add kiye chapter yahan khud aa jate hain, unke sub-topic bhi neeche khud aate hain. Pehle chapter ka percentage, phir chapter ka level, phir sub-topic ka percentage aur uska level bharo. Hamari taraf se kuch bhara ya fixed nahi — har box khaali hai, tum bharoge. Khaali ya 0% matlab woh hissa aaj nahi aayega.")}</p>
       </div>
 
       {topics.length === 0 && (
@@ -183,6 +268,9 @@ export function GetPercentageSection(props: {
         const levelTotal = LEVEL_KEYS.reduce((a, k) => a + r.levelPct[k], 0);
         const levelCounts = totalPct === 100 && topicCounts[i] > 0
           ? allocate(topicCounts[i], LEVEL_KEYS.map((k) => r.levelPct[k])) : LEVEL_KEYS.map(() => 0);
+        const subCounts = totalPct === 100 && topicCounts[i] > 0 && r.subTotal === 100
+          ? allocate(topicCounts[i], r.subs.map((x) => x.pct)) : r.subs.map(() => 0);
+        const chapterLevelNeeded = !r.subMode || r.subs.some((x) => x.pct > 0 && x.levelTotal === 0);
         return (
           <div key={r.topic.id} className="rounded-2xl border-2 p-3"
             style={{ borderColor: r.pct > 0 ? "#FFD93D" : "#DCE6F5",
@@ -220,9 +308,77 @@ export function GetPercentageSection(props: {
                     </label>
                   ))}
                 </div>
-                <p className={`mt-2 font-black ${levelTotal === 100 ? "text-green-700" : (r.pct > 0 || levelTotal > 0) ? "text-red-700" : "text-slate-500"}`}>
+                <p className={`mt-2 font-black ${levelTotal === 100 ? "text-green-700" : r.pct > 0 && chapterLevelNeeded ? "text-red-700" : "text-slate-500"}`}>
                   {L("Level total", "Level kul")}: {levelTotal}% / 100%
-                  {levelTotal !== 100 && (r.pct > 0 || levelTotal > 0) && L(" — make it 100", " — 100 karo")}</p>
+                  {levelTotal !== 100 && r.pct > 0 && chapterLevelNeeded && L(" — make it 100", " — 100 karo")}</p>
+            </div>
+
+            <div className="mt-3 border-t pt-3">
+              <p className="font-bold text-brand">{L(
+                `Sub-topics of "${r.topic.name}" (from Teaching)`,
+                `"${r.topic.name}" ke sub-topic (Teaching se khud aaye)`)}</p>
+              {r.subs.length === 0
+                ? <p className="mt-1 text-sm text-slate-500">{L(
+                    "No sub-topic added in Teaching for this chapter yet. Add sub-topics there and they will come here by themselves. Till then the whole chapter will run.",
+                    "Teaching me is chapter ke sub-topic abhi add nahi hain. Wahan add karoge to yahan khud aa jayenge. Tab tak poora chapter chalega.")}</p>
+                : <>
+                  <p className="mt-1 text-sm text-slate-600">{L(
+                    "Fill how much percent of this chapter should come from each sub-topic. Leave every sub-topic box empty to take the whole chapter. If a sub-topic level is left empty, the chapter level above will apply to it.",
+                    "Bharo is chapter ke hisse me se har sub-topic se kitna percent aaye. Saare sub-topic box khaali chhodo to poora chapter chalega. Sub-topic ka level khaali chhoda to upar wala chapter level us par chalega.")}</p>
+                  <div className="mt-2 space-y-2">
+                    {r.subs.map((x, j) => {
+                      const usePct = x.levelTotal > 0 ? x.levelPct : r.levelPct;
+                      const xLevelCounts = subCounts[j] > 0
+                        ? allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k])) : LEVEL_KEYS.map(() => 0);
+                      const badge = x.sub.status === "completed" ? "bg-green-200"
+                        : x.sub.status === "ongoing" ? "bg-amber-200" : "bg-slate-200";
+                      const badgeText = x.sub.status === "completed" ? L("Completed", "Completed (padha diya)")
+                        : x.sub.status === "ongoing" ? L("Ongoing", "Ongoing (chal raha hai)")
+                        : L("Not Started", "Not Started (shuru nahi)");
+                      return (
+                        <div key={x.sub.id} className="rounded-xl border bg-white p-2"
+                          style={{ borderColor: x.pct > 0 ? "#FFD93D" : "#DCE6F5" }}>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="min-w-[130px] flex-1 break-words font-black text-brand">{x.sub.name}</span>
+                            <span className={`badge ${badge}`}>{badgeText}</span>
+                            <label className="flex items-center gap-1 font-black">
+                              {pctInput(x.entry.pct, (n) => setSubEntry(r.topic.id, x.sub.id, { pct: n }),
+                                `${x.sub.name} percentage`)}%
+                            </label>
+                          </div>
+                          {x.match?.hasQuestions
+                            ? <p className="mt-1 text-sm font-semibold text-slate-600">
+                                {L("Questions from", "Sawal isse banenge")}: {x.match.matchedName}
+                                {subCounts[j] > 0 && <> · ≈ {subCounts[j]} {L("questions", "sawal")}</>}</p>
+                            : <p className="mt-1 text-sm font-bold text-red-700">{L(
+                                "Questions for this sub-topic are not in the bank yet. Send its class photo from Teaching — questions will be made from the photo.",
+                                "Is sub-topic ke sawal abhi bank me nahi hain. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.")}</p>}
+                          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            {LEVEL_KEYS.map((k, m) => (
+                              <label key={k} className="rounded-xl bg-slate-50 p-2 text-center font-bold shadow-sm">
+                                {LEVEL_LABEL[k]}
+                                <span className="mt-1 flex items-center justify-center gap-1">
+                                  {pctInput(x.entry[k], (n) => setSubEntry(r.topic.id, x.sub.id, { [k]: n } as Partial<Entry>),
+                                    `${x.sub.name} ${LEVEL_LABEL[k]} percentage`)}%
+                                </span>
+                                {subCounts[j] > 0 &&
+                                  <span className="text-sm font-semibold text-slate-500">≈ {xLevelCounts[m]} {L("questions", "sawal")}</span>}
+                              </label>
+                            ))}
+                          </div>
+                          <p className={`mt-1 text-sm font-black ${x.levelTotal === 100 ? "text-green-700" : x.levelTotal > 0 ? "text-red-700" : "text-slate-500"}`}>
+                            {L("Sub-topic level total", "Sub-topic level kul")}: {x.levelTotal}% / 100%
+                            {x.levelTotal === 0 && L(" — empty, chapter level will apply", " — khaali hai, chapter wala level chalega")}
+                            {x.levelTotal > 0 && x.levelTotal !== 100 && L(" — make it 100 or leave empty", " — 100 karo ya khaali chhod do")}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className={`mt-2 font-black ${r.subTotal === 100 ? "text-green-700" : r.subMode ? "text-red-700" : "text-slate-500"}`}>
+                    {L("Sub-topic total", "Sub-topic kul")}: {r.subTotal}% / 100%
+                    {!r.subMode && L(" — empty, whole chapter will run", " — khaali hai, poora chapter chalega")}
+                    {r.subMode && r.subTotal !== 100 && L(" — make it 100", " — 100 karo")}</p>
+                </>}
             </div>
           </div>
         );

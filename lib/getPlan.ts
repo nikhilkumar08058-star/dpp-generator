@@ -4,9 +4,9 @@ import type { Chapter } from "./types";
 // Get section percentage plan (Manish order 20 Dec 2026):
 // Teaching me add kiya topic Get me khud aayega. Teacher har topic ka %
 // aur us chapter ke andar Basic/Moderate/Advance/Olympiad ka % khud dega.
-// Manish order: pehle CHAPTER wala, topic/sub-topic % baad me — isliye
-// yahan sirf chapter match hota hai, sub-topic par sawal seemit nahi hote.
-// Kuch fixed nahi, 0% matlab woh hissa nahi aayega.
+// Chapter ke neeche Teaching wale sub-topic khud aate hain; har sub-topic
+// ka % (chapter ke hisse me se) aur uska level % bhi teacher hi dega.
+// Kuch fixed nahi, khaali/0% matlab woh hissa nahi aayega.
 
 export type LevelKey = "basic" | "moderate" | "advance" | "olympiad";
 export const LEVEL_KEYS: LevelKey[] = ["basic", "moderate", "advance", "olympiad"];
@@ -80,9 +80,39 @@ export function matchTeachingTopic(cls: number, name: string): TopicMatch | null
       if (s && (!best || s > best.s)) best = { s, m: { chapter, matchedName: chapter.nameEn } };
     }
   }
-  // Sirf chapter match — topic/sub-topic wala change Manish baad me
-  // karwayega, tab tak naam chapter se na mile to imaandaar message.
   return best && best.s >= 70 ? best.m : null;
+}
+
+export interface SubTopicMatch {
+  topicId: string;
+  matchedName: string;
+  /** Us sub-topic ke apne template sawal bank me hain ya nahi. */
+  hasQuestions: boolean;
+}
+
+/**
+ * Teacher ke sub-topic naam ko usi chapter ke syllabus sub-topic se milao.
+ * Naam pakka mile tabhi match — aadha-adhura milan par dusre sub-topic ke
+ * sawal iske naam par kabhi nahi diye jayenge, imaandaar message aayega.
+ * RD Sharma Class 10 me kuch sub-topic (jaise Centroid) ka seedha template
+ * map nahi hai: naam milne par bhi hasQuestions=false rahega.
+ */
+export function matchTeachingSubTopic(chapter: Chapter, name: string): SubTopicMatch | null {
+  let best: { s: number; topicId: string; matchedName: string } | null = null;
+  let tie = false;
+  for (const topic of chapter.topics) {
+    const s = Math.max(score(name, topic.nameEn), score(name, topic.nameHi));
+    if (!s) continue;
+    if (!best || s > best.s) { best = { s, topicId: topic.id, matchedName: topic.nameEn }; tie = false; }
+    else if (s === best.s && topic.id !== best.topicId) tie = true;
+  }
+  // Sub-topic me sakht milan: exact ya poora chhota naam andar ho (85+).
+  // Do sub-topic barabar milein to andaza nahi — match nahi mana jayega.
+  if (!best || best.s < 85 || tie) return null;
+  const hasQuestions = chapter.templateChapterId
+    ? Object.values(chapter.topicMap ?? {}).includes(best.topicId)
+    : true; // Class 3-9: har sub-topic ke apne skill template hain
+  return { topicId: best.topicId, matchedName: best.matchedName, hasQuestions };
 }
 
 /** Percentage -> sawal ginti, largest remainder. Total bilkul utna hi. */

@@ -6,8 +6,8 @@ import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/stor
 import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
 import { TeachingSection } from "@/components/TeachingSection";
-import { GetPercentageSection, type PercentageSegment } from "@/components/GetPercentageSection";
-import { LEVEL_PRESET, allocate } from "@/lib/getPlan";
+import { GetPercentageSection, type PercentageSegment, type PercentageSubSegment } from "@/components/GetPercentageSection";
+import { LEVEL_PRESET, allocate, type LevelKey } from "@/lib/getPlan";
 import { rotateDirections } from "@/lib/direction";
 import dynamic from "next/dynamic";
 import type { SessionInfo } from "@/lib/db";
@@ -439,8 +439,18 @@ export default function Home() {
     if (!isTeacher || busy) return;
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
     lastPlanRef.current = { segments, total };
-    const flat = segments.flatMap((seg) => seg.levels.filter((lv) => lv.count > 0)
-      .map((lv) => ({ seg, lv })));
+    // Sub-topic plan hai to har sub-topic+level hissa alag, topicId ke saath
+    // taaki sawal sirf usi sub-topic ke aayen; warna chapter+level hissa.
+    const flat: { seg: PercentageSegment; sub?: PercentageSubSegment;
+      lv: { key: LevelKey; pct: number; count: number } }[] = [];
+    for (const seg of segments) {
+      if (seg.subs?.length) {
+        for (const sub of seg.subs)
+          for (const lv of sub.levels) if (lv.count > 0) flat.push({ seg, sub, lv });
+      } else {
+        for (const lv of seg.levels) if (lv.count > 0) flat.push({ seg, lv });
+      }
+    }
     const mcqTotal = Math.min(total, Math.max(0, Math.round(mcqCount) || 0));
     const mcqAlloc = mcqTotal ? allocate(mcqTotal, flat.map((f) => (f.lv.count / total) * 100)) : flat.map(() => 0);
     const effConfig: DppConfig = { ...config, count: total, language: qLang, paperType,
@@ -448,11 +458,12 @@ export default function Home() {
     try {
       const fresh: Question[] = [];
       for (let i = 0; i < flat.length; i++) {
-        const { seg, lv } = flat[i];
+        const { seg, sub, lv } = flat[i];
+        const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
         const res = await fetch("/api/generate", { method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ chapterIds: [seg.chapterId],
-            topicIds: undefined,
+            topicIds: sub ? [sub.topicId] : undefined,
             config: { ...effConfig, count: lv.count, mcqCount: Math.min(lv.count, mcqAlloc[i]),
               distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
             bank: [...state.bank, ...fresh].map((q) => ({ id: q.id, textHi: q.textHi,
@@ -461,8 +472,8 @@ export default function Home() {
         const data = await res.json();
         const got: Question[] = (data.questions ?? []).filter((q: Question) => q.status === "approved");
         if (got.length < lv.count) {
-          setMsg(L(`Only ${got.length} of ${lv.count} new ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} questions could be made for "${seg.chapterName}" — no DPP was created and old questions were not repeated. Try fewer questions or change the percentage.`,
-            `"${seg.chapterName}" ke ${lv.key} level ke sirf ${got.length}/${lv.count} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Sawal kam rakho ya percentage badlo.`));
+          setMsg(L(`Only ${got.length} of ${lv.count} new ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} questions could be made for "${partName}" — no DPP was created and old questions were not repeated. Try fewer questions or change the percentage.`,
+            `"${partName}" ke ${lv.key} level ke sirf ${got.length}/${lv.count} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Sawal kam rakho ya percentage badlo.`));
           window.scrollTo({ top: 0 });
           setBusy(false); setGenBusy(false); return;
         }
@@ -472,7 +483,7 @@ export default function Home() {
       const planLabel = segments.map((seg) => `${seg.chapterName} ${seg.pct}%`).join(" + ");
       const dppTitle = `Class ${builderClass} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
       const chapterIds = [...new Set(segments.map((seg) => seg.chapterId))];
-      const topicIds: string[] = []; // chapter-only step: sub-topic seema nahi
+      const topicIds = [...new Set(segments.flatMap((seg) => seg.subs?.map((x) => x.topicId) ?? []))];
       const newDpp: Dpp = { id: uid("dpp"), title: dppTitle, type: "mixed", chapterIds, topicIds,
         questionIds: approved.map((q) => q.id), scheduledFor: new Date().toISOString().slice(0, 10),
         published: false, createdAt: new Date().toISOString(), config: effConfig };
@@ -483,8 +494,13 @@ export default function Home() {
           ? { ...q, status: "used" as QuestionStatus, usedInDppIds: [...q.usedInDppIds, newDpp.id] } : q);
         return st;
       });
-      const hisaab = segments.map((seg) => `${seg.chapterName}: ${seg.count} sawal (` +
-        seg.levels.filter((lv) => lv.count > 0).map((lv) => `${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} ${lv.count}`).join(", ") + ")").join(" · ");
+      const levelLabel = { basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" } as const;
+      const hisaab = segments.map((seg) => seg.subs?.length
+        ? `${seg.chapterName}: ${seg.count} sawal [` + seg.subs.map((sub) =>
+            `${sub.subName} ${sub.count} (` + sub.levels.filter((lv) => lv.count > 0)
+              .map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join("; ") + "]"
+        : `${seg.chapterName}: ${seg.count} sawal (` +
+          seg.levels.filter((lv) => lv.count > 0).map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join(" · ");
       setMsg(L(`${total} questions ready — ${hisaab}. No question repeated.`,
                `${total} sawal taiyaar — ${hisaab}. Koi sawal repeat nahi hua.`));
       setPrintDppId(newDpp.id); setJustGeneratedId(newDpp.id);
@@ -982,8 +998,8 @@ export default function Home() {
         <section className="card space-y-4">
           <h2 className="text-2xl font-black text-brand">{L("Get DPP PDF","DPP PDF lo")}</h2>
           <p className="text-sm text-slate-600">{L(
-            "Your Teaching chapters come here by themselves. Fill each chapter percentage and its Basic / Moderate / Advance / Olympiad percentage — your command, nothing fixed. Then Generate; the PDF download button comes next.",
-            "Teaching wale chapter yahan khud aa jate hain. Har chapter ka percentage aur uske andar Basic / Moderate / Advance / Olympiad ka percentage bharo — tumhara command, kuch fixed nahi. Phir Generate dabao; uske baad PDF download wala button aayega.")}</p>
+            "Your Teaching chapters come here by themselves, with their sub-topics below. Fill chapter percentage, its level percentage, then sub-topic percentage and its level — your command, nothing fixed. Then Generate; the PDF download button comes next.",
+            "Teaching wale chapter yahan khud aa jate hain, unke sub-topic bhi neeche khud aate hain. Chapter ka percentage, uska level, phir sub-topic ka percentage aur uska level bharo — tumhara command, kuch fixed nahi. Phir Generate dabao; uske baad PDF download wala button aayega.")}</p>
           {justGeneratedDpp && (
             <div role="status" className="rounded-2xl border-2 border-green-600 bg-green-50 p-4">
               <p className="text-xl font-black text-green-800">✓ {L("Your DPP is ready!","Tumhara DPP taiyaar hai!")}</p>

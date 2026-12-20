@@ -1767,11 +1767,11 @@ export function generateQuestions(args: {
       const mappedTid = chapter.topicMap?.[tid] ?? tid;
       const topic = chapter.topics.find((t) => t.id === mappedTid);
       if (!topic) return chapter.templateChapterId ? !topicIds : false;
-      if (topicIds) return topicIds.includes(mappedTid)
-        // RD sub-topic jiska seedha template map nahi hai: chapter ke sawal
-        // usi sub-topic ke naam par banein, DPP ruke nahi.
-        || Boolean(chapter.templateChapterId
-          && !Object.values(chapter.topicMap ?? {}).includes(topicIds[0]));
+      // Chuna hua sub-topic: sirf usi ke template. Jiska seedha template
+      // map nahi hai uske liye pool khaali rahega aur imaandaar
+      // "sawal kam pade" message aayega — dusre sub-topic ke sawal
+      // iske naam par kabhi nahi diye jayenge.
+      if (topicIds) return topicIds.includes(mappedTid);
       if (config.layer === "enrichment") return topic.layer === "enrichment";
       return topic.commonCore || !chapterHasCore;
     });
@@ -1849,9 +1849,7 @@ export function generateQuestions(args: {
       }
       // RD sub-topic par relabel: sawal usi sub-topic ke naam record ho.
       const mappedDraftTopic = chapter.topicMap?.[draft.topicId];
-      if (topicIds?.length && mappedDraftTopic && !topicIds.includes(mappedDraftTopic))
-        draft = { ...draft, topicId: topicIds[0] };
-      else if (mappedDraftTopic) draft = { ...draft, topicId: mappedDraftTopic };
+      if (mappedDraftTopic) draft = { ...draft, topicId: mappedDraftTopic };
       else if (chapter.templateChapterId && !chapter.topics.some((t) => t.id === draft.topicId))
         draft = { ...draft, topicId: topicIds?.[0] ?? chapter.topics[0].id };
       if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
