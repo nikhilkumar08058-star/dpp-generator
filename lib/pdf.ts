@@ -12,6 +12,29 @@ import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+// Level andar ki baat hai, paper par KABHI nahi (Manish 20 Dec —
+// Advance/Enrichment dekh kar bachcha darega). Kuch purane bank/AI
+// sawalo ke text me "[उन्नत/Enrichment]" jaisa tag ghusa hai; paper,
+// preview aur PDF — teeno jagah dikhate samay woh tag hata do.
+// Asli record nahi badalta, sirf dikhawa saaf hota hai.
+const LEVEL_TAG =
+  /^\s*[\[(][^\])]*(?:उन्नत|enrichment|basic|moderate|advance|advanced|olympiad|बेसिक|मध्यम|एडवांस|ओलंपियाड)[^\])]*[\])]\s*/i;
+export const cleanQuestionText = (s: string): string => {
+  let out = s ?? "";
+  while (LEVEL_TAG.test(out)) out = out.replace(LEVEL_TAG, "");
+  return out.replace(/^\s*(?:उन्नत|enrichment)\s*[:\-–]\s*/i, "").trimStart();
+};
+// MCQ option ka saaf roop: letter hamesha (a) (b) (c) (d) alag se
+// lagega. Option ke andar pehle se "(a)", "a)" ya akela "(" chipka ho
+// (AI/PDF bank sawal) to woh hata do, warna "( (a) ..." jaisa bigda
+// roop chhapega. Purane bank sawal bhi display par sudhar jayenge.
+export const cleanOptionText = (s: string): string =>
+  (s ?? "")
+    .replace(/^\s*\(\s*[a-dA-D]\s*\)\s*/, "")
+    .replace(/^\s*[a-dA-D]\s*[).]\s+/, "")
+    .replace(/^\s*\(\s+/, "")
+    .trimStart();
+
 // Teacher ki set ki date paper par saaf: 2026-12-20 -> 20-12-2026.
 // Khaali/galat date par kuch nahi — date Ren kabhi apne se nahi bharta.
 export const formatPaperDate = (d?: string): string => {
@@ -273,13 +296,13 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   }
   const options = q.type === "mcq" && q.options
     ? `<div style="margin:4px 0 0 28px;">${q.options.map((o, j) =>
-        `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${esc(o)}</span>`).join("")}</div>`
+        `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${esc(cleanOptionText(o))}</span>`).join("")}</div>`
     : "";
   const key = "";
   // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
   const marksTag = opts.paperType === "test" && q.marks
     ? `<span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
-  return `<div style="margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${esc(opts.language === "en" && q.textEn ? q.textEn : q.textHi)}</div>${marksTag}</div>${options}${key}</div>`;
+  return `<div style="margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${esc(cleanQuestionText(opts.language === "en" && q.textEn ? q.textEn : q.textHi))}</div>${marksTag}</div>${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }

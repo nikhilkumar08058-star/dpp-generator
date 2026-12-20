@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
-import { answerKeyHeading, answerKeyLayout, answerText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, type PaperOptions } from "@/lib/pdf";
+import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
@@ -94,12 +94,12 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       {questions.map((q, i) => (
         <div key={q.id} className="print-q">
           <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
-            <p><strong>{i + 1}.</strong> {en && q.textEn ? q.textEn : q.textHi}</p>
+            <p><strong>{i + 1}.</strong> {cleanQuestionText(en && q.textEn ? q.textEn : q.textHi)}</p>
             {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
               [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
           </div>
           {q.type === "mcq" && q.options && (
-            <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">{"(abcd)"[j] ?? j + 1} {o}</span>)}</p>
+            <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) {cleanOptionText(o)}</span>)}</p>
           )}
         </div>
       ))}
