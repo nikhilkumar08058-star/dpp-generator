@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, DIFFICULTY_LABELS, type Difficulty, type Dpp, type DppC
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
+import InstallApp from "@/components/InstallApp";
 import { TeachingSection } from "@/components/TeachingSection";
 import { GetPercentageSection, type PercentageSegment, type PercentageSubSegment, type TestMarksPlan } from "@/components/GetPercentageSection";
 import { SessionSection } from "@/components/SessionSection";
@@ -1640,6 +1641,7 @@ export default function Home() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="badge bg-white/20 text-white">{tr(lang, "teacher")} · Aniket Sir</span>
             <button className="btn-ghost" onClick={() => setLang(lang === "en" ? "wa" : "en")}>{lang === "en" ? "WhatsApp Hindi" : "English"}</button>
+            <InstallApp variant="header" />
           </div>
         </div>
       </header>

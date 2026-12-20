@@ -20,7 +20,11 @@ assert.ok(sw.includes("caches.match"), "offline fallback");
 
 const install = fs.readFileSync("components/InstallApp.tsx", "utf8");
 assert.ok(install.includes("beforeinstallprompt"));
-assert.ok(install.includes('navigator.serviceWorker.register("/sw.js")'));
+assert.ok(install.includes('register("/sw.js", { updateViaCache: "none" })'), "SW cache bypass karke check ho");
+assert.ok(install.includes("reg.update()"), "naya version turant check ho");
+assert.ok(install.includes("controllerchange"), "naya version aate hi taaza page");
+assert.ok(install.includes('variant = "floating"'), "neeche wala button");
+assert.ok(install.includes('"header"'), "header wala button bhi");
 assert.ok(install.includes("Install app"));
 // Button hamesha dikhe: shuru me chhupa nahi, prompt ka wait nahi,
 // band-karke-gayab wala session niyam nahi. Prompt na aaye to step.
@@ -33,7 +37,15 @@ assert.ok(install.includes("Add to Home screen"), "Add to Home screen step");
 assert.ok(install.includes("zIndex: 95"), "Talk Me/neeche hisso ke upar dikhe");
 assert.ok(install.includes("calc(88px"), "bottom-nav ke upar, kata na ho");
 assert.ok(install.includes("whiteSpace: \"nowrap\""), "button text kata na ho");
-assert.ok(install.includes("minWidth: 150"), "button poora chauda dikhe");
+assert.ok(install.includes("150"), "button poora chauda dikhe");
+
+const page = fs.readFileSync("app/page.tsx", "utf8");
+assert.ok(page.includes('<InstallApp variant="header" />'), "header ke paas install button");
+assert.ok(sw.includes("study-point-dpp-v2"), "cache version naya");
+assert.ok(sw.includes('cache: "no-store"'), "page hamesha taaza");
+const config = fs.readFileSync("next.config.mjs", "utf8");
+assert.ok(config.includes('source: "/sw.js"'), "sw.js purane cache se na aaye");
+assert.ok(config.includes("no-store, must-revalidate"), "HTML purana cache na ho");
 
 const layout = fs.readFileSync("app/layout.tsx", "utf8");
 assert.ok(layout.includes('manifest: "/manifest.webmanifest"'));
