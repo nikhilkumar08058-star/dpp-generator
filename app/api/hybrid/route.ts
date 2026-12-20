@@ -83,33 +83,35 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>): string {
   const total = Object.values(want).reduce((a, b) => a + b, 0);
   const avoid = (body.avoidTexts ?? []).slice(0, 40)
     .map((t, i) => `${i + 1}. ${String(t).slice(0, 160)}`).join("\n");
-  return `Tum ek Maths teacher ke liye DPP (daily practice) ke sawal banane wale ho.
-Class ${body.classNo ?? 10}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}.
+  // Prompt Devanagari me hai taaki sawal bhi Devanagari me banein
+  // (Roman prompt par model Roman Hindi sawal de raha tha — live test).
+  return `तुम एक गणित अध्यापक के लिए DPP (रोज़ का अभ्यास) के सवाल बनाने वाले हो।
+Class ${body.classNo ?? 10}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
 ${body.mode === "photo"
-  ? "Saath me class ki photo hai — use padho: kaun sa concept, kis level tak padhaya, sawal ka pattern kaisa hai. Usi concept/pattern par apne naye sawal banao."
-  : "Isi chapter/sub-topic ke concept par naye sawal banao (photo pehle aa chuki hai, ye bank bharne ke liye hai)."}
-${body.note ? `Teacher ka note: ${body.note}` : ""}
+  ? "साथ में class की photo है — उसे पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है। उसी concept/pattern पर अपने नए सवाल बनाओ।"
+  : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ (photo पहले आ चुकी है, ये bank भरने के लिए है)।"}
+${body.note ? `अध्यापक का note: ${body.note}` : ""}
 
-Kul ${total} sawal banao, level hisaab bilkul ye:
-- basic: ${want.basic} sawal (neenv, seedha par soch wala)
-- moderate: ${want.moderate} sawal (board level)
-- advance: ${want.advance} sawal (gehra angle, do concept jude)
-- olympiad: ${want.olympiad} sawal (Olympiad/IIT neenv, do-teen concept jude, sabse gehra)
-Har level me aadhe MCQ (4 vikalp) aur aadhe subjective (solve-with-pen) rakho.
+कुल ${total} सवाल बनाओ, level का हिसाब बिल्कुल ये:
+- basic: ${want.basic} सवाल (नींव, सीधा पर सोच वाला)
+- moderate: ${want.moderate} सवाल (board level)
+- advance: ${want.advance} सवाल (गहरा angle, दो concept जुड़े)
+- olympiad: ${want.olympiad} सवाल (Olympiad/IIT नींव, दो-तीन concept जुड़े, सबसे गहरा)
+हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो।
 
-SAKHT NIYAM:
-1. Book/photo ke sawal COPY bilkul nahi. Concept wahi, sawal tumhara apna naya.
-2. Sirf digit/number/naam badal kar wahi sawal dobara NAHI — ye rata hai, mana hai. Har sawal ka ANGLE alag ho.
-3. Angle sirf inme se chuno, lagatar do sawal ek angle ke na hon: ${ANGLE_LIST}.
-4. Bhasha: textHi SIRF Devanagari akshar me simple boli wali Hindi — Roman Hindi (jaise "do sankhyaon ka") bilkul mana hai, aisa sawal reject ho jayega. Bookish shabd nahi (jaise pustak/upgrah nahi). textEn simple English me wahi sawal.
-5. Saaf format: koi underline, bold nishan, LaTeX, $ ya ajeeb chinh nahi. Ghaat ko x^2, vargmool ko √ aise likho.
-6. Har sawal ka ek hi pakka jawab ho. MCQ ke 4 vikalp alag-alag, jawab unme se ek (answer me vikalp ka poora roop likho, akshar nahi).
-7. solutionHi me chhota saaf hal (2-4 line), jawab tak ka raasta.
-${avoid ? `\nYe sawal bank me pehle se hain — in jaisa (digit badla bhi) bilkul mat banao:\n${avoid}` : ""}
+सख्त नियम:
+1. किताब/photo के सवाल COPY बिल्कुल नहीं। Concept वही, सवाल तुम्हारा अपना नया।
+2. सिर्फ digit/number/नाम बदल कर वही सवाल दोबारा नहीं — ये रटा है, मना है। हर सवाल का ANGLE अलग हो।
+3. Angle सिर्फ इनमें से चुनो, लगातार दो सवाल एक angle के न हों: ${ANGLE_LIST}।
+4. भाषा: textHi सिर्फ देवनागरी अक्षर में आसान बोली वाली हिंदी — Roman Hindi बिल्कुल मना है, ऐसा सवाल reject हो जाएगा। किताबी शब्द नहीं (जैसे पुस्तक/उपग्रह नहीं)। textEn आसान English में वही सवाल।
+5. साफ format: कोई underline, bold निशान, LaTeX, $ या अजीब चिह्न नहीं। घात को x^2, वर्गमूल को √ ऐसे लिखो।
+6. हर सवाल का एक ही पक्का जवाब हो। MCQ के 4 विकल्प अलग-अलग, जवाब उनमें से एक (answer में विकल्प का पूरा रूप लिखो, अक्षर नहीं)।
+7. solutionHi में छोटा साफ हल (2-4 line), जवाब तक का रास्ता, देवनागरी में।
+${avoid ? `\nये सवाल bank में पहले से हैं — इन जैसा (digit बदला भी) बिल्कुल मत बनाओ:\n${avoid}` : ""}
 
-Jawab sirf is JSON me do, bahar kuch nahi:
-{"pattern":"photo/topic se samjha pattern ek line me","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"...","textEn":"...","options":["...","...","...","..."],"answer":"...","solutionHi":"..."}]}
-Subjective me options mat do.`;
+जवाब सिर्फ इस JSON में दो, बाहर कुछ नहीं:
+{"pattern":"photo/topic से समझा pattern एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"answer":"...","solutionHi":"देवनागरी हल"}]}
+Subjective में options मत दो।`;
 }
 
 async function verifyDrafts(drafts: AiDraft[]): Promise<AiDraft[]> {
