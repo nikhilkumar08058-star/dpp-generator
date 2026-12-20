@@ -1,4 +1,6 @@
 import type { Chapter, Topic } from "./types";
+import { CLASS_CHAPTERS } from "./classes";
+export { chaptersForClass } from "./classes";
 // Bihar Board (BSEB) Class 10 Maths — 15 chapters, NCERT rationalised mapping.
 // commonCore=false topics exist only in Bihar/old book (Euclid, decimal expansion,
 // Constructions, cross-multiplication, frustum, ogive...). Per founder rule they are
@@ -100,8 +102,9 @@ export const CHAPTERS: Chapter[] = [
 // "insufficient questions" experience. It still shows in the syllabus /
 // progress list, labelled Bihar-Board-only, until the teacher confirms it.
 export const DPP_CHAPTERS: Chapter[] = CHAPTERS.filter((c) => c.topics.some((t) => t.commonCore));
-export const chapterById = (id: string) => CHAPTERS.find((c) => c.id === id);
+export const ALL_CHAPTERS: Chapter[] = [...CLASS_CHAPTERS, ...CHAPTERS.map((c) => ({ ...c, classNo: 10 }))];
+export const chapterById = (id: string) => ALL_CHAPTERS.find((c) => c.id === id);
 export const topicById = (id: string) => {
-  for (const c of CHAPTERS) { const x = c.topics.find((y) => y.id === id); if (x) return { chapter: c, topic: x }; }
+  for (const c of ALL_CHAPTERS) { const x = c.topics.find((y) => y.id === id); if (x) return { chapter: c, topic: x }; }
   return undefined;
 };

@@ -5,6 +5,7 @@ import { validateQuestion } from "./validation";
 import { THINKING_EXTRA_A } from "./thinking-extra-a";
 import { THINKING_EXTRA_B } from "./thinking-extra-b";
 import { THINKING_EXTRA_C } from "./thinking-extra-c";
+import { CLASS_TEMPLATES } from "./classes";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -1753,9 +1754,10 @@ export function generateQuestions(args: {
       if (config.layer === "enrichment") return topic.layer === "enrichment";
       return topic.commonCore || !chapterHasCore;
     });
+    const classTpls = eligible((CLASS_TEMPLATES[chapter.id] ?? []) as Template[]);
     pools.set(chapter.id, {
-      base: eligible(TEMPLATES[chapter.id] ?? []),
-      think: eligible(THINKING_TEMPLATES[chapter.id] ?? []),
+      base: [...eligible(TEMPLATES[chapter.id] ?? []), ...classTpls],
+      think: [...eligible(THINKING_TEMPLATES[chapter.id] ?? []), ...classTpls],
     });
   }
   const usableChapters = chapters.filter((c) => {
@@ -1796,8 +1798,9 @@ export function generateQuestions(args: {
       // equal remaining MCQ needed; only numeric answers become MCQ (clean
       // options), non-numeric drafts are skipped while MCQ is forced.
       const forceMcq = mcqStillNeeded > 0 && slotsLeft <= mcqStillNeeded;
-      if (!numericAnswer && mcqStillNeeded > 0 && slotAttempts < 1300 && (forceMcq || r() < 0.75)) continue;
-      const isMcq = numericAnswer && mcqMade < mcqTarget
+      // Pure MCQ pakka: har jawab MCQ ban sakta hai — numeric par number
+      // wale vikalp, baaki par jawab se bane alag vikalp.
+      const isMcq = mcqMade < mcqTarget
         && (forceMcq || r() < mcqStillNeeded / Math.max(1, slotsLeft));
       const base: Omit<Question, "validation" | "status"> = {
         id: `Q-${Date.now().toString(36)}-${++counter}`,
@@ -1807,8 +1810,9 @@ export function generateQuestions(args: {
         solutionHi: draft.solutionHi, solutionEn: draft.solutionEn, source: "template",
         fingerprint: fingerprint(draft.textHi), structuralKey: structuralKey(draft.textHi, draft.topicId),
         createdAt: new Date().toISOString(), usedInDppIds: [],
-        ...(isMcq && numMatch ? { options: shuffle(r, [draft.answer,
-          ...distractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)]) } : {}),
+        ...(isMcq ? { options: shuffle(r, [draft.answer,
+          ...(numMatch ? distractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
+            : answerDistractors(draft.answer))]) } : {}),
       };
       const explicitTopic = Boolean(topicIds?.includes(draft.topicId));
       const noCoreChapter = !chapter.topics.some((t) => t.commonCore);
@@ -1837,6 +1841,17 @@ function templateTopicId(tpl: Template): string {
   let hit = templateTopicCache.get(tpl);
   if (!hit) { hit = tpl(rng(999), 3).topicId; templateTopicCache.set(tpl, hit); }
   return hit;
+}
+function answerDistractors(ans: string): string[] {
+  const out: string[] = [];
+  const num = ans.match(/-?\d+(?:\.\d+)?/);
+  if (num) { const v = Number(num[0]);
+    for (const dv of [v + 1, v - 1, v * 2]) { const s = ans.replace(num[0], String(dv)); if (s !== ans && !out.includes(s)) out.push(s); }
+  }
+  for (const s of [`${ans} nahi`, "Inme se koi nahi", "Dono sahi hain", "Pata nahi chal sakta"]) {
+    if (out.length >= 3) break; if (!out.includes(s) && s !== ans) out.push(s);
+  }
+  return out.slice(0, 3);
 }
 function distractors(n: number): string[] {
   const out: string[] = [];

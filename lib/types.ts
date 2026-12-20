@@ -24,7 +24,7 @@ export const PROGRESS_LABELS: Record<ProgressStatus, { wa: string; en: string }>
 
 export interface Topic { id: string; nameHi: string; nameEn: string; layer: CurriculumLayer; commonCore: boolean }
 export interface Chapter {
-  id: string; biharNo: number; ncertNo: number | null;
+  id: string; classNo?: number; biharNo: number; ncertNo: number | null;
   nameHi: string; nameEn: string; unit: string; unitMarks: number; topics: Topic[];
 }
 export interface Question {
@@ -54,6 +54,8 @@ export interface DppConfig {
   testMarks?: number; testMinutes?: number;
   targetPages?: number; // approximate pages (font/spacing adjusts, never cuts questions)
   layer: CurriculumLayer;
+  customTopics?: { name: string; weight: number }[];
+  sessionStartMonth?: number; sessionEndMonth?: number;
   distribution: Record<Difficulty, number>; // percent, must sum 100
 }
 export const DEFAULT_CONFIG: DppConfig = {

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CHAPTERS, DPP_CHAPTERS, chapterById } from "@/lib/syllabus";
+import { CHAPTERS, DPP_CHAPTERS, chapterById, chaptersForClass } from "@/lib/syllabus";
 import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, type Dpp, type DppConfig, type DppType, type ProgressStatus, type Question, type QuestionStatus, type Role } from "@/lib/types";
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
@@ -81,19 +81,26 @@ export default function Home() {
   const [logoDataUrl, setLogoDataUrl] = useState("");
   const [watermark, setWatermark] = useState("");
   const [instituteName, setInstituteName] = useState("");
+  const [selClass, setSelClass] = useState<number | null>(null); // null = all class cards
+  const [marksText, setMarksText] = useState("Rahul, 42\nPriya, 48\nAmit, 35");
+  const [marksTotal, setMarksTotal] = useState(50);
+  const [customTopicName, setCustomTopicName] = useState("");
+  const [customTopics, setCustomTopics] = useState<{ name: string; weight: number }[]>([]);
+  const [sessionStart, setSessionStart] = useState(4); // April
+  const [sessionEnd, setSessionEnd] = useState(3); // March
   useEffect(() => {
     try {
       const raw = localStorage.getItem("dpp-teacher-settings");
       if (raw) { const x = JSON.parse(raw);
         if (x.qLang) setQLang(x.qLang); if (x.logoDataUrl) setLogoDataUrl(x.logoDataUrl);
-        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName);
+        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd);
       }
     } catch { /* ignore */ }
   }, []);
   useEffect(() => {
     try { localStorage.setItem("dpp-teacher-settings",
-      JSON.stringify({ qLang, logoDataUrl, watermark, instituteName })); } catch { /* quota */ }
-  }, [qLang, logoDataUrl, watermark, instituteName]);
+      JSON.stringify({ qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd })); } catch { /* quota */ }
+  }, [qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd]);
   const paperOptions = { language: qLang, paperType, testMarks, testMinutes,
     targetPages: targetPages || undefined, logoDataUrl: logoDataUrl || undefined,
     watermark: watermark || undefined, instituteName: instituteName || undefined };
@@ -669,14 +676,33 @@ export default function Home() {
             )}
           </div>
           {/* Every chapter: Basic / Medium / Advance / Mixed DPP PDF */}
+          {selClass === null ? (
           <div className="card">
+            <h3 className="text-xl font-black text-brand">{L("Choose your class","Apni class chuno")}</h3>
+            <p className="mb-3 font-semibold text-slate-700">{L("Every class has its own separate page — chapters, levels and PDF download. No mixing.","Har class ka apna alag page hai — chapter, level aur PDF download. Koi mixing nahi.")}</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[3,4,5,6,7,8,9,10].map((cls) => (
+                <button key={cls} onClick={() => setSelClass(cls)}
+                  className="rounded-2xl border-2 p-5 text-center shadow-sm transition hover:scale-[1.02]"
+                  style={{ borderColor: "#FFD93D", background: "linear-gradient(160deg,#0B3D91,#0A2E6E)" }}>
+                  <span className="block text-4xl font-black text-white">{cls}</span>
+                  <span className="mt-1 block font-bold" style={{ color: "#FFD93D" }}>Class {cls}</span>
+                  <span className="mt-1 block text-sm text-blue-100">{cls === 10 ? CHAPTERS.length : chaptersForClass(cls).length} {L("chapters","chapter")} · Maths</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          ) : (
+          <div className="card">
+            <button className="btn-ghost mb-3 px-4 py-2 font-black" onClick={() => setSelClass(null)}>
+              ← {L("All classes","Saari class")}</button>
             <h3 className="text-lg font-black text-brand">{L(
-              "Class 10 Maths — every chapter: Basic to Olympiad/IIT","Class 10 Maths — har chapter: Basic se Olympiad/IIT tak")}</h3>
+              `Class ${selClass} Maths — every chapter: Basic to Olympiad/IIT`,`Class ${selClass} Maths — har chapter: Basic se Olympiad/IIT tak`)}</h3>
             <p className="mb-3 font-semibold text-slate-700">{L(
               "Tap a level — PDF downloads by itself.",
               "Level dabao — PDF apne aap download hoga.")}</p>
             <div className="space-y-2">
-              {CHAPTERS.map((c) => (
+              {(selClass === 10 ? CHAPTERS : chaptersForClass(selClass ?? 10)).map((c) => (
                 <div key={c.id} className="flex flex-col gap-2 rounded-xl border px-3 py-3 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "#DCE6F5" }}>
                   <span className="font-semibold">{c.biharNo}. {c.nameEn}
                     <span className="font-normal text-slate-500">{c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.length} {L("topics","topic")}{c.ncertNo ? "" : L(" · Bihar Board only"," · sirf Bihar Board")}</span></span>
@@ -692,6 +718,7 @@ export default function Home() {
               ))}
             </div>
           </div>
+          )}
           <details className="card">
             <summary className="cursor-pointer text-lg font-black text-brand">{L("More — DPP History, record and progress","Aur cheezein — DPP History, record aur progress")}</summary>
             <div className="mt-4 space-y-4">
@@ -900,9 +927,16 @@ export default function Home() {
             <label className="font-semibold">{L("2. Chapter","2. Chapter")}
               <select className="input mt-1" value={selChapter}
                 onChange={(e) => { setSelChapter(e.target.value); setSelChapters([e.target.value]); setSelTopic("all"); setJustGeneratedId(""); }}>
+                {[3,4,5,6,7,8,9].map((cls) => (
+                  <optgroup key={cls} label={`Class ${cls}`}>
+                    {chaptersForClass(cls).map((c) => <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}</option>)}
+                  </optgroup>
+                ))}
+                <optgroup label="Class 10">
                 {CHAPTERS.map((c) => (
                   <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{c.ncertNo ? ` (NCERT Ch ${c.ncertNo})` : L(" (Bihar Board only)"," (sirf Bihar Board)")}</option>
                 ))}
+                </optgroup>
               </select></label>
             <label className="font-semibold">{L("3. Topic","3. Topic")}
               <select className="input mt-1" value={selTopic} onChange={(e) => { setSelTopic(e.target.value); setJustGeneratedId(""); }}>
@@ -991,8 +1025,41 @@ export default function Home() {
             </div>
           </details>
           <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">
-            {L("Class 10 Maths is fully ready. Classes 3-9 will come chapter-by-chapter with real questions — no fake syllabus is shown.",
-                "Class 10 Maths pura taiyaar hai. Class 3-9 asli sawalon ke saath chapter-by-chapter aayegi — nakli syllabus nahi dikhaya jayega.")}</p>
+            {L("Classes 3-10 Maths are ready — every class has its own page on Home. Pick a chapter below for teacher controls.",
+                "Class 3-10 Maths taiyaar hai — har class ka apna page Home par hai. Teacher control ke liye neeche chapter chuno.")}</p>
+          <details className="rounded-xl border p-3" style={{ borderColor: "#DCE6F5" }}>
+            <summary className="cursor-pointer font-black text-brand">{L("My own sub-topics + weightage %","Mere apne sub-topic + weightage %")}</summary>
+            <div className="mt-3 space-y-2">
+              <div className="flex gap-2">
+                <input className="input flex-1" value={customTopicName} placeholder={L("Sub-topic name, e.g. HCF word problems","Sub-topic ka naam, jaise HCF shabd-sawal")}
+                  onChange={(e) => setCustomTopicName(e.target.value)} />
+                <button className="btn-primary px-4" onClick={() => { if (customTopicName.trim()) { setCustomTopics([...customTopics, { name: customTopicName.trim(), weight: 20 }]); setCustomTopicName(""); } }}>
+                  + {L("Add","Jodo")}</button>
+              </div>
+              {customTopics.map((ct, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="flex-1 font-semibold">{ct.name}</span>
+                  <input type="number" min={0} max={100} className="input w-24" value={ct.weight}
+                    onChange={(e) => setCustomTopics(customTopics.map((x, j) => j === i ? { ...x, weight: Math.min(100, Math.max(0, Number(e.target.value) || 0)) } : x))} />
+                  <span>%</span>
+                  <button className="btn-ghost px-2" onClick={() => setCustomTopics(customTopics.filter((_, j) => j !== i))}>✕</button>
+                </div>
+              ))}
+              <p className="text-sm text-slate-600">{L("Weightage total","Kul weightage")}: {customTopics.reduce((a, x) => a + x.weight, 0)}% — {L("saved on this device, shown on the paper title record.","is device me save, paper record me dikhega.")}</p>
+            </div>
+          </details>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="font-semibold">{L("Session start month","Session shuru mahina")}
+              <select className="input mt-1" value={sessionStart} onChange={(e) => setSessionStart(Number(e.target.value))}>
+                {["January","February","March","April","May","June","July","August","September","October","November","December"].map((mn, i) =>
+                  <option key={mn} value={i + 1}>{mn}</option>)}
+              </select></label>
+            <label className="font-semibold">{L("Session end month (no question repeats in this session)","Session khatm mahina (is session me sawal repeat nahi)")}
+              <select className="input mt-1" value={sessionEnd} onChange={(e) => setSessionEnd(Number(e.target.value))}>
+                {["January","February","March","April","May","June","July","August","September","October","November","December"].map((mn, i) =>
+                  <option key={mn} value={i + 1}>{mn}</option>)}
+              </select></label>
+          </div>
           <div className="flex flex-wrap gap-2">
             {(["topic", "revision", "mixed"] as DppType[]).map((t) => (
               <button key={t} onClick={() => setDppType(t)} className={dppType === t ? "btn-primary px-3 py-1 text-sm" : "btn-ghost px-3 py-1 text-sm"}>
@@ -1113,7 +1180,46 @@ export default function Home() {
       )}
 
       {tab === "results" && (
-        <section className="card space-y-2">
+        <section className="space-y-4">
+        <div className="card space-y-3">
+          <h3 className="text-xl font-black text-brand">{L("Student marks, rank and report","Bachcho ke number, rank aur report")}</h3>
+          <p className="text-sm text-slate-600">{L("Write one student per line: Name, Marks. Rank, average and topper come automatically.","Har line me ek bachcha likho: Naam, Number. Rank, average aur topper apne aap aayega.")}</p>
+          <label className="font-semibold">{L("Total marks","Kul number")}
+            <input type="number" min={1} max={500} className="input mt-1 w-32" value={marksTotal}
+              onChange={(e) => setMarksTotal(Math.max(1, Number(e.target.value) || 50))} /></label>
+          <textarea className="input min-h-32 w-full" value={marksText} onChange={(e) => setMarksText(e.target.value)}
+            placeholder={"Rahul, 42\nPriya, 48"} />
+          {(() => {
+            const rows = marksText.split("\n").map((line) => {
+              const parts = line.split(/[,\t]/); const name = (parts[0] ?? "").trim();
+              const marks = Number((parts[1] ?? "").trim());
+              return name && Number.isFinite(marks) ? { name, marks } : null;
+            }).filter(Boolean) as { name: string; marks: number }[];
+            const sorted = [...rows].sort((a, b) => b.marks - a.marks);
+            const avg = rows.length ? Math.round(rows.reduce((a, x) => a + x.marks, 0) / rows.length * 10) / 10 : 0;
+            const pass = rows.filter((x) => x.marks >= marksTotal * 0.33).length;
+            return rows.length ? (<div className="space-y-2">
+              <p className="font-bold">{L("Topper","Topper")}: {sorted[0].name} ({sorted[0].marks}/{marksTotal}) · {L("Average","Average")}: {avg} · {L("Pass","Pass")}: {pass}/{rows.length}</p>
+              <div className="overflow-x-auto"><table className="w-full text-left">
+                <thead><tr className="border-b"><th className="py-1">Rank</th><th>{L("Name","Naam")}</th><th>{L("Marks","Number")}</th><th>%</th><th>{L("Result","Result")}</th></tr></thead>
+                <tbody>{sorted.map((x, i) => {
+                  const rank = 1 + sorted.filter((y) => y.marks > x.marks).length;
+                  return (<tr key={i} className="border-b"><td className="py-1 font-black">{rank}</td><td>{x.name}</td>
+                    <td>{x.marks}/{marksTotal}</td><td>{Math.round(x.marks / marksTotal * 100)}%</td>
+                    <td>{x.marks >= marksTotal * 0.33 ? L("Pass","Pass") : L("Needs help","Madad chahiye")}</td></tr>);
+                })}</tbody></table></div>
+              <button className="btn-gold w-full py-3 font-black" onClick={() => {
+                const lines = [`STUDY POINT AKBARNAGAR — Result Report (Total ${marksTotal})`,
+                  `Topper: ${sorted[0].name} ${sorted[0].marks} | Average: ${avg} | Pass: ${pass}/${rows.length}`, "",
+                  ...sorted.map((x) => `${1 + sorted.filter((y) => y.marks > x.marks).length}. ${x.name} — ${x.marks}/${marksTotal} (${Math.round(x.marks / marksTotal * 100)}%)`)];
+                const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+                const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+                a.download = "result-report.txt"; a.click(); URL.revokeObjectURL(a.href);
+              }}>⬇ {L("Download report","Report download karo")}</button>
+            </div>) : <p className="text-sm text-slate-500">{L("Write names and marks above.","Upar naam aur number likho.")}</p>;
+          })()}
+        </div>
+        <div className="card space-y-2">
           <h3 className="font-bold text-brand">{tr(lang, "results")}</h3>
           {!chapterStats.length && <p>{L("No practice yet.","Abhi koi practice nahi hua hai.")}</p>}
           {chapterStats.map(({ chapter, total, correct, pct }) => (
@@ -1125,6 +1231,7 @@ export default function Home() {
             </div>
           ))}
           <p className="text-sm text-slate-600">{L("Total students","Kul student")}: {state.students.length} · {L("Total attempts","Kul koshish")}: {state.attempts.length} · {L("DPPs made","Bane DPP")}: {state.dpps.length} ({L("published","publish")} {published.length})</p>
+        </div>
         </section>
       )}
 
