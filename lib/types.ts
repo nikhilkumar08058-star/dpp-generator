@@ -16,7 +16,7 @@ export const DIFFICULTY_LABELS: Record<Difficulty, { wa: string; en: string }> =
 };
 export const PROGRESS_LABELS: Record<ProgressStatus, { wa: string; en: string }> = {
   not_started: { wa: "Shuru nahi", en: "Not Started" },
-  in_progress: { wa: "Chal raha hai", en: "In Progress" },
+  in_progress: { wa: "Chal raha hai (Ongoing)", en: "Ongoing" },
   completed: { wa: "Padha diya", en: "Completed" },
   revision: { wa: "Revision", en: "Revision" },
   paused: { wa: "Ruka hua", en: "Paused" },
@@ -31,7 +31,7 @@ export interface Question {
   id: string; chapterId: string; topicId: string; layer: CurriculumLayer;
   type: QuestionType; difficulty: Difficulty;
   textHi: string; textEn: string; options?: string[]; // MCQ only
-  answer: string; solutionHi: string;
+  answer: string; solutionHi: string; solutionEn?: string;
   status: QuestionStatus; source: "template" | "gemini" | "manual";
   fingerprint: string; structuralKey: string;
   validation: ValidationReport; createdAt: string; usedInDppIds: string[];
@@ -43,9 +43,16 @@ export interface Dpp {
   questionIds: string[]; scheduledFor: string; published: boolean; createdAt: string;
   config: DppConfig;
 }
+export type QuestionLanguage = "hi" | "en";
+export type PaperType = "dpp" | "test";
 export interface DppConfig {
   count: number; // default 30
   includeMcq: boolean; // default false (Manish rule: solve-with-pen)
+  mcqCount?: number; // exact MCQ count when set (teacher control); rest subjective
+  language?: QuestionLanguage; // question language; template/header stays English
+  paperType?: PaperType; // test = marks/time header; dpp header unchanged
+  testMarks?: number; testMinutes?: number;
+  targetPages?: number; // approximate pages (font/spacing adjusts, never cuts questions)
   layer: CurriculumLayer;
   distribution: Record<Difficulty, number>; // percent, must sum 100
 }

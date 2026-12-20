@@ -2,6 +2,9 @@ import type { Difficulty, DppConfig, Question } from "./types";
 import { CHAPTERS, DPP_CHAPTERS, chapterById } from "./syllabus";
 import { fingerprint, structuralKey } from "./duplicates";
 import { validateQuestion } from "./validation";
+import { THINKING_EXTRA_A } from "./thinking-extra-a";
+import { THINKING_EXTRA_B } from "./thinking-extra-b";
+import { THINKING_EXTRA_C } from "./thinking-extra-c";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -23,7 +26,7 @@ const NAMES = ["रमेश", "सुनीता", "अमित", "पूज�
 const PLACES = ["अकबरनगर चौक", "हाट-बाज़ार", "स्कूल के मैदान", "खेत की मेड़", "बस अड्डे", "मेले", "आँगन", "दुकान"];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-interface Draft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string }
+interface Draft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string }
 type Template = (r: R, d: Difficulty) => Draft;
 const scale = (d: Difficulty) => d; // higher difficulty -> bigger / more twisted numbers
 
@@ -321,6 +324,16 @@ const THINKING_TEMPLATES: Record<string, Template[]> = {
         solutionHi: `हर में कुल गेंदें (${red+blue}) आती हैं, सिर्फ़ नीली नहीं। सही प्रायिकता ${red}/${red+blue} है; अनुकूल ≤ कुल, इसलिए प्रायिकता ≤ 1।` }; },
   ],
 };
+
+// Phase-1 variety expansion (Talk Me user complaint: same pattern, only
+// digits changed): 165 new thinking-angle templates across all 15 chapters
+// (reverse / find-mistake / pattern / real-life / why / concept-mixing),
+// each with a full English version for the language toggle.
+for (const extra of [THINKING_EXTRA_A, THINKING_EXTRA_B, THINKING_EXTRA_C]) {
+  for (const [ch, tpls] of Object.entries(extra)) {
+    THINKING_TEMPLATES[ch] = [...(THINKING_TEMPLATES[ch] ?? []), ...(tpls as Template[])];
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Expanded template bank (Dec 2026 QA fix).
@@ -1684,9 +1697,15 @@ export function generateQuestions(args: {
   const distSum = distVals.reduce((a, b) => a + b, 0);
   const distribution = Object.fromEntries(([1, 2, 3, 4, 5] as Difficulty[]).map((d, i) =>
     [d, distSum > 0 ? (distVals[i] / distSum) * 100 : d === 3 ? 100 : 0])) as DppConfig["distribution"];
+  const rawMcq = Number(args.config?.mcqCount);
+  const mcqTarget = Number.isFinite(rawMcq)
+    ? Math.min(count, Math.max(0, Math.round(rawMcq)))
+    : (args.config?.includeMcq ? Math.round(count * 0.3) : 0);
   const config: DppConfig = {
-    count, distribution,
-    includeMcq: Boolean(args.config?.includeMcq),
+    count, distribution, mcqCount: mcqTarget,
+    includeMcq: mcqTarget > 0,
+    language: args.config?.language === "en" ? "en" : "hi",
+    paperType: args.config?.paperType === "test" ? "test" : "dpp",
     layer: args.config?.layer === "enrichment" ? "enrichment" : "bihar_board",
   };
   // Invalid/empty chapter selection falls back to all DPP chapters instead
@@ -1742,31 +1761,54 @@ export function generateQuestions(args: {
   const usableChapters = chapters.filter((c) => {
     const p = pools.get(c.id); return p && (p.base.length + p.think.length > 0);
   });
-  for (const difficulty of slots.slice(0, count)) {
+  let mcqMade = 0;
+  const usedTemplates = new Set<Template>();
+  const slotList = slots.slice(0, count);
+  for (let slotIdx = 0; slotIdx < slotList.length; slotIdx++) {
+    const difficulty = slotList[slotIdx];
     let placed = false;
     let slotAttempts = 0;
     while (!placed && slotAttempts < 1500 && usableChapters.length) {
       attempts++; slotAttempts++;
       const chapter = pick(r, usableChapters);
       const { base: basePool, think: thinkPool } = pools.get(chapter.id)!;
-      // Medium/Advance/Mixed: about half the questions force thinking.
-      const pool = difficulty >= 3 && thinkPool.length && r() < 0.5 ? thinkPool
+      // Thinking share scales with level: Basic mostly direct, Advance/
+      // Olympiad mostly thinking-angle (user complaint: digit-change only).
+      const thinkShare = difficulty >= 5 ? 0.85 : difficulty === 4 ? 0.75
+        : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.12;
+      const pool = thinkPool.length && r() < thinkShare ? thinkPool
         : [...basePool, ...thinkPool];
       if (!pool.length) continue;
-      const draft = pick(r, pool)(r, difficulty);
+      // Prefer a template not yet used in this DPP — variety of angles,
+      // not the same pattern with new digits again and again.
+      const freshPool = pool.filter((t) => !usedTemplates.has(t));
+      const tpl = pick(r, freshPool.length ? freshPool : pool);
+      const draft = tpl(r, difficulty);
       if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
       if (!topic) continue;
-      const isMcq = config.includeMcq && r() < 0.3 && /^-?\d+(\.\d+)?$/.test(draft.answer);
+      // MCQ-ready answer: plain number, or number + short unit ("5 सेमी").
+      const numMatch = draft.answer.trim().match(/^(-?\d+(?:\.\d+)?)\s*(\S{0,12})$/);
+      const numericAnswer = Boolean(numMatch);
+      const slotsLeft = count - slotIdx;
+      const mcqStillNeeded = mcqTarget - mcqMade;
+      // Exact teacher MCQ/subjective split: force MCQ when remaining slots
+      // equal remaining MCQ needed; only numeric answers become MCQ (clean
+      // options), non-numeric drafts are skipped while MCQ is forced.
+      const forceMcq = mcqStillNeeded > 0 && slotsLeft <= mcqStillNeeded;
+      if (!numericAnswer && mcqStillNeeded > 0 && slotAttempts < 1300 && (forceMcq || r() < 0.75)) continue;
+      const isMcq = numericAnswer && mcqMade < mcqTarget
+        && (forceMcq || r() < mcqStillNeeded / Math.max(1, slotsLeft));
       const base: Omit<Question, "validation" | "status"> = {
         id: `Q-${Date.now().toString(36)}-${++counter}`,
         chapterId: chapter.id, topicId: draft.topicId, layer: topic.layer,
         type: isMcq ? "mcq" : "solve", difficulty,
         textHi: draft.textHi, textEn: draft.textEn, answer: draft.answer,
-        solutionHi: draft.solutionHi, source: "template",
+        solutionHi: draft.solutionHi, solutionEn: draft.solutionEn, source: "template",
         fingerprint: fingerprint(draft.textHi), structuralKey: structuralKey(draft.textHi, draft.topicId),
         createdAt: new Date().toISOString(), usedInDppIds: [],
-        ...(isMcq ? { options: shuffle(r, [draft.answer, ...distractors(Number(draft.answer))]) } : {}),
+        ...(isMcq && numMatch ? { options: shuffle(r, [draft.answer,
+          ...distractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)]) } : {}),
       };
       const explicitTopic = Boolean(topicIds?.includes(draft.topicId));
       const noCoreChapter = !chapter.topics.some((t) => t.commonCore);
@@ -1774,7 +1816,7 @@ export function generateQuestions(args: {
         allowNonCommonCore: Boolean(args.allowNonCommonCore || explicitTopic || noCoreChapter),
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
-      if (validation.passed) { out.push(q); workingBank.push(q); placed = true; }
+      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); if (isMcq) mcqMade++; placed = true; }
       else if (out.filter((x) => x.status === 'quarantined').length < 5 && attempts % 23 === 0) { out.push(q); } // few quarantined visible; do not pollute bank checks
     }
   }
@@ -1783,7 +1825,10 @@ export function generateQuestions(args: {
   return { questions: out, insufficient,
     message: insufficient
       ? `Not enough new (non-repeating) questions: needed ${count}, ready ${approved}. Old questions were NOT repeated silently — pick a new chapter/topic or add new patterns.`
-      : `${approved} questions ready — all checks passed (syllabus, answer, solution, duplicate).` };
+      : `${approved} questions ready — all checks passed (syllabus, answer, solution, duplicate).`
+        + (mcqMade < mcqTarget
+          ? ` Note: only ${mcqMade} of ${mcqTarget} MCQ could be made with clean options in this chapter; the rest are pen-solve.`
+          : "") };
 }
 // Template -> topicId probe, cached: every template's topicId is fixed, so
 // probe once with a dummy rng instead of re-running templates per attempt.

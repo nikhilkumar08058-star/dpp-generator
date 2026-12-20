@@ -16,25 +16,41 @@ const PAGE_H = 1123;
 const PAD = 52;
 const CONTENT_H = PAGE_H - PAD * 2;
 
-function headerHtml(title: string, answerKey: boolean): string {
+export interface PaperOptions {
+  language?: "hi" | "en"; paperType?: "dpp" | "test";
+  testMarks?: number; testMinutes?: number; targetPages?: number;
+  logoDataUrl?: string; watermark?: string; instituteName?: string;
+}
+function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {
+  const isTest = opts.paperType === "test";
+  const name = esc(opts.instituteName?.trim() || "STUDY POINT");
+  const logo = opts.logoDataUrl
+    ? `<img src="${opts.logoDataUrl}" style="height:64px;max-width:180px;object-fit:contain;" />` : "";
+  const meta = isTest && !answerKey
+    ? `<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-bottom:14px;">
+         <span>Maximum Marks: ${opts.testMarks ?? 50}</span><span>Time: ${opts.testMinutes ?? 60} minutes</span></div>
+       <div style="text-align:left;font-size:14px;margin-bottom:14px;">Name: ______________________ &nbsp;&nbsp; Class: ______ &nbsp;&nbsp; Roll No.: ______</div>`
+    : "";
   return `
   <div style="text-align:center;">
-    <div style="color:#0A2E6E;font-size:34px;font-weight:900;letter-spacing:2px;line-height:1.1;">STUDY POINT</div>
+    ${logo}
+    <div style="color:#0A2E6E;font-size:34px;font-weight:900;letter-spacing:2px;line-height:1.1;">${name}</div>
     <div style="color:#B8860B;font-size:15px;font-weight:700;letter-spacing:9px;margin-top:4px;">AKBARNAGAR</div>
     <div style="height:4px;border-radius:2px;background:linear-gradient(to right,#0A2E6E 65%,#FFD93D 65%);margin:12px 0 16px;"></div>
-    <div style="color:#0A2E6E;font-size:20px;font-weight:700;margin-bottom:18px;">${answerKey ? "DPP — Answer Key" : `DPP — ${esc(title)}`}</div>
+    <div style="color:#0A2E6E;font-size:20px;font-weight:700;margin-bottom:18px;">${answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key` : `${isTest ? "Test Paper" : "DPP"} — ${esc(title)}`}</div>
+    ${meta}
   </div>`;
 }
 
-function questionHtml(q: Question, i: number, answerKey: boolean): string {
+function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOptions = {}): string {
   const options = q.type === "mcq" && q.options
     ? `<div style="margin:4px 0 0 28px;">${q.options.map((o, j) =>
         `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${esc(o)}</span>`).join("")}</div>`
     : "";
   const key = answerKey
-    ? `<div style="margin:4px 0 0 28px;"><div><strong>Answer:</strong> ${esc(q.answer)}</div><div>${esc(q.solutionHi)}</div><div style="color:#8a5a00;">${esc(commonMistake(q))}</div></div>`
+    ? `<div style="margin:4px 0 0 28px;"><div><strong>Answer:</strong> ${esc(q.answer)}</div><div>${esc(opts.language === "en" && q.solutionEn ? q.solutionEn : q.solutionHi)}</div><div style="color:#8a5a00;">${esc(commonMistake(q))}</div></div>`
     : "";
-  return `<div style="margin-bottom:18px;"><div><strong>${i + 1}.</strong> ${esc(q.textHi)}</div>${options}${key}</div>`;
+  return `<div style="margin-bottom:18px;"><div><strong>${i + 1}.</strong> ${esc(opts.language === "en" && q.textEn ? q.textEn : q.textHi)}</div>${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }
@@ -55,7 +71,7 @@ async function buildOnce(args: {
   questions: Question[];
   answerKey?: boolean;
   filename: string;
-}, scale: number, quality: number): Promise<DppPdfResult> {
+} & PaperOptions, scale: number, quality: number): Promise<DppPdfResult> {
   const { title, questions, filename } = args;
   if (!questions.length) throw new Error("No questions in this DPP — PDF not made.");
   const answerKey = Boolean(args.answerKey);
@@ -70,7 +86,7 @@ async function buildOnce(args: {
   stage.style.cssText =
     `position:fixed;left:-10000px;top:0;width:${PAGE_W}px;background:#fff;color:#000;` +
     `font-family:'Noto Sans Devanagari','Nirmala UI',system-ui,sans-serif;` +
-    `font-size:17px;line-height:1.65;`;
+    `font-size:${args.targetPages && args.targetPages <= 2 ? 14.5 : args.targetPages && args.targetPages >= 5 ? 19 : 17}px;line-height:${args.targetPages && args.targetPages <= 2 ? 1.45 : 1.65};`;
   document.body.appendChild(stage);
   try {
     if (document.fonts?.ready) await document.fonts.ready;
@@ -84,8 +100,8 @@ async function buildOnce(args: {
     // 18px chhota batata tha, page asal me A4 se lamba ban jata tha aur
     // bachi hui slice PDF me kheench (stretch) jati thi.
     measure.innerHTML =
-      `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey)}</div>` +
-      questions.map((q, i) => `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey)}</div>`).join("");
+      `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, args)}</div>` +
+      questions.map((q, i) => `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, args)}</div>`).join("");
     stage.appendChild(measure);
     const blocks = Array.from(measure.children) as HTMLElement[];
     const heights = blocks.map((b) => b.offsetHeight);
@@ -124,9 +140,13 @@ async function buildOnce(args: {
       page.style.cssText =
         `width:${PAGE_W}px;${longPage ? `min-height:${PAGE_H}px;` : `height:${PAGE_H}px;overflow:hidden;`}` +
         `padding:${PAD}px;box-sizing:border-box;background:#fff;`;
-      page.innerHTML =
-        (p === 0 ? headerHtml(title, answerKey) : "") +
-        pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey)).join("");
+      const wm = args.watermark?.trim()
+        ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+             <div style="transform:rotate(-30deg);font-size:54px;font-weight:900;color:rgba(10,46,110,0.08);white-space:nowrap;">${esc(args.watermark.trim())}</div></div>` : "";
+      page.style.position = "relative";
+      page.innerHTML = wm +
+        (p === 0 ? headerHtml(title, answerKey, args) : "") +
+        pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("");
       stage.appendChild(page);
       // Scale 1.5 (pehle 2): phone memory par halka, print ke liye kaafi
       // saaf (~150dpi). Scale 2 par bada canvas phone ko maar deta tha.
@@ -174,7 +194,7 @@ export async function buildDppPdf(args: {
   questions: Question[];
   answerKey?: boolean;
   filename: string;
-}): Promise<DppPdfResult> {
+} & PaperOptions): Promise<DppPdfResult> {
   try {
     return await buildOnce(args, 1.5, 0.82);
   } catch (first) {
@@ -205,11 +225,11 @@ export async function downloadDppPdf(args: {
   questions: Question[];
   answerKey?: boolean;
   filename: string;
-}): Promise<DppPdfResult> {
+} & PaperOptions): Promise<DppPdfResult> {
   const result = await buildDppPdf(args);
   triggerPdfDownload(result);
   return result;
 }
 
-export const dppPdfFilename = (title: string, answerKey = false) =>
-  `${answerKey ? "DPP-Answer-Key" : "DPP"}-${title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "Maths"}.pdf`;
+export const dppPdfFilename = (title: string, answerKey = false, paperType: "dpp" | "test" = "dpp") =>
+  `${paperType === "test" ? (answerKey ? "Test-Paper-Answer-Key" : "Test-Paper") : answerKey ? "DPP-Answer-Key" : "DPP"}-${title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "Maths"}.pdf`;
