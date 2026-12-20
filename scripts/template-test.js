@@ -10,8 +10,7 @@ const P = require(path.join(__dirname, '..', 'lib', 'pdf.ts'));
 
 // Class 6 case, teacher ne Teaching me "Number System" likha hai.
 const opts = { instituteName: 'Study point akbarnagar', paperNumber: 1,
-  chapterName: 'Number System', chapterNumber: 1, classNo: 6,
-  levelLabel: 'Basic', questionCount: 42 };
+  chapterName: 'Number System', chapterNumber: 1, classNo: 6 };
 assert.strictEqual(P.headerInstituteName(opts), 'Study Point Akbarnagar');
 assert.strictEqual(P.footerName(opts), 'Study Point Akbarnagar');
 assert.strictEqual(P.watermarkText(opts), 'Study Point Akbarnagar');
@@ -22,7 +21,10 @@ assert.strictEqual(prominent, 'Number System · DPP 1');
 assert.ok(!prominent.includes('Knowing Our Numbers'));
 assert.ok(small.join(' · ').includes('DPP No. 1'));
 assert.ok(small.join(' · ').includes('Class 6'));
-assert.ok(small.join(' · ').includes('42 Questions'));
+// Level aur sawal-ginti paper par kabhi nahi (Manish 20 Dec).
+assert.ok(!small.join(' · ').includes('Level'));
+assert.ok(!small.join(' · ').includes('Basic'));
+assert.ok(!small.join(' · ').includes('Questions'));
 
 // Teacher ka Teaching chapter naam nahi (Home one-tap): sirf "DPP N",
 // book naam title/chapterLabel se bhi nahi aayega.

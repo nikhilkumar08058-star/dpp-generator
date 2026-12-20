@@ -131,13 +131,12 @@ export default function Home() {
     targetPages: targetPages || undefined, logoDataUrl: logoDataUrl || undefined,
     watermark: watermark || undefined, instituteName: instituteName || undefined };
   const chaptersOfClass = (cls: number) => cls === 10 ? RD10_CHAPTERS : chaptersForClass(cls);
-  // Form me bhari cheezein paper header par: class, chapter, level.
+  // Form me bhari cheezein paper header par: class, chapter.
+  // Level paper par kabhi nahi (Manish 20 Dec) — andar ki baat hai.
   const metaForDpp = (dpp?: Dpp | null) => {
     if (!dpp) return {};
     const first = chapterById(dpp.chapterIds[0]);
-    const level = dpp.title.match(/\(([^()]+)\)\s*$/)?.[1];
     return { classNo: dpp.config.classNo ?? first?.classNo ?? 10,
-      levelLabel: level,
       paperNumber: dpp.config.paperNumber,
       sessionName: dpp.config.sessionName,
       // Badi line me sirf teacher ka Teaching wala chapter naam
@@ -661,7 +660,7 @@ export default function Home() {
   // fail ho to saaf message + "Dobara try karo" (sirf PDF dobara,
   // naya DPP nahi banta). Auto-download na chale to fallback link
   // overlay me bada dikhta hai — user wahi dabakar PDF le le.
-  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string; levelLabel?: string } = {}, dpp?: Dpp) {
+  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string } = {}, dpp?: Dpp) {
     setFlow({ stage: "pdf", title });
     const pdf = await import("@/lib/pdf");
     // Paper ka prakar/marks/time usi paper ke record se — purana Test

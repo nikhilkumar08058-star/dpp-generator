@@ -24,8 +24,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
   const nameColor = options.instituteColor || logoColor || NAVY;
   const nameText = headerInstituteName(options);
   const nameSize = nameText.length > 30 ? 20 : nameText.length > 22 ? 23 : 27;
-  const { prominent, small } = headerParts(title, answerKey,
-    { ...options, questionCount: questions.length });
+  const { prominent, small } = headerParts(title, answerKey, options);
   // Answer Key plain paper (Manish 20 Dec): sirf pehchan line, phir
   // MCQ = number + sahi option, subjective = number + jawab.
   // Na sawal, na hal, na logo/watermark/footer sajawat.
@@ -74,7 +73,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
           </div>
         </div>
         <div style={{ fontSize: 17, fontWeight: 600, color: "#1e3a5f", marginTop: 6, lineHeight: 1.25 }}>{prominent}</div>
-        <p style={{ color: "#334155", fontSize: 14, fontWeight: 600, marginTop: 4 }}>{small.join(" · ")}</p>
+        <p style={{ color: "#334155", fontSize: 14, fontWeight: 400, marginTop: 4 }}>{small.join(" · ")}</p>
         {isTest && !answerKey && (
           <>
             <div className="mt-2 flex justify-between font-bold">

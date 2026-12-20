@@ -31,7 +31,9 @@ export interface PaperOptions {
   logoDataUrl?: string; watermark?: string; instituteName?: string;
   // Logo se nikala mukhya rang (andar hi bharte hain); na ho to navy.
   instituteColor?: string;
-  classNo?: number; chapterLabel?: string; levelLabel?: string; questionCount?: number;
+  classNo?: number; chapterLabel?: string;
+  // Level aur sawal-ginti paper par KABHI nahi (Manish 20 Dec):
+  // andar ki baat hai, bachcha Advance dekh kar darega.
   // Numbering: DPP No. + ongoing chapter number / Test No. (sirf session).
   paperNumber?: number; chapterName?: string; chapterNumber?: number;
   sessionName?: string; // teacher ka set session naam; khaali = nahi chhapega
@@ -109,8 +111,6 @@ export function headerParts(title: string, answerKey: boolean, opts: PaperOption
   const small = [main,
     opts.classNo ? `Class ${opts.classNo}` : "", "Subject: Maths",
     opts.sessionName?.trim() ? `Session: ${opts.sessionName.trim()}` : "",
-    opts.levelLabel ? `Level: ${opts.levelLabel}` : "",
-    opts.questionCount ? `${opts.questionCount} Questions` : "",
     formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : "",
   ].filter(Boolean);
   return { prominent, small };
@@ -224,7 +224,7 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
       <div style="color:${nameColor};font-size:${nameSize}px;font-weight:700;letter-spacing:1px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;">${name}${place}</div>
     </div>
     <div style="font-size:17px;font-weight:600;color:#1e3a5f;margin-top:6px;line-height:1.25;">${esc(prominent)}</div>
-    <div style="font-size:14px;font-weight:600;color:#334155;margin-top:4px;">${small.map(esc).join(" &nbsp;·&nbsp; ")}</div>
+    <div style="font-size:14px;font-weight:400;color:#334155;margin-top:4px;">${small.map(esc).join(" &nbsp;·&nbsp; ")}</div>
     ${meta}
     <div style="height:1px;background:rgba(47,111,208,0.25);margin:10px 0 16px;"></div>
   </div>`;
@@ -311,7 +311,7 @@ async function buildOnce(args: {
       // chhota batata tha, page asal me A4 se lamba ban jata tha aur
       // bachi hui slice PDF me kheench (stretch) jati thi.
       measure.innerHTML =
-        `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, { ...args, questionCount: questions.length })}</div>` +
+        `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, args)}</div>` +
         questions.map((q, i) => `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, { ...args, questionGap: layout.gap })}</div>`).join("");
       const heights = (Array.from(measure.children) as HTMLElement[])
         .map((b) => b.offsetHeight);
@@ -418,7 +418,7 @@ async function buildOnce(args: {
           : answerKeyGridHtml(questions, akLayout))
         : pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("");
       page.innerHTML = wm +
-        (p === 0 ? headerHtml(title, answerKey, { ...args, questionCount: questions.length }) : "") +
+        (p === 0 ? headerHtml(title, answerKey, args) : "") +
         akBody +
         footerHtml(p + 1, answerKey, args);
       stage.appendChild(page);
