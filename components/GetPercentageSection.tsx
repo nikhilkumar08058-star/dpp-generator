@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { LEVEL_KEYS, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
+import { normName } from "@/lib/hybrid";
 
 // Get section (Manish order 20 Dec 2026): Teaching me jo topic Completed/
 // Ongoing hai woh yahan khud update ho jaye, naam dobara na likhna pade.
@@ -44,10 +45,17 @@ export function GetPercentageSection(props: {
   paperType: "dpp" | "test"; onPaperType: (p: "dpp" | "test") => void;
   qLang: "hi" | "en"; onQLang: (l: "hi" | "en") => void;
   busy: boolean; onGoTeaching: () => void;
+  // Hybrid: photo se bane sawal bank me hon to syllabus naam match na
+  // hone par bhi woh chapter/sub-topic chalega (teacher ke naam se).
+  photoChapters?: string[]; photoSubs?: string[];
   onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number, testPlan?: TestMarksPlan, paperDate?: string, paperPages?: number) => void;
 }) {
   const { lang, cls } = props;
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
+  const hasPhotoChapter = (name: string) =>
+    (props.photoChapters ?? []).includes(normName(name));
+  const hasPhotoSub = (chapter: string, sub: string) =>
+    (props.photoSubs ?? []).includes(`${normName(chapter)}|${normName(sub)}`);
   const [topics, setTopics] = useState<MyTopic[]>([]);
   const [plan, setPlan] = useState<Record<string, Record<string, TopicEntry>>>({});
   // MCQ / Subjective baant: khaali box = null, teacher khud bharega ya
@@ -180,7 +188,7 @@ export function GetPercentageSection(props: {
         totalMarks: split.mcq * 1 + two * 2 + three * 3 + five * 5 };
     }
     for (const r of chosen) {
-      if (!r.match)
+      if (!r.match && !hasPhotoChapter(r.topic.name))
         return setError(L(`Questions for "${r.topic.name}" are not in the bank yet, so no DPP was made from another chapter. Send its class photo from Teaching — questions will be made from the photo.`,
           `"${r.topic.name}" ke sawal abhi bank me nahi hain, isliye dusre chapter ke sawal nahi diye gaye. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.`));
       const chapterLevelTotal = LEVEL_KEYS.reduce((a, k) => a + r.levelPct[k], 0);
@@ -197,7 +205,7 @@ export function GetPercentageSection(props: {
                 `"${s.sub.name}" ka percentage khaali hai par level bhara hai. Ya percentage bharo, ya level box khaali karo. DPP nahi bana.`));
             continue;
           }
-          if (!s.match || !s.match.hasQuestions)
+          if ((!s.match || !s.match.hasQuestions) && !hasPhotoSub(r.topic.name, s.sub.name))
             return setError(L(`Questions for sub-topic "${s.sub.name}" are not in the bank yet, so no DPP was made from another sub-topic. Send its class photo from Teaching — questions will be made from the photo.`,
               `Sub-topic "${s.sub.name}" ke sawal abhi bank me nahi hain, isliye dusre sub-topic ke sawal nahi diye gaye. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.`));
           if (s.levelTotal > 0 && s.levelTotal !== 100)
@@ -224,8 +232,8 @@ export function GetPercentageSection(props: {
           `${safeCount} sawal me "${r.topic.name}" (${r.pct}%) ko ek bhi sawal nahi mil raha. Sawal badhao ya iska percentage badhao.`));
       const seg: PercentageSegment = {
         chapterName: r.topic.name, status: r.topic.status,
-        chapterId: r.match!.chapter.id,
-        matchedName: r.match!.matchedName, pct: r.pct, count,
+        chapterId: r.match?.chapter.id ?? `photo-chapter:${normName(r.topic.name)}`,
+        matchedName: r.match?.matchedName ?? r.topic.name, pct: r.pct, count,
         levels: LEVEL_KEYS.map((k) => ({ key: k, pct: r.levelPct[k], count: 0 })),
       };
       if (r.subMode) {
@@ -241,7 +249,8 @@ export function GetPercentageSection(props: {
           const levelCounts = allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k]));
           seg.subs.push({
             subName: s.sub.name, status: s.sub.status,
-            topicId: s.match!.topicId, matchedName: s.match!.matchedName,
+            topicId: s.match?.topicId ?? `photo-sub:${normName(s.sub.name)}`,
+            matchedName: s.match?.matchedName ?? s.sub.name,
             pct: s.pct, count: subCounts[j],
             levels: LEVEL_KEYS.map((k, m) => ({ key: k, pct: usePct[k], count: levelCounts[m] })),
           });
@@ -330,9 +339,10 @@ export function GetPercentageSection(props: {
                   `${r.topic.name} percentage`)}%
               </label>
             </div>
-            {r.match
+            {r.match || hasPhotoChapter(r.topic.name)
               ? <p className="mt-1 text-sm font-semibold text-slate-600">
-                  {L("Questions from", "Sawal isse banenge")}: {r.match.matchedName}
+                  {r.match ? <>{L("Questions from", "Sawal isse banenge")}: {r.match.matchedName}</>
+                    : L("Photo questions are in the bank for this chapter", "Is chapter ke photo wale sawal bank me hain")}
                   {totalPct === 100 && r.pct > 0 && <> · ≈ {topicCounts[i]} {L("questions", "sawal")}</>}</p>
               : <p className="mt-1 text-sm font-bold text-red-700">{L(
                   "Questions for this chapter are not in the bank yet. Send its class photo from Teaching — questions will be made from the photo.",
@@ -392,9 +402,10 @@ export function GetPercentageSection(props: {
                                 `${x.sub.name} percentage`)}%
                             </label>
                           </div>
-                          {x.match?.hasQuestions
+                          {x.match?.hasQuestions || hasPhotoSub(r.topic.name, x.sub.name)
                             ? <p className="mt-1 text-sm font-semibold text-slate-600">
-                                {L("Questions from", "Sawal isse banenge")}: {x.match.matchedName}
+                                {x.match?.hasQuestions ? <>{L("Questions from", "Sawal isse banenge")}: {x.match.matchedName}</>
+                                  : L("Photo questions are in the bank for this sub-topic", "Is sub-topic ke photo wale sawal bank me hain")}
                                 {subCounts[j] > 0 && <> · ≈ {subCounts[j]} {L("questions", "sawal")}</>}</p>
                             : <p className="mt-1 text-sm font-bold text-red-700">{L(
                                 "Questions for this sub-topic are not in the bank yet. Send its class photo from Teaching — questions will be made from the photo.",

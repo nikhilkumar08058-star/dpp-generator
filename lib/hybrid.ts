@@ -1,0 +1,165 @@
+// Hybrid model (Manish order 20 Dec 2026, "okay ab banaiye"):
+// DPP hamesha bank se turant bane; Teaching photo peeche AI se padhi jaye,
+// AI apne naye sawal banaye (book copy nahi, digit-badal rata nahi —
+// concept wahi, har sawal ka angle alag), alag check pass ho tabhi bank
+// me jude. AI fail/limit ho to photo feedback se team tak jaati hi hai,
+// DPP bank se banta rehta hai — user kabhi ruke nahi.
+import { fingerprint, semanticSimilarity, structuralKey } from "./duplicates";
+import { DIRECTIONS, type Direction } from "./direction";
+import type { Difficulty, Question } from "./types";
+import type { LevelKey } from "./getPlan";
+
+export const HYBRID_LEVELS: LevelKey[] = ["basic", "moderate", "advance", "olympiad"];
+export const HYBRID_DIFFICULTY: Record<LevelKey, Difficulty> = {
+  basic: 1, moderate: 2, advance: 4, olympiad: 5,
+};
+// Manish ke diye angle — har sawal ek alag angle, lagatar do ek jaise nahi.
+export const HYBRID_ANGLES: { key: Direction; hi: string }[] = [
+  { key: "direct", hi: "seedha sawal" },
+  { key: "reverse", hi: "ulta sawal (jawab diya, sawal/number dhundho)" },
+  { key: "mistake", hi: "galti pakdo (hal diya, galti kahan)" },
+  { key: "statement", hi: "sahi-galat statement, kyun ke saath" },
+  { key: "two-concept", hi: "do concept jod kar" },
+  { key: "real-life", hi: "asal zindagi ki kahani (dukaan/khet/paisa/samay)" },
+  { key: "table-graph", hi: "table/pattern dekh kar niyam" },
+  { key: "pattern", hi: "sabse bada/chhota ya pattern ka agla" },
+  { key: "estimate", hi: "bina poora hisaab andaza, phir pakka jawab" },
+  { key: "why-proof", hi: "kyun wala sawal (wajah/saboot)" },
+];
+
+export interface AiDraft {
+  level: LevelKey;
+  type: "mcq" | "solve";
+  angle: string;
+  textHi: string;
+  textEn: string;
+  options?: string[];
+  answer: string;
+  solutionHi: string;
+}
+
+export const normName = (s: string) =>
+  s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f ]+/g, " ").replace(/\s+/g, " ").trim();
+
+// Bug/underline/ajeeb format wala sawal bank me kabhi nahi (Manish shikayat).
+const BAD_FORMAT = /(__|\*\*|```|\$\$|\\frac|\\sqrt|\\times|\\cdot|TODO|lorem|XXX|\[object|undefined|null\])/i;
+
+export function cleanDraft(raw: unknown): AiDraft | null {
+  if (!raw || typeof raw !== "object") return null;
+  const d = raw as Record<string, unknown>;
+  const s = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const level = HYBRID_LEVELS.includes(d.level as LevelKey) ? (d.level as LevelKey) : null;
+  const type = d.type === "mcq" ? "mcq" : d.type === "solve" || d.type === "subjective" ? "solve" : null;
+  const textHi = s(d.textHi, 1200);
+  const answer = s(d.answer, 300);
+  const solutionHi = s(d.solutionHi, 1500);
+  if (!level || !type || textHi.length < 25 || !answer || solutionHi.length < 20) return null;
+  if (BAD_FORMAT.test(textHi) || BAD_FORMAT.test(answer) || BAD_FORMAT.test(solutionHi)) return null;
+  let options: string[] | undefined;
+  if (type === "mcq") {
+    if (!Array.isArray(d.options)) return null;
+    options = d.options.map((o) => s(o, 200)).filter(Boolean);
+    if (options.length !== 4 || new Set(options).size !== 4) return null;
+    if (options.some((o) => BAD_FORMAT.test(o))) return null;
+    // Jawab option ke roop me ho, ya (a)/(b) akshar me — dono chalega,
+    // par bank me jawab hamesha option wala roop rahega (Answer Key saaf).
+    if (!options.includes(answer)) {
+      const letter = answer.replace(/[().\s]/g, "").toLowerCase();
+      const idx = "abcd".indexOf(letter);
+      if (idx < 0 || letter.length !== 1) return null;
+      return { level, type, angle: s(d.angle, 40), textHi, textEn: s(d.textEn, 1200),
+        options, answer: options[idx], solutionHi };
+    }
+  }
+  return { level, type, angle: s(d.angle, 40), textHi, textEn: s(d.textEn, 1200),
+    options, answer, solutionHi };
+}
+
+export function draftDirection(d: AiDraft): Direction {
+  return (DIRECTIONS as string[]).includes(d.angle) ? (d.angle as Direction) : "direct";
+}
+
+/**
+ * Sakht jaanch: digit-badla rata (same structural shape, number badla ho
+ * tab bhi), exact duplicate, aur kareebi semantic duplicate — teeno reject.
+ * Bank ke saath-saath isi batch ke pehle sawalo se bhi milan hota hai.
+ */
+export function isRataOrDuplicate(
+  d: AiDraft, topicId: string,
+  pool: { textHi: string; topicId: string; fingerprint: string; structuralKey: string }[],
+): boolean {
+  const fp = fingerprint(d.textHi);
+  const sk = structuralKey(d.textHi, topicId);
+  for (const q of pool) {
+    if (q.fingerprint === fp) return true;
+    // Same shape = wahi sawal, sirf digit/naam badla — rata, reject.
+    if (q.structuralKey === sk) return true;
+    if (q.topicId === topicId && semanticSimilarity(d.textHi, q.textHi) >= 0.88) return true;
+  }
+  return false;
+}
+
+export interface HybridMeta {
+  classNo: number;
+  chapterId: string;
+  topicId: string;
+  chapterName: string; // teacher ka likha naam
+  subTopicName: string;
+  layer: Question["layer"];
+}
+
+/** Check-pass draft ko bank wala Question banao (status approved). */
+export function draftToQuestion(d: AiDraft, meta: HybridMeta, n: number): Question {
+  return {
+    id: `Q-photo-${Date.now().toString(36)}-${n}-${Math.random().toString(36).slice(2, 7)}`,
+    chapterId: meta.chapterId, topicId: meta.topicId, layer: meta.layer,
+    type: d.type, difficulty: HYBRID_DIFFICULTY[d.level],
+    direction: draftDirection(d),
+    textHi: d.textHi, textEn: d.textEn, options: d.options,
+    answer: d.answer, solutionHi: d.solutionHi,
+    status: "approved", source: "gemini",
+    fingerprint: fingerprint(d.textHi),
+    structuralKey: structuralKey(d.textHi, meta.topicId),
+    validation: { passed: true, checkedAt: new Date().toISOString(), checks: [
+      { name: "ai_answer_check", passed: true, detail: "Alag AI check pass" },
+      { name: "rata_duplicate_check", passed: true, detail: "Digit-badla/duplicate nahi" },
+      { name: "format_check", passed: true, detail: "Saaf format, bug/underline nahi" },
+    ] },
+    createdAt: new Date().toISOString(), usedInDppIds: [],
+    hybridLevel: d.level, hybridClassNo: meta.classNo,
+    hybridChapterName: meta.chapterName, hybridSubTopicName: meta.subTopicName,
+  };
+}
+
+/** Photo record — refill ke liye bacha rahe, dobara photo na bhejni pade. */
+export interface PhotoRecord {
+  id: string; classNo: number;
+  chapterName: string; subTopicName: string;
+  chapterId: string; topicId: string;
+  note: string; photoPath: string; createdAt: string;
+  lastRefillTry?: Record<string, number>; // level -> samay (throttle)
+}
+const RECORD_KEY = "dpp-hybrid-photo-records-v1";
+export function loadPhotoRecords(): PhotoRecord[] {
+  try {
+    const raw = localStorage.getItem(RECORD_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+export function savePhotoRecord(rec: PhotoRecord) {
+  try {
+    const list = loadPhotoRecords().filter((r) =>
+      !(r.classNo === rec.classNo && normName(r.chapterName) === normName(rec.chapterName)
+        && normName(r.subTopicName) === normName(rec.subTopicName)));
+    list.push(rec);
+    localStorage.setItem(RECORD_KEY, JSON.stringify(list.slice(-60)));
+  } catch { /* quota — record na bache to bhi DPP chalega */ }
+}
+export function touchRefillTry(recId: string, level: LevelKey) {
+  try {
+    const list = loadPhotoRecords().map((r) => r.id === recId
+      ? { ...r, lastRefillTry: { ...(r.lastRefillTry ?? {}), [level]: Date.now() } } : r);
+    localStorage.setItem(RECORD_KEY, JSON.stringify(list));
+  } catch { /* ignore */ }
+}

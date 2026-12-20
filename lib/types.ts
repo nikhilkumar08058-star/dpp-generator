@@ -39,6 +39,13 @@ export interface Question {
   status: QuestionStatus; source: "template" | "gemini" | "manual";
   fingerprint: string; structuralKey: string;
   validation: ValidationReport; createdAt: string; usedInDppIds: string[];
+  // Hybrid model (photo se AI sawal): level aur teacher ke likhe naam,
+  // taaki Get percentage hisaab se bank se sawal aayein — syllabus naam
+  // match na ho (jaise Centroid) tab bhi teacher ke naam se mil jayein.
+  hybridLevel?: "basic" | "moderate" | "advance" | "olympiad";
+  hybridClassNo?: number;
+  hybridChapterName?: string;
+  hybridSubTopicName?: string;
 }
 export interface ValidationCheck { name: string; passed: boolean; detail: string }
 export interface ValidationReport { passed: boolean; checks: ValidationCheck[]; checkedAt: string }

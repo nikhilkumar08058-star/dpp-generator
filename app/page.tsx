@@ -11,7 +11,10 @@ import { SessionSection } from "@/components/SessionSection";
 import { GET_PLAN_KEY, TEACHING_KEY, currentSessionBank, isCurrentSessionDpp,
   loadSession, newSessionId, resetStateForNewSession, resetTeachingStatuses,
   saveSession, type SessionInfoLocal } from "@/lib/session";
-import { LEVEL_PRESET, allocate, type LevelKey } from "@/lib/getPlan";
+import { LEVEL_PRESET, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
+import { cleanDraft, draftToQuestion, isRataOrDuplicate, loadPhotoRecords,
+  normName, savePhotoRecord, touchRefillTry, HYBRID_LEVELS,
+  type AiDraft, type PhotoRecord } from "@/lib/hybrid";
 import { rotateDirections } from "@/lib/direction";
 import dynamic from "next/dynamic";
 import type { SessionInfo } from "@/lib/db";
@@ -536,6 +539,150 @@ export default function Home() {
   }
 
 
+
+  // HYBRID MODEL (Manish order 20 Dec 2026): photo peeche AI se padhi
+  // jaye, sab level ke naye sawal check pass karke bank me judein.
+  // DPP hamesha bank se turant — ye kaam DPP ko kabhi roke nahi.
+  // AI fail/limit ho to photo feedback se team tak jaati hi hai.
+  const hybridMetaFor = (cls: number, chapterName: string, subTopicName: string) => {
+    const match = matchTeachingTopic(cls, chapterName);
+    const subMatch = match && subTopicName
+      ? matchTeachingSubTopic(match.chapter, subTopicName) : null;
+    const topic = match?.chapter.topics.find((t) => t.id === subMatch?.topicId);
+    return {
+      chapterId: match?.chapter.id ?? `photo-chapter:${normName(chapterName)}`,
+      topicId: subMatch?.topicId
+        ?? (subTopicName ? `photo-sub:${normName(subTopicName)}`
+          : match?.chapter.topics[0]?.id ?? `photo-sub:${normName(chapterName)}`),
+      layer: (topic?.layer === "enrichment" ? "enrichment" : "bihar_board") as Question["layer"],
+    };
+  };
+  const addHybridDrafts = (drafts: AiDraft[], meta: ReturnType<typeof hybridMetaFor>,
+    cls: number, chapterName: string, subTopicName: string) => {
+    const pool = state.bank.map((q) => ({ textHi: q.textHi, topicId: q.topicId,
+      fingerprint: q.fingerprint, structuralKey: q.structuralKey }));
+    const fresh: Question[] = [];
+    for (const d of drafts) {
+      // Sakht darwaza: digit-badla rata / duplicate bank me kabhi nahi.
+      if (isRataOrDuplicate(d, meta.topicId, [...pool,
+        ...fresh.map((q) => ({ textHi: q.textHi, topicId: q.topicId,
+          fingerprint: q.fingerprint, structuralKey: q.structuralKey }))])) continue;
+      fresh.push(draftToQuestion(d, { ...meta, classNo: cls, chapterName, subTopicName },
+        fresh.length));
+    }
+    if (fresh.length) update((st) => {
+      const have = new Set(st.bank.map((q) => q.fingerprint));
+      st.bank.push(...fresh.filter((q) => !have.has(q.fingerprint)));
+      return st;
+    });
+    return fresh;
+  };
+  const callHybrid = async (body: Record<string, unknown>) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 90000);
+    try {
+      const res = await fetch("/api/hybrid", { method: "POST", signal: ctrl.signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return await res.json().catch(() => ({ ok: false }));
+    } finally { clearTimeout(timer); }
+  };
+  const avoidTextsFor = (chapterName: string, subTopicName: string) =>
+    state.bank.filter((q) => normName(q.hybridChapterName ?? "") === normName(chapterName)
+      && (!subTopicName || normName(q.hybridSubTopicName ?? "") === normName(subTopicName)))
+      .slice(-40).map((q) => q.textHi);
+  const unusedHybridCount = (rec: PhotoRecord, level: LevelKey, extra: Question[] = [], excludeIds: Set<string> = new Set()) => {
+    const usedIds = new Set(currentSessionBank(state.bank, state.dpps, sessionInfo.id)
+      .map((q) => q.id));
+    return [...state.bank, ...extra].filter((q) => q.source === "gemini"
+      && q.status === "approved" && q.hybridLevel === level
+      && q.hybridClassNo === rec.classNo
+      && normName(q.hybridChapterName ?? "") === normName(rec.chapterName)
+      && normName(q.hybridSubTopicName ?? "") === normName(rec.subTopicName)
+      && !usedIds.has(q.id) && !excludeIds.has(q.id)).length;
+  };
+  // Sawal kam hon to peeche refill — pehle AI, fail ho to team ko khabar
+  // (feedback), DPP bank se banta rahe. Ek record ek baar, throttle ke saath.
+  const refillRunning = useRef(false);
+  const maybeRefill = async (rec: PhotoRecord, extra: Question[] = [], excludeIds: Set<string> = new Set()) => {
+    if (refillRunning.current) return;
+    const want: Partial<Record<LevelKey, number>> = {};
+    for (const lv of HYBRID_LEVELS) {
+      const left = unusedHybridCount(rec, lv, extra, excludeIds);
+      const lastTry = rec.lastRefillTry?.[lv] ?? 0;
+      if (left < 3 && Date.now() - lastTry > 6 * 3600 * 1000) want[lv] = 6 - left;
+    }
+    if (!Object.keys(want).length) return;
+    refillRunning.current = true;
+    for (const lv of Object.keys(want) as LevelKey[]) touchRefillTry(rec.id, lv);
+    try {
+      const data = await callHybrid({ mode: "refill", classNo: rec.classNo,
+        chapterName: rec.chapterName, subTopicName: rec.subTopicName,
+        note: rec.note, levels: want,
+        avoidTexts: avoidTextsFor(rec.chapterName, rec.subTopicName) });
+      const drafts = (Array.isArray(data?.questions) ? data.questions : [])
+        .map(cleanDraft).filter(Boolean) as AiDraft[];
+      const meta = hybridMetaFor(rec.classNo, rec.chapterName, rec.subTopicName);
+      const added = data?.ok ? addHybridDrafts(drafts, meta, rec.classNo,
+        rec.chapterName, rec.subTopicName) : [];
+      if (!added.length) {
+        // AI na kar paya — team tak khabar, user ko rukawat nahi.
+        try {
+          const fb = await import("@/lib/feedback");
+          await fb.submitFeedback({ name: "Hybrid refill", type: "problem",
+            message: `Hybrid refill fail — Class ${rec.classNo} | ${rec.chapterName}`
+              + `${rec.subTopicName ? ` — ${rec.subTopicName}` : ""} | level: ${Object.keys(want).join(",")}`
+              + ` | Photo path: feedback-images/${rec.photoPath}`,
+            page: "Teaching", chapter: rec.chapterName, level: "hybrid-refill" });
+        } catch { /* khabar na jaye to bhi DPP chalega */ }
+      }
+    } catch { /* peeche ka kaam — DPP kabhi na ruke */ }
+    refillRunning.current = false;
+  };
+  const onPhotoHybrid = async (p: { chapterName: string; subTopicName: string;
+    note: string; dataUrl: string; photoPath: string }): Promise<string> => {
+    const cls = progressClass;
+    if (!p.chapterName) return L(
+      "✓ Photo received and reached the team. Next time choose the topic/sub-topic too — then questions will be made from the photo and added to the bank. DPP will keep coming from the bank.",
+      "✓ Photo mil gayi aur team tak pahunch gayi. Agli baar topic/sub-topic bhi chuno — tab photo se sawal bankar bank me judenge. DPP bank se banta rahega.");
+    const rec: PhotoRecord = { id: uid("photo"), classNo: cls,
+      chapterName: p.chapterName, subTopicName: p.subTopicName,
+      chapterId: "", topicId: "", note: p.note, photoPath: p.photoPath,
+      createdAt: new Date().toISOString() };
+    const meta = hybridMetaFor(cls, p.chapterName, p.subTopicName);
+    rec.chapterId = meta.chapterId; rec.topicId = meta.topicId;
+    savePhotoRecord(rec); // record bache — dobara photo nahi bhejni padegi
+    try {
+      const [head, data] = p.dataUrl.split(",");
+      const mimeType = head.match(/data:(image\/[a-z]+)/)?.[1] ?? "image/jpeg";
+      const result = await callHybrid({ mode: "photo", classNo: cls,
+        chapterName: p.chapterName, subTopicName: p.subTopicName, note: p.note,
+        image: { mimeType, data },
+        avoidTexts: avoidTextsFor(p.chapterName, p.subTopicName) });
+      const drafts = (Array.isArray(result?.questions) ? result.questions : [])
+        .map(cleanDraft).filter(Boolean) as AiDraft[];
+      const added = result?.ok
+        ? addHybridDrafts(drafts, meta, cls, p.chapterName, p.subTopicName) : [];
+      if (added.length) {
+        const per = HYBRID_LEVELS.map((lv) =>
+          `${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv]} ${added.filter((q) => q.hybridLevel === lv).length}`).join(" · ");
+        // Kisi level me kam jude hon to peeche refill ki koshish bhi ho.
+        void maybeRefill(rec, added);
+        return L(`✓ Photo received. ${added.length} new questions added to the bank (${per}). They will come in the next DPPs — no need to send this photo again.`,
+          `✓ Photo mil gayi. ${added.length} naye sawal bank me jud gaye (${per}). Agle DPP me aayenge — ye photo dobara bhejne ki zaroorat nahi.`);
+      }
+    } catch { /* neeche wala saaf message jayega */ }
+    return L("✓ Photo received and reached the team. Questions could not be made from it right now — DPP will keep coming from the bank, and the team will add questions from your photo.",
+      "✓ Photo mil gayi aur team tak pahunch gayi. Abhi isse sawal nahi ban paye — DPP bank se banta rahega, aur team tumhari photo se sawal jod degi.");
+  };
+  // Get ko batao kin chapter/sub-topic ke photo-sawal bank me hain.
+  const photoBankChapters = [...new Set(state.bank
+    .filter((q) => q.source === "gemini" && q.hybridClassNo === builderClass
+      && q.hybridChapterName).map((q) => normName(q.hybridChapterName!)))];
+  const photoBankSubs = [...new Set(state.bank
+    .filter((q) => q.source === "gemini" && q.hybridClassNo === builderClass
+      && q.hybridChapterName && q.hybridSubTopicName)
+    .map((q) => `${normName(q.hybridChapterName!)}|${normName(q.hybridSubTopicName!)}`))];
+
   // GET percentage plan (Manish order 20 Dec 2026): Teaching ke topic khud
   // aate hain, har topic ka % aur level ka % teacher deta hai. Har
   // topic+level hisse ke sawal alag bante hain, bank aage badhta jata hai
@@ -546,7 +693,8 @@ export default function Home() {
     // Class mixing kabhi nahi: segment ka chapter chuni hui class ka
     // na ho to DPP nahi banega, saaf message milega.
     const wrongClass = segments.find((seg) =>
-      (chapterById(seg.chapterId)?.classNo ?? builderClass) !== builderClass);
+      !seg.chapterId.startsWith("photo-chapter:")
+      && (chapterById(seg.chapterId)?.classNo ?? builderClass) !== builderClass);
     if (wrongClass) {
       setMsg(L(`"${wrongClass.chapterName}" is not a Class ${builderClass} chapter — DPP was not made. Choose the right class first.`,
         `"${wrongClass.chapterName}" Class ${builderClass} ka chapter nahi hai — DPP nahi bana. Pehle sahi class chuno.`));
@@ -595,27 +743,57 @@ export default function Home() {
           : undefined) };
     try {
       const fresh: Question[] = [];
+      // Hybrid: DPP pehle bank se — photo wale check-pass sawal jo is
+      // session me use nahi hue, wahi pehle aayein. Baaki template se.
+      const usedThisSession = new Set(sessionBank().map((q) => q.id));
+      const pickedIds = new Set<string>();
       for (let i = 0; i < flat.length; i++) {
         const { seg, sub, lv } = flat[i];
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
-        const res = await fetch("/api/generate", { method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chapterIds: [seg.chapterId],
-            topicIds: sub ? [sub.topicId] : undefined,
-            config: { ...effConfig, count: lv.count, mcqCount: Math.min(lv.count, mcqAlloc[i]),
-              distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
-            bank: [...sessionBank(), ...fresh].map((q) => ({ id: q.id, textHi: q.textHi,
-              topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
-        if (!res.ok) throw new Error(`Server jawab nahi de raha (${res.status})`);
-        const data = await res.json();
-        const got: Question[] = (data.questions ?? []).filter((q: Question) => q.status === "approved");
+        const bankPool = state.bank.filter((q) => q.source === "gemini"
+          && q.status === "approved" && q.hybridLevel === lv.key
+          && q.hybridClassNo === builderClass
+          && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
+          && (q.chapterId === seg.chapterId
+            || normName(q.hybridChapterName ?? "") === normName(seg.chapterName))
+          && (!sub || q.topicId === sub.topicId
+            || normName(q.hybridSubTopicName ?? "") === normName(sub.subName)));
+        // MCQ hisaab pehle bank se, phir subjective — kul hisaab pakka.
+        const mcqWant = Math.min(lv.count, mcqAlloc[i]);
+        const fromBank = [
+          ...bankPool.filter((q) => q.type === "mcq").slice(0, mcqWant),
+          ...bankPool.filter((q) => q.type !== "mcq").slice(0, lv.count - mcqWant),
+        ].slice(0, lv.count);
+        // Bank me ek prakar kam ho to dusra prakar zyada mat lo —
+        // MCQ/subjective kul hisaab teacher ka command hai.
+        const bankMcq = fromBank.filter((q) => q.type === "mcq").length;
+        const need = lv.count - fromBank.length;
+        const needMcq = mcqWant - bankMcq;
+        let got: Question[] = [...fromBank];
+        if (need > 0 && !seg.chapterId.startsWith("photo-chapter:")
+          && !(sub && sub.topicId.startsWith("photo-sub:"))) {
+          const res = await fetch("/api/generate", { method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chapterIds: [seg.chapterId],
+              topicIds: sub ? [sub.topicId] : undefined,
+              config: { ...effConfig, count: need, mcqCount: Math.min(need, Math.max(0, needMcq)),
+                distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
+              bank: [...sessionBank(), ...fresh, ...fromBank].map((q) => ({ id: q.id, textHi: q.textHi,
+                topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
+          if (!res.ok) throw new Error(`Server jawab nahi de raha (${res.status})`);
+          const data = await res.json();
+          got = [...fromBank,
+            ...(data.questions ?? []).filter((q: Question) => q.status === "approved")];
+        }
         if (got.length < lv.count) {
           setMsg(L(`Only ${got.length} of ${lv.count} new ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} questions could be made for "${partName}" — no DPP was created and old questions were not repeated. Try fewer questions or change the percentage.`,
             `"${partName}" ke ${lv.key} level ke sirf ${got.length}/${lv.count} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Sawal kam rakho ya percentage badlo.`));
           window.scrollTo({ top: 0 });
           setBusy(false); setGenBusy(false); return;
         }
-        fresh.push(...got.slice(0, lv.count));
+        const taken = got.slice(0, lv.count);
+        taken.forEach((q) => pickedIds.add(q.id));
+        fresh.push(...taken);
       }
       const mcqMade = fresh.filter((q) => q.type === "mcq").length;
       const subjectiveMade = fresh.length - mcqMade;
@@ -650,7 +828,8 @@ export default function Home() {
         questionIds: approved.map((q) => q.id), scheduledFor: new Date().toISOString().slice(0, 10),
         published: false, createdAt: new Date().toISOString(), config: effConfig };
       update((st) => {
-        st.bank.push(...approved);
+        const haveIds = new Set(st.bank.map((q) => q.id));
+        st.bank.push(...approved.filter((q) => !haveIds.has(q.id)));
         st.dpps.push(newDpp);
         st.bank = st.bank.map((q) => approved.some((a) => a.id === q.id)
           ? { ...q, status: "used" as QuestionStatus, usedInDppIds: [...q.usedInDppIds, newDpp.id] } : q);
@@ -668,6 +847,11 @@ export default function Home() {
       setPrintDppId(newDpp.id); setJustGeneratedId(newDpp.id);
       setLastMade({ dpp: newDpp, questions: approved, chapterId: chapterIds[0], level: "Teacher % plan" });
       setTab("download"); window.scrollTo({ top: 0 });
+      // Hybrid refill peeche: is class ke photo-record me sawal kam hon
+      // to AI bank bhare — DPP ban chuka hai, user ko intezaar nahi.
+      const rec = loadPhotoRecords().find((r) => r.classNo === builderClass
+        && segments.some((seg) => normName(seg.chapterName) === normName(r.chapterName)));
+      if (rec) void maybeRefill(rec, [], new Set(approved.map((q) => q.id)));
     } catch (e) {
       setMsg(friendlyError(e)); window.scrollTo({ top: 0 });
     }
@@ -1155,7 +1339,7 @@ export default function Home() {
             </select></label>
           <SessionSection lang={lang} sessionName={sessionInfo.name}
             onSessionName={setSessionName} onReset={resetSession} />
-          <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass} />
+          <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass} onPhotoHybrid={onPhotoHybrid} />
         </section>
       )}
 
@@ -1186,6 +1370,7 @@ export default function Home() {
             paperType={paperType} onPaperType={setPaperType}
             qLang={qLang} onQLang={setQLang}
             busy={busy} onGoTeaching={() => setTab("progress")}
+            photoChapters={photoBankChapters} photoSubs={photoBankSubs}
             onGenerate={generatePercentage} />
           <details className="rounded-xl border p-3" style={{ borderColor: "#DCE6F5" }}>
             <summary className="cursor-pointer font-black text-brand">{L("Your logo, watermark and institute name","Apna logo, watermark aur institute ka naam")}</summary>

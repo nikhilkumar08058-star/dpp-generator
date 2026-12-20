@@ -69,9 +69,13 @@ async function compressPhoto(file: File): Promise<{ dataUrl: string; blob: Blob 
   }
 }
 
-export function TeachingSection({ lang, cls }: {
+export function TeachingSection({ lang, cls, onPhotoHybrid }: {
   lang: Lang;
   cls: number;
+  // Hybrid: photo ke baad peeche AI sawal bank me jodega; jawab me
+  // user ko dikhane wali saaf line milegi. DPP is par kabhi atke nahi.
+  onPhotoHybrid?: (p: { chapterName: string; subTopicName: string;
+    note: string; dataUrl: string; photoPath: string }) => Promise<string>;
 }) {
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
   const [byClass, setByClass] = useState<ByClass>({});
@@ -160,11 +164,26 @@ export function TeachingSection({ lang, cls }: {
         chapter: photoFor || `Class ${cls}`,
         level: "photo",
       });
+      const sentDataUrl = photo.dataUrl;
+      const sentPath = uploadedPathRef.current;
+      const sentFor = photoFor;
+      const sentNote = photoNote.trim();
       setPhoto(null);
       setPhotoNote("");
       uploadedPathRef.current = "";
-      setPhotoMsg({ ok: true, text: L("✓ Photo sent. It has reached the team.",
-        "✓ Photo bhej diya gaya. Team tak pahunch gaya hai.") });
+      setPhotoMsg({ ok: true, text: L("✓ Photo received. Questions from this photo are being added to the bank…",
+        "✓ Photo mil gayi. Is photo se sawal bank me jud rahe hain…") });
+      // Hybrid peeche chale — DPP banana is par kabhi atke nahi.
+      if (onPhotoHybrid) {
+        const [chapterName, ...rest] = sentFor.split(" — ");
+        onPhotoHybrid({ chapterName: (chapterName ?? "").trim(),
+          subTopicName: rest.join(" — ").trim(), note: sentNote,
+          dataUrl: sentDataUrl, photoPath: sentPath })
+          .then((line) => setPhotoMsg({ ok: true, text: line }))
+          .catch(() => setPhotoMsg({ ok: true, text: L(
+            "✓ Photo received and reached the team. DPP will keep coming from the bank.",
+            "✓ Photo mil gayi aur team tak pahunch gayi. DPP bank se banta rahega.") }));
+      }
     } catch {
       // Preview yahi rahega — teacher dobara Bhejo daba sakta hai.
       setPhotoMsg({ ok: false, text: L("Photo could not be sent. Check internet and tap Send again — your photo is still here.",
