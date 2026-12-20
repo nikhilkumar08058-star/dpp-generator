@@ -51,8 +51,11 @@ for (const shart of ['स्थायी (permanent) primary शर्त', 'प
   'कम से कम एक बार DPP bank में आ जाए', 'सीधा copy बिल्कुल नहीं, हल्का बदलाव ज़रूर हो',
   'पूरी exercise धीरे-धीरे एक बार cover', 'वे सब के सब एक बार हो जाने चाहिए',
   'कोई exercise सवाल छूटे नहीं', 'उसी topic से धीरे-धीरे नए angle वाले सवाल बनते रहें',
-  'ADVANCE और OLYMPIAD में exercise के सवाल modify करके नहीं',
-  'अलग सोच-buildup वाले नए सवाल'])
+  'Exercise के सवाल सिर्फ BASIC और MODERATE में ही आएँगे',
+  'exercise के सवाल खत्म हो जाएँ, तो AI खुद नए सवाल बनाए',
+  'ADVANCE और OLYMPIAD में AI अच्छे tricky सोच-buildup सवाल generate करे',
+  'हमेशा ध्यान रहे कि paper किस class के लिए तैयार हो रहा है',
+  'tricky सोच-buildup सवाल'])
   assert(hybridRoute.includes(shart), `AI prompt shart: ${shart}`);
 
 console.log('count-prompt-test: PASS (50 ka hisaab 50, level tag hata, AI shartein pakki)');
