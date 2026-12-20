@@ -637,7 +637,7 @@ export default function Home() {
                 {L("Login (to save your record)","Login (record bachane ke liye)")}</button>}
             </>}
             {session && <>
-              <span className="badge bg-white/20 text-white">{role === "teacher" ? tr(lang, "teacher") : tr(lang, "student")} · {session.displayName}</span>
+              <span className="badge bg-white/20 text-white">{role === "teacher" ? `${tr(lang, "teacher")} · Aniket Sir` : `${tr(lang, "student")}${session.displayName && !session.displayName.includes("@") ? ` · ${session.displayName}` : ""}`}</span>
               <button className="btn-ghost" onClick={async () => { await (await loadDb()).signOut(); }}>{L("Logout","Logout")}</button>
             </>}
             <button className="btn-ghost" onClick={() => setLang(lang === "en" ? "wa" : "en")}>{lang === "en" ? "WhatsApp Hindi" : "English"}</button>

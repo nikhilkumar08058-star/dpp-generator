@@ -69,12 +69,12 @@ export async function currentSession(): Promise<SessionInfo | null> {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return null;
   let role: Role = "student";
-  let displayName = (user.user_metadata?.display_name as string) || user.email || "";
+  let displayName = (user.user_metadata?.display_name as string) || "";
   const { data: profile } = await sb
     .from("profiles").select("role, display_name").eq("id", user.id).maybeSingle();
   if (profile) {
     role = profile.role as Role;
-    if (profile.display_name) displayName = profile.display_name;
+    if (profile.display_name && !String(profile.display_name).includes("@")) displayName = profile.display_name;
   }
   // Graceful fallback if the auth patch has not been run yet: profile row may
   // be missing; role then stays student (safe default, never teacher).
