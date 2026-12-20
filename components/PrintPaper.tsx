@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
-import { commonMistake } from "@/lib/mistake";
-import { formatPaperDate, paperNumberLabel, type PaperOptions } from "@/lib/pdf";
-// Print-ready paper + separate answer key. Saaf header: upar bada
-// institute naam (rang logo ke mukhya rang se), neeche chhoti
-// Class/Chapter/Level line, logo bada kone me, watermark halka peeche.
+import { answerKeyHeading, footerName, headerParts, type PaperOptions } from "@/lib/pdf";
+// Print-ready paper + separate answer key. Manish template (20 Dec):
+// header white, logo naam ke bagal halka, saari jaankari line ke upar,
+// chapter ek baar bada, watermark me halka institute naam.
 // Header English; sawal teacher ki bhasha me.
 export function PrintPaper({ title, questions, answerKey = false, options = {} }: {
   title: string; questions: Question[]; answerKey?: boolean; options?: PaperOptions;
@@ -24,51 +23,64 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
   const nameColor = options.instituteColor || logoColor || NAVY;
   const nameText = options.instituteName?.trim() || "STUDY POINT";
   const nameSize = nameText.length > 30 ? 23 : nameText.length > 22 ? 27 : 34;
+  const { prominent, small } = headerParts(title, answerKey,
+    { ...options, questionCount: questions.length });
+  // Answer Key plain paper (Manish 20 Dec): sirf pehchan line, phir
+  // MCQ = number + sahi option, subjective = number + jawab.
+  // Na sawal, na hal, na logo/watermark/footer sajawat.
+  if (answerKey) {
+    return (
+      <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6">
+        <div style={{ fontSize: 18, fontWeight: 800, color: "#000" }}>{answerKeyHeading(title, options)}</div>
+        <div style={{ height: 1, background: "#999", margin: "8px 0 14px" }} />
+        {questions.map((q, i) => {
+          const idx = q.type === "mcq" && q.options ? q.options.indexOf(q.answer) : -1;
+          return (
+            <p key={q.id} style={{ marginBottom: 10 }}>
+              <strong>{i + 1}.</strong> {q.type === "mcq" && idx >= 0 ? `(${"abcd"[idx]})` : q.answer}
+            </p>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6">
-      {options.watermark?.trim() && (
-        <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
-          <div style={{ transform: "rotate(-30deg)", fontSize: 48, fontWeight: 900, color: "rgba(10,46,110,0.06)", whiteSpace: "nowrap" }}>
-            {options.watermark.trim()}
+      {/* Watermark: institute naam ka text, ekdum halka (logo nahi). */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+        <div style={{ transform: "rotate(-30deg)", fontSize: 52, fontWeight: 900, letterSpacing: 2, color: "rgba(30,64,120,0.055)", whiteSpace: "nowrap" }}>
+          {options.watermark?.trim() || footerName(options)}
+        </div>
+      </div>
+      {/* Saari jaankari header ke upar; line ke neeche seedha sawal. */}
+      <div style={{ textAlign: "center", background: "#ffffff" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
+          {options.logoDataUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={options.logoDataUrl} alt="" style={{ height: 54, width: 54, objectFit: "contain", opacity: 0.38, flex: "none" }} />
+          )}
+          <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "2px 0" }}>
+            <span style={{ color: nameColor, fontSize: nameSize, fontWeight: 900, letterSpacing: 2, lineHeight: 1.3 }}>
+              {nameText}
+            </span>
+            {!options.instituteName?.trim() && (
+              <span style={{ color: logoColor || options.instituteColor || "#B8860B", fontSize: 14, fontWeight: 800, letterSpacing: 4 }}> AKBARNAGAR</span>
+            )}
           </div>
         </div>
-      )}
-      {options.logoDataUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={options.logoDataUrl} alt="Institute logo"
-          style={{ position: "absolute", left: 16, top: 16, height: 72, maxWidth: 132, objectFit: "contain" }} />
-      )}
-      <div style={{ textAlign: "center", minHeight: options.logoDataUrl ? 78 : undefined,
-        padding: options.logoDataUrl ? "6px 140px 20px" : "6px 0 2px",
-        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        <span style={{ color: nameColor, fontSize: nameSize, fontWeight: 900, letterSpacing: 2, lineHeight: 1.3 }}>
-          {nameText}
-        </span>
-        {!options.instituteName?.trim() && (
-          <span style={{ color: logoColor || options.instituteColor || "#B8860B", fontSize: 14, fontWeight: 800, letterSpacing: 4 }}> AKBARNAGAR</span>
+        <div style={{ fontSize: 23, fontWeight: 900, color: "#1e3a5f", marginTop: 6, lineHeight: 1.25 }}>{prominent}</div>
+        <p style={{ color: "#334155", fontSize: 14, fontWeight: 700, marginTop: 4 }}>{small.join(" · ")}</p>
+        {isTest && !answerKey && (
+          <>
+            <div className="mt-2 flex justify-between font-bold">
+              <span>Maximum Marks: {options.testMarks ?? ""}</span>
+              <span>Time: {options.testMinutes ?? ""} minutes</span>
+            </div>
+            <p className="mt-1 text-left">Name: ______________________ &nbsp;&nbsp; Class: {options.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</p>
+          </>
         )}
+        <div className="print-rule" style={{ margin: "10px 0 16px", height: 2, background: "#2f6fd0" }} />
       </div>
-      <div className="print-rule" style={{ margin: "8px 0 10px",
-        background: `linear-gradient(to right, ${nameColor} 65%, #FFD93D 65%)` }} />
-      <p className="mb-3 text-center" style={{ color: "#334155", fontSize: 14, fontWeight: 700 }}>
-        {[paperNumberLabel(options, answerKey),
-          options.sessionName?.trim() ? `Session: ${options.sessionName.trim()}` : "",
-          options.classNo ? `Class ${options.classNo}` : "", "Subject: Maths",
-          options.chapterLabel ? `Chapter: ${options.chapterLabel}` : title,
-          options.levelLabel ? `Level: ${options.levelLabel}` : "",
-          `${questions.length} Questions`,
-          formatPaperDate(options.paperDate) ? `Date: ${formatPaperDate(options.paperDate)}` : ""].filter(Boolean).join(" · ")}
-      </p>
-      {isTest && !answerKey && (
-        <>
-          <div className="mb-2 flex justify-between font-bold">
-            <span>Maximum Marks: {options.testMarks ?? ""}</span>
-            {formatPaperDate(options.paperDate) && <span>Date: {formatPaperDate(options.paperDate)}</span>}
-            <span>Time: {options.testMinutes ?? ""} minutes</span>
-          </div>
-          <p className="mb-4">Name: ______________________ &nbsp;&nbsp; Class: {options.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</p>
-        </>
-      )}
       {questions.map((q, i) => (
         <div key={q.id} className="print-q">
           <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
@@ -79,16 +91,12 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
           {q.type === "mcq" && q.options && (
             <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">{"(abcd)"[j] ?? j + 1} {o}</span>)}</p>
           )}
-          {answerKey && (
-            <div className="ml-6 mt-1">
-              <p><strong>Answer:{q.type === "mcq" && q.options && q.options.indexOf(q.answer) >= 0
-                ? ` (${"abcd"[q.options.indexOf(q.answer)]})` : ""}</strong> {q.answer}</p>
-              <p>{en && q.solutionEn ? q.solutionEn : q.solutionHi}</p>
-              <p style={{ color: "#8a5a00" }}>{commonMistake(q)}</p>
-            </div>
-          )}
         </div>
       ))}
+      <div style={{ marginTop: 28, textAlign: "center", fontSize: 11, letterSpacing: 1.5,
+        color: "rgba(30,64,120,0.42)", fontWeight: 600 }}>
+        {footerName(options)}
+      </div>
     </div>
   );
 }

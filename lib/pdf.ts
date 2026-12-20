@@ -6,7 +6,6 @@
 // into a jsPDF file. Works the same on phone and desktop; the downloaded
 // file is a normal PDF that can be shared on WhatsApp / printed anywhere.
 import type { Question } from "./types";
-import { commonMistake } from "./mistake";
 import { extractLogoColor, NAVY } from "./logoColor";
 
 const esc = (s: string) =>
@@ -50,52 +49,105 @@ export const paperNumberLabel = (opts: PaperOptions = {}, answerKey = false): st
     : isTest ? "Test Paper" : "DPP";
   return [main, chapter, kind].filter(Boolean).join(" · ");
 };
+// Footer har page par ekdum halka: institute naam + page number.
+// Rang itna halka ki printing ink kam lage, par padha ja sake.
+export const footerName = (opts: PaperOptions = {}): string =>
+  opts.instituteName?.trim() || "Study Point Akbarnagar";
+function footerHtml(pageNo: number, answerKey: boolean, opts: PaperOptions = {}): string {
+  // Answer Key plain paper (Manish 20 Dec): koi branding/footer nahi,
+  // sirf halka page number.
+  if (answerKey) return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:24px;text-align:right;font-size:11px;color:#888;">${pageNo}</div>`;
+  const label = esc(footerName(opts));
+  return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:24px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:rgba(30,64,120,0.42);font-weight:600;">
+    <span style="flex:1;"></span><span>${label}</span><span style="flex:1;text-align:right;">${pageNo}</span></div>`;
+}
+// Header ki jaankari ek jagah tay: chapter naam SIRF EK baar, badi
+// prominent line me chapter + uska DPP number (ek nazar me pakda jaye).
+// Baaki jaankari chhoti line me. Dono header ke UPAR (line se pehle).
+export function headerParts(title: string, answerKey: boolean, opts: PaperOptions = {}) {
+  const isTest = opts.paperType === "test";
+  const chapter = (opts.chapterName?.trim() || opts.chapterLabel?.trim() || title.trim());
+  const kind = answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key`
+    : isTest ? "Test Paper" : "";
+  const chapterPart = !isTest && opts.chapterNumber
+    ? `${chapter} · DPP ${opts.chapterNumber}` : chapter;
+  const prominent = [chapterPart, kind].filter(Boolean).join(" · ");
+  const main = opts.paperNumber
+    ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : (isTest ? "" : "DPP");
+  const small = [main,
+    opts.classNo ? `Class ${opts.classNo}` : "", "Subject: Maths",
+    opts.sessionName?.trim() ? `Session: ${opts.sessionName.trim()}` : "",
+    opts.levelLabel ? `Level: ${opts.levelLabel}` : "",
+    opts.questionCount ? `${opts.questionCount} Questions` : "",
+    formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : "",
+  ].filter(Boolean);
+  return { prominent, small };
+}
+// Answer Key ki pehchan wali ek plain line — teacher ko pata chale
+// kaun se paper ki key hai. Iske alawa koi sajawat nahi.
+export function answerKeyHeading(title: string, opts: PaperOptions = {}): string {
+  const isTest = opts.paperType === "test";
+  const chapter = opts.chapterName?.trim() || opts.chapterLabel?.trim() || title.trim();
+  const parts = ["Answer Key",
+    opts.paperNumber ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : "",
+    !isTest && chapter && opts.chapterNumber ? `${chapter} DPP ${opts.chapterNumber}` : chapter,
+    opts.classNo ? `Class ${opts.classNo}` : "",
+    formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : "",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
 function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {
+  // Answer Key plain paper hai (Manish 20 Dec): logo/watermark/header
+  // sajawat kuch nahi, sirf ek pehchan line, phir seedha jawab.
+  if (answerKey) return `<div style="background:#ffffff;">
+    <div style="font-size:18px;font-weight:800;color:#000;">${esc(answerKeyHeading(title, opts))}</div>
+    <div style="height:1px;background:#999;margin:8px 0 14px;"></div></div>`;
   const isTest = opts.paperType === "test";
   const custom = opts.instituteName?.trim();
   const name = esc(custom || "STUDY POINT");
-  // Naam ka rang logo ke mukhya rang se; logo na ho to purana navy.
   const nameColor = opts.instituteColor || NAVY;
   const place = custom ? "" :
     ` <span style="color:${opts.instituteColor || "#B8860B"};font-size:14px;font-weight:800;letter-spacing:4px;">AKBARNAGAR</span>`;
-  // Logo thoda bada (72px), bayein kone me upar.
+  // Manish (20 Dec): logo watermark me NAHI — naam ke bagal me, par
+  // ekdum halka print (footer jaisa) taaki ink kam lage.
   const logo = opts.logoDataUrl
-    ? `<img src="${opts.logoDataUrl}" style="position:absolute;left:0;top:0;height:72px;max-width:132px;object-fit:contain;" />` : "";
-  // Lamba institute naam bhi kata na dikhe — lambai par font chhota.
+    ? `<img src="${opts.logoDataUrl}" style="height:54px;width:54px;object-fit:contain;opacity:0.38;flex:none;" />` : "";
   const nameLen = (custom || "STUDY POINT").length;
   const nameSize = nameLen > 30 ? 23 : nameLen > 22 ? 27 : 34;
-  const smallLine = [paperNumberLabel(opts, answerKey),
-    opts.sessionName?.trim() ? `Session: ${esc(opts.sessionName.trim())}` : "",
-    opts.classNo ? `Class ${opts.classNo}` : "", "Subject: Maths",
-    opts.chapterLabel ? `Chapter: ${esc(opts.chapterLabel)}` : esc(title),
-    opts.levelLabel ? `Level: ${esc(opts.levelLabel)}` : "",
-    opts.questionCount ? `${opts.questionCount} Questions` : "",
-    formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : ""].filter(Boolean).join(" &nbsp;·&nbsp; ");
+  const { prominent, small } = headerParts(title, answerKey, opts);
   const meta = isTest && !answerKey
-    ? `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:8px;">
-         <span>Maximum Marks: ${opts.testMarks ?? ""}</span>${formatPaperDate(opts.paperDate) ? `<span>Date: ${formatPaperDate(opts.paperDate)}</span>` : ""}<span>Time: ${opts.testMinutes ?? ""} minutes</span></div>
-       <div style="text-align:left;font-size:14px;margin-bottom:12px;">Name: ______________________ &nbsp;&nbsp; Class: ${opts.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</div>`
+    ? `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-top:8px;">
+         <span>Maximum Marks: ${opts.testMarks ?? ""}</span><span>Time: ${opts.testMinutes ?? ""} minutes</span></div>
+       <div style="text-align:left;font-size:14px;margin-top:6px;">Name: ______________________ &nbsp;&nbsp; Class: ${opts.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</div>`
     : "";
-  // Saaf design: ek line institute naam, uske neeche ek chhoti line
-  // Class/Chapter/Level. Sawal ki jagah nahi khata.
+  // Saari jaankari header ke UPAR; patli line ke neeche seedha sawal.
   return `
-  <div style="position:relative;text-align:center;min-height:${opts.logoDataUrl ? 78 : 0}px;">
-    ${logo}
-    <div style="color:${nameColor};font-size:${nameSize}px;font-weight:900;letter-spacing:2px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px ${opts.logoDataUrl ? 140 : 0}px ${opts.logoDataUrl ? 20 : 2}px;">${name}${place}</div>
-    <div style="height:3px;border-radius:2px;background:linear-gradient(to right,${nameColor} 65%,#FFD93D 65%);margin:8px 0 10px;"></div>
-    <div style="font-size:14px;font-weight:700;color:#334155;margin-bottom:14px;">${smallLine}</div>
+  <div style="position:relative;text-align:center;background:#ffffff;">
+    <div style="display:flex;align-items:center;justify-content:center;gap:14px;">
+      ${logo}
+      <div style="color:${nameColor};font-size:${nameSize}px;font-weight:900;letter-spacing:2px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;">${name}${place}</div>
+    </div>
+    <div style="font-size:23px;font-weight:900;color:#1e3a5f;margin-top:6px;line-height:1.25;">${esc(prominent)}</div>
+    <div style="font-size:14px;font-weight:700;color:#334155;margin-top:4px;">${small.map(esc).join(" &nbsp;·&nbsp; ")}</div>
     ${meta}
+    <div style="height:2px;background:#2f6fd0;margin:10px 0 16px;"></div>
   </div>`;
 }
 function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOptions = {}): string {
+  // Answer Key (Manish 20 Dec): plain paper, sirf utna hi —
+  // MCQ me sawal number + sirf sahi option, subjective me sawal
+  // number + uske bagal me jawab. Na sawal, na hal, na kuch aur.
+  if (answerKey) {
+    const correctIdx = q.type === "mcq" && q.options ? q.options.indexOf(q.answer) : -1;
+    const ans = q.type === "mcq" && correctIdx >= 0
+      ? `(${"abcd"[correctIdx]})` : esc(q.answer);
+    return `<div style="margin-bottom:10px;"><strong>${i + 1}.</strong> ${ans}</div>`;
+  }
   const options = q.type === "mcq" && q.options
     ? `<div style="margin:4px 0 0 28px;">${q.options.map((o, j) =>
         `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${esc(o)}</span>`).join("")}</div>`
     : "";
-  const correctIdx = q.type === "mcq" && q.options ? q.options.indexOf(q.answer) : -1;
-  const key = answerKey
-    ? `<div style="margin:4px 0 0 28px;"><div><strong>Answer:${correctIdx >= 0 ? ` (${"abcd"[correctIdx]})` : ""}</strong> ${esc(q.answer)}</div><div>${esc(opts.language === "en" && q.solutionEn ? q.solutionEn : q.solutionHi)}</div><div style="color:#8a5a00;">${esc(commonMistake(q))}</div></div>`
-    : "";
+  const key = "";
   // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
   const marksTag = opts.paperType === "test" && q.marks
     ? `<span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
@@ -146,7 +198,7 @@ async function buildOnce(args: {
 
     // 6px safety buffer: rounding/font ka chhota farak page ko A4 se
     // lamba na kare, warna aakhiri sawal kat/stretch hoga.
-    const limit = CONTENT_H - 6;
+    const limit = CONTENT_H - 6 - 36; // neeche halke footer ki jagah
     // Teacher ne page ginti set ki hai to font/spacing ke kai hisaab
     // naap kar bilkul utne page wala chuno (padhne layak font 11px se
     // neeche kabhi nahi). Answer Key ki page ginti isse alag hai.
@@ -238,13 +290,17 @@ async function buildOnce(args: {
       page.style.cssText =
         `width:${PAGE_W}px;${longPage ? `min-height:${PAGE_H}px;` : `height:${PAGE_H}px;overflow:hidden;`}` +
         `padding:${PAD}px;box-sizing:border-box;background:#fff;`;
-      const wm = args.watermark?.trim()
-        ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
-             <div style="transform:rotate(-30deg);font-size:48px;font-weight:900;color:rgba(10,46,110,0.06);white-space:nowrap;">${esc(args.watermark.trim())}</div></div>` : "";
+      // Watermark me institute NAAM ka text (logo nahi — Manish 20 Dec),
+      // ekdum halka: footer jitna halka, jitna halka possible par dikhe.
+      const wmText = args.watermark?.trim() || footerName(args);
+      // Answer Key plain paper: watermark bilkul nahi.
+      const wm = answerKey ? "" : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;">
+             <div style="transform:rotate(-30deg);font-size:52px;font-weight:900;letter-spacing:2px;color:rgba(30,64,120,0.055);white-space:nowrap;">${esc(wmText)}</div></div>`;
       page.style.position = "relative";
       page.innerHTML = wm +
         (p === 0 ? headerHtml(title, answerKey, { ...args, questionCount: questions.length }) : "") +
-        pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("");
+        pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("") +
+        footerHtml(p + 1, answerKey, args);
       stage.appendChild(page);
       // Scale 1.5 (pehle 2): phone memory par halka, print ke liye kaafi
       // saaf (~150dpi). Scale 2 par bada canvas phone ko maar deta tha.
