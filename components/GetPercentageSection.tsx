@@ -30,8 +30,8 @@ export interface PercentageSegment {
 }
 
 const TEACHING_KEY = "dpp-teaching-my-topics-v1";
-const PLAN_KEY = "dpp-get-percentage-v5";
-const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2", "dpp-get-percentage-v3", "dpp-get-percentage-v4"];
+const PLAN_KEY = "dpp-get-percentage-v6";
+const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2", "dpp-get-percentage-v3", "dpp-get-percentage-v4", "dpp-get-percentage-v5"];
 const EMPTY_ENTRY: Entry = { pct: null, basic: null, moderate: null, advance: null, olympiad: null };
 const LEVEL_LABEL: Record<LevelKey, string> = {
   basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad",
@@ -44,7 +44,7 @@ export function GetPercentageSection(props: {
   paperType: "dpp" | "test"; onPaperType: (p: "dpp" | "test") => void;
   qLang: "hi" | "en"; onQLang: (l: "hi" | "en") => void;
   busy: boolean; onGoTeaching: () => void;
-  onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number, testPlan?: TestMarksPlan) => void;
+  onGenerate: (segments: PercentageSegment[], total: number, mcq: number, subjective: number, testPlan?: TestMarksPlan, paperDate?: string) => void;
 }) {
   const { lang, cls } = props;
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
@@ -58,6 +58,8 @@ export function GetPercentageSection(props: {
   const [marks, setMarks] = useState<{ two: number | null; three: number | null; five: number | null }>(
     { two: null, three: null, five: null });
   const [minutes, setMinutes] = useState<number | null>(null);
+  // Date teacher khud set karega — khaali aayega, aaj ki date apne se nahi.
+  const [paperDate, setPaperDate] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
 
@@ -83,14 +85,15 @@ export function GetPercentageSection(props: {
         if (x && typeof x === "object") { setPlan(x.byClass ?? {});
           if (x.split) setSplit({ mcq: x.split.mcq ?? null, subjective: x.split.subjective ?? null });
           if (x.marks) setMarks({ two: x.marks.two ?? null, three: x.marks.three ?? null, five: x.marks.five ?? null });
-          if (x.minutes != null) setMinutes(x.minutes); } }
+          if (x.minutes != null) setMinutes(x.minutes);
+          if (typeof x.paperDate === "string") setPaperDate(x.paperDate); } }
     } catch { /* khaali shuru */ }
     setLoaded(true);
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ byClass: plan, split, marks, minutes })); } catch { /* quota */ }
-  }, [plan, split, marks, minutes, loaded]);
+    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ byClass: plan, split, marks, minutes, paperDate })); } catch { /* quota */ }
+  }, [plan, split, marks, minutes, paperDate, loaded]);
 
   const cleanEntry = (raw?: Entry): Entry => !raw ? { ...EMPTY_ENTRY }
     : { pct: raw.pct ?? null, basic: raw.basic ?? null, moderate: raw.moderate ?? null,
@@ -257,7 +260,7 @@ export function GetPercentageSection(props: {
       }
     }
     setError("");
-    props.onGenerate(segments, safeCount, split.mcq, split.subjective, testPlan);
+    props.onGenerate(segments, safeCount, split.mcq, split.subjective, testPlan, paperDate || undefined);
   };
 
   const pctInput = (value: number | null, onChange: (n: number | null) => void, label: string) => (
@@ -509,6 +512,21 @@ export function GetPercentageSection(props: {
             <option value="hi">Hindi (हिंदी माध्यम)</option>
             <option value="en">English</option>
           </select></label>
+      </div>
+
+      <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#DCE6F5", background: "#fff" }}>
+        <label className="font-semibold">{L("6. Date (khud set karo)", "6. Date (khud set karo)")}
+          <input type="date" value={paperDate} aria-label={L("Date (khud set karo)", "Date (khud set karo)")}
+            className="input mt-1 text-lg font-black"
+            onChange={(e) => { setError(""); setPaperDate(e.target.value); }} />
+        </label>
+        <p className="mt-1 text-sm text-slate-600">{L(
+          "Date box is empty — set it yourself. It will print on the DPP / Test Paper and Answer Key. Leave it empty and no date will print; the paper will still be made.",
+          "Date ka box khaali hai — tum khud set karo. DPP / Test Paper aur Answer Key par wahi date chhapegi. Khaali chhod diya to date nahi chhapegi, paper phir bhi ban jayega.")}</p>
+        {paperDate && (
+          <button type="button" className="btn-ghost mt-2 px-4 py-2 font-black"
+            onClick={() => setPaperDate("")}>{L("Date hata do", "Date hata do")}</button>
+        )}
       </div>
 
       {props.paperType === "test" && (() => {

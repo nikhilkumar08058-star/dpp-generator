@@ -71,7 +71,7 @@ export default function Home() {
     chapterId: string; level: string; fallbackUrl?: string; fallbackName?: string;
     pdfInfo?: string; pdfError?: string; recordNote?: string } | null>(null);
   const flowUrlRef = useRef("");
-  const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number; mcq: number; subjective: number; testPlan?: TestMarksPlan } | null>(null);
+  const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number; mcq: number; subjective: number; testPlan?: TestMarksPlan; paperDate?: string } | null>(null);
   const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
   // Teacher controls (Talk Me demands): language, MCQ split, pages,
   // Test Paper, 50-50 mix, logo/watermark. Saved on this device.
@@ -439,7 +439,7 @@ export default function Home() {
   // topic+level hisse ke sawal alag bante hain, bank aage badhta jata hai
   // taaki ek DPP ke andar (aur purane record se) sawal repeat na ho.
   // Ek bhi hissa kam pade to poora DPP nahi banta — aadha paper kabhi nahi.
-  async function generatePercentage(segments: PercentageSegment[], total: number, mcq = 0, subjective = total, testPlan?: TestMarksPlan) {
+  async function generatePercentage(segments: PercentageSegment[], total: number, mcq = 0, subjective = total, testPlan?: TestMarksPlan, paperDate?: string) {
     if (!isTeacher || busy) return;
     if (mcq + subjective !== total) {
       setMsg(L(`MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. DPP nahi bana.`,
@@ -454,7 +454,7 @@ export default function Home() {
       }
     }
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
-    lastPlanRef.current = { segments, total, mcq, subjective, testPlan };
+    lastPlanRef.current = { segments, total, mcq, subjective, testPlan, paperDate };
     // Sub-topic plan hai to har sub-topic+level hissa alag, topicId ke saath
     // taaki sawal sirf usi sub-topic ke aayen; warna chapter+level hissa.
     const flat: { seg: PercentageSegment; sub?: PercentageSubSegment;
@@ -475,6 +475,7 @@ export default function Home() {
       testMinutes: paperType === "test" && testPlan ? testPlan.minutes : undefined,
       testSubjectiveMarks: paperType === "test" && testPlan
         ? { two: testPlan.two, three: testPlan.three, five: testPlan.five } : undefined,
+      paperDate: paperDate || undefined,
       targetPages: targetPages || undefined };
     try {
       const fresh: Question[] = [];
@@ -567,7 +568,8 @@ export default function Home() {
     // Paper ka prakar/marks/time usi paper ke record se — purana Test
     // Paper dobara download ho to bhi wahi kul marks/time chhape.
     const opts = dpp ? { ...paperOptions, paperType: dpp.config.paperType ?? "dpp" as const,
-      testMarks: dpp.config.testMarks, testMinutes: dpp.config.testMinutes } : paperOptions;
+      testMarks: dpp.config.testMarks, testMinutes: dpp.config.testMinutes,
+      paperDate: dpp.config.paperDate } : paperOptions;
     const result = await pdf.buildDppPdf({
       title, questions: qs, answerKey, ...opts, ...meta,
       filename: pdf.dppPdfFilename(title, answerKey, opts.paperType),
@@ -1016,7 +1018,7 @@ export default function Home() {
                 : `⬇ ${L("Answer Key PDF (teacher only)","Answer Key PDF (sirf teacher)")}`}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black"
               disabled={busy || Boolean(pdfBusy)}
-              onClick={() => { if (lastMade.level === "Teacher % plan" && lastPlanRef.current) void generatePercentage(lastPlanRef.current.segments, lastPlanRef.current.total, lastPlanRef.current.mcq, lastPlanRef.current.subjective, lastPlanRef.current.testPlan); else void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
+              onClick={() => { if (lastMade.level === "Teacher % plan" && lastPlanRef.current) void generatePercentage(lastPlanRef.current.segments, lastPlanRef.current.total, lastPlanRef.current.mcq, lastPlanRef.current.subjective, lastPlanRef.current.testPlan, lastPlanRef.current.paperDate); else void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
               ↻ {L("Make a NEW DPP (new questions)","NAYA DPP banao (naye sawal)")}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black" onClick={() => setTab("home")}>
               ⌂ {L("Back to Home — all chapters","Home par wapas — saare chapter")}</button>
@@ -1252,7 +1254,7 @@ export default function Home() {
               {printDpp.published ? L("Unpublish","Publish hatao") : L("Publish for students","Students ke liye publish karo")}</button>}
           </div>
           {printDpp
-            ? <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, ...metaForDpp(printDpp) }} />
+            ? <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, ...metaForDpp(printDpp) }} />
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
         </section>
       )}

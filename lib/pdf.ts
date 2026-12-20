@@ -12,6 +12,13 @@ import { extractLogoColor, NAVY } from "./logoColor";
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+// Teacher ki set ki date paper par saaf: 2026-12-20 -> 20-12-2026.
+// Khaali/galat date par kuch nahi — date Ren kabhi apne se nahi bharta.
+export const formatPaperDate = (d?: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((d ?? "").trim());
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : "";
+};
+
 const PAGE_W = 794; // A4 at 96dpi
 const PAGE_H = 1123;
 const PAD = 52;
@@ -20,6 +27,7 @@ const CONTENT_H = PAGE_H - PAD * 2;
 export interface PaperOptions {
   language?: "hi" | "en"; paperType?: "dpp" | "test";
   testMarks?: number; testMinutes?: number; targetPages?: number;
+  paperDate?: string; // teacher set date (YYYY-MM-DD), khaali = nahi chhapegi
   logoDataUrl?: string; watermark?: string; instituteName?: string;
   // Logo se nikala mukhya rang (andar hi bharte hain); na ho to navy.
   instituteColor?: string;
@@ -44,10 +52,11 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
     opts.classNo ? `Class ${opts.classNo}` : "", "Maths",
     opts.chapterLabel ? `Chapter: ${esc(opts.chapterLabel)}` : esc(title),
     opts.levelLabel ? `Level: ${esc(opts.levelLabel)}` : "",
-    opts.questionCount ? `${opts.questionCount} Questions` : ""].filter(Boolean).join(" &nbsp;·&nbsp; ");
+    opts.questionCount ? `${opts.questionCount} Questions` : "",
+    formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : ""].filter(Boolean).join(" &nbsp;·&nbsp; ");
   const meta = isTest && !answerKey
     ? `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:8px;">
-         <span>Maximum Marks: ${opts.testMarks ?? ""}</span><span>Time: ${opts.testMinutes ?? ""} minutes</span></div>
+         <span>Maximum Marks: ${opts.testMarks ?? ""}</span>${formatPaperDate(opts.paperDate) ? `<span>Date: ${formatPaperDate(opts.paperDate)}</span>` : ""}<span>Time: ${opts.testMinutes ?? ""} minutes</span></div>
        <div style="text-align:left;font-size:14px;margin-bottom:12px;">Name: ______________________ &nbsp;&nbsp; Class: ${opts.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</div>`
     : "";
   // Saaf design: ek line institute naam, uske neeche ek chhoti line

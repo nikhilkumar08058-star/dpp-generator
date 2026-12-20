@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { commonMistake } from "@/lib/mistake";
-import type { PaperOptions } from "@/lib/pdf";
+import { formatPaperDate, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Saaf header: upar bada
 // institute naam (rang logo ke mukhya rang se), neeche chhoti
 // Class/Chapter/Level line, logo bada kone me, watermark halka peeche.
@@ -55,12 +55,14 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
           options.classNo ? `Class ${options.classNo}` : "", "Maths",
           options.chapterLabel ? `Chapter: ${options.chapterLabel}` : title,
           options.levelLabel ? `Level: ${options.levelLabel}` : "",
-          `${questions.length} Questions`].filter(Boolean).join(" · ")}
+          `${questions.length} Questions`,
+          formatPaperDate(options.paperDate) ? `Date: ${formatPaperDate(options.paperDate)}` : ""].filter(Boolean).join(" · ")}
       </p>
       {isTest && !answerKey && (
         <>
           <div className="mb-2 flex justify-between font-bold">
             <span>Maximum Marks: {options.testMarks ?? ""}</span>
+            {formatPaperDate(options.paperDate) && <span>Date: {formatPaperDate(options.paperDate)}</span>}
             <span>Time: {options.testMinutes ?? ""} minutes</span>
           </div>
           <p className="mb-4">Name: ______________________ &nbsp;&nbsp; Class: {options.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</p>

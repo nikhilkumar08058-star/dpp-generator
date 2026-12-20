@@ -59,6 +59,7 @@ export interface DppConfig {
   // Test Paper: subjective me 2/3/5 marks ke kitne sawal (teacher bharta hai).
   // Kul marks = MCQ*1 + two*2 + three*3 + five*5, apne aap judta hai.
   testSubjectiveMarks?: { two: number; three: number; five: number };
+  paperDate?: string; // teacher khud set kare (YYYY-MM-DD); khaali = paper par date nahi chhapegi
   targetPages?: number; // approximate pages (font/spacing adjusts, never cuts questions)
   layer: CurriculumLayer;
   customTopics?: { name: string; weight: number }[];
