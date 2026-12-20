@@ -101,8 +101,57 @@ export const CHAPTERS: Chapter[] = [
 // kept out of every DPP button/dropdown instead of giving a broken
 // "insufficient questions" experience. It still shows in the syllabus /
 // progress list, labelled Bihar-Board-only, until the teacher confirms it.
+
+// RD Sharma Class 10 (2025-26 contents): chapter/topic/sub-topic structure
+// hu-ba-hu book jaisa; sawal book se copy nahi — existing verified templates
+// usi chapter/sub-topic level par chalte hain (templateChapterId/topicMap).
+const rd = (no: number, nameEn: string, templateChapterId: string,
+  subs: string[], topicMap: Record<string, string> = {}): Chapter => {
+  const id = `rd10-${String(no).padStart(2, "0")}`;
+  const topics = subs.map((sub, j) => ({ id: `${id}-t${j + 1}`, nameHi: sub, nameEn: sub,
+    layer: "bihar_board" as const, commonCore: true }));
+  const map: Record<string, string> = {};
+  for (const [oldId, sub] of Object.entries(topicMap)) {
+    const t = topics.find((x) => x.nameEn === sub); if (t) map[oldId] = t.id;
+  }
+  return { id, classNo: 10, biharNo: no, ncertNo: null, nameHi: nameEn, nameEn,
+    unit: "Class 10 Maths — RD Sharma", unitMarks: 0, source: "RD Sharma",
+    templateChapterId, topicMap: map, topics };
+};
+export const RD10_CHAPTERS: Chapter[] = [
+  rd(1, "Real Numbers", "ch01", ["Euclid's Division Lemma", "Fundamental Theorem of Arithmetic", "HCF and LCM", "Irrational Numbers", "Decimal Expansions"],
+    { "ch01-euclid": "Euclid's Division Lemma", "ch01-fta": "Fundamental Theorem of Arithmetic", "ch01-hcf-lcm": "HCF and LCM", "ch01-irrational": "Irrational Numbers", "ch01-decimal": "Decimal Expansions" }),
+  rd(2, "Polynomials", "ch02", ["Geometrical Meaning of Zeroes", "Zeroes and Coefficients", "Division Algorithm", "Factorisation of Polynomials"],
+    { "ch02-zeros-meaning": "Geometrical Meaning of Zeroes", "ch02-zeros-coeff": "Zeroes and Coefficients", "ch02-division": "Division Algorithm" }),
+  rd(3, "Pair of Linear Equations in Two Variables", "ch03", ["Graphical Method", "Substitution Method", "Elimination Method", "Cross-Multiplication Method", "Word Problems"],
+    { "ch03-graph": "Graphical Method", "ch03-subst": "Substitution Method", "ch03-elim": "Elimination Method", "ch03-cross": "Cross-Multiplication Method", "ch03-word": "Word Problems" }),
+  rd(4, "Quadratic Equations", "ch04", ["Factorisation Method", "Completing the Square", "Quadratic Formula", "Nature of Roots", "Word Problems"],
+    { "ch04-factor": "Factorisation Method", "ch04-complete-square": "Completing the Square", "ch04-formula": "Quadratic Formula", "ch04-discriminant": "Nature of Roots", "ch04-word": "Word Problems" }),
+  rd(5, "Arithmetic Progressions", "ch05", ["nth Term of an AP", "Sum of n Terms", "Word Problems"],
+    { "ch05-nth": "nth Term of an AP", "ch05-sum": "Sum of n Terms", "ch05-word": "Word Problems" }),
+  rd(6, "Co-ordinate Geometry", "ch07", ["Distance Formula", "Section Formula", "Area of Triangle", "Centroid"],
+    { "ch07-distance": "Distance Formula", "ch07-section": "Section Formula", "ch07-area": "Area of Triangle" }),
+  rd(7, "Triangles", "ch06", ["Similar Figures", "Basic Proportionality Theorem", "Similarity Criteria", "Areas of Similar Triangles", "Pythagoras Theorem"],
+    { "ch06-similar": "Similar Figures", "ch06-bpt": "Basic Proportionality Theorem", "ch06-criteria": "Similarity Criteria", "ch06-area": "Areas of Similar Triangles", "ch06-pythagoras": "Pythagoras Theorem" }),
+  rd(8, "Circles", "ch10", ["Tangent to a Circle", "Theorems on Tangents", "Two Tangents from an External Point"],
+    { "ch10-tangent": "Tangent to a Circle", "ch10-two-tangents": "Two Tangents from an External Point" }),
+  rd(9, "Trigonometric Ratios", "ch08", ["Trigonometric Ratios", "Ratios at Standard Angles", "Complementary Angles"],
+    { "ch08-ratios": "Trigonometric Ratios", "ch08-standard": "Ratios at Standard Angles" }),
+  rd(10, "Trigonometric Identities", "ch08", ["Fundamental Identities", "Proving Identities", "Eliminating Theta"],
+    { "ch08-identities": "Fundamental Identities" }),
+  rd(11, "Heights and Distances", "ch09", ["Angle of Elevation", "Angle of Depression", "Word Problems"],
+    { "ch09-height-distance": "Word Problems" }),
+  rd(12, "Areas Related to Circles", "ch12", ["Sector and Segment", "Arc Length", "Combination of Figures"],
+    { "ch12-sector": "Sector and Segment", "ch12-segment": "Sector and Segment", "ch12-combination": "Combination of Figures" }),
+  rd(13, "Surface Areas and Volumes", "ch13", ["Combination of Solids", "Conversion of Solids", "Frustum of a Cone"],
+    { "ch13-combination": "Combination of Solids", "ch13-conversion": "Conversion of Solids", "ch13-frustum": "Frustum of a Cone" }),
+  rd(14, "Statistics", "ch14", ["Mean of Grouped Data", "Mode", "Median", "Cumulative Frequency Graph"],
+    { "ch14-mean": "Mean of Grouped Data", "ch14-mode": "Mode", "ch14-median": "Median", "ch14-ogive": "Cumulative Frequency Graph" }),
+  rd(15, "Probability", "ch15", ["Theoretical Probability", "Cards, Dice and Coins", "Word Problems"],
+    { "ch15-theoretical": "Theoretical Probability" }),
+];
 export const DPP_CHAPTERS: Chapter[] = CHAPTERS.filter((c) => c.topics.some((t) => t.commonCore));
-export const ALL_CHAPTERS: Chapter[] = [...CLASS_CHAPTERS, ...CHAPTERS.map((c) => ({ ...c, classNo: 10 }))];
+export const ALL_CHAPTERS: Chapter[] = [...CLASS_CHAPTERS, ...RD10_CHAPTERS, ...CHAPTERS.map((c) => ({ ...c, classNo: 10 }))];
 export const chapterById = (id: string) => ALL_CHAPTERS.find((c) => c.id === id);
 export const topicById = (id: string) => {
   for (const c of ALL_CHAPTERS) { const x = c.topics.find((y) => y.id === id); if (x) return { chapter: c, topic: x }; }

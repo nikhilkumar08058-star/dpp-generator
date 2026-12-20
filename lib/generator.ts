@@ -1759,18 +1759,26 @@ export function generateQuestions(args: {
   const pools = new Map<string, { base: Template[]; think: Template[] }>();
   for (const chapter of chapters) {
     const chapterHasCore = chapter.topics.some((t) => t.commonCore);
+    const tplChapterId = chapter.templateChapterId ?? chapter.id;
     const eligible = (pool: Template[]) => pool.filter((tpl) => {
       const tid = templateTopicId(tpl);
-      const topic = chapter.topics.find((t) => t.id === tid);
-      if (!topic) return false;
-      if (topicIds) return topicIds.includes(tid);
+      // RD Sharma chapter: template topic purane chapter ka hai; topicMap se
+      // RD sub-topic me badal kar eligibility check karo.
+      const mappedTid = chapter.topicMap?.[tid] ?? tid;
+      const topic = chapter.topics.find((t) => t.id === mappedTid);
+      if (!topic) return chapter.templateChapterId ? !topicIds : false;
+      if (topicIds) return topicIds.includes(mappedTid)
+        // RD sub-topic jiska seedha template map nahi hai: chapter ke sawal
+        // usi sub-topic ke naam par banein, DPP ruke nahi.
+        || Boolean(chapter.templateChapterId
+          && !Object.values(chapter.topicMap ?? {}).includes(topicIds[0]));
       if (config.layer === "enrichment") return topic.layer === "enrichment";
       return topic.commonCore || !chapterHasCore;
     });
-    const classTpls = eligible((CLASS_TEMPLATES[chapter.id] ?? []) as Template[]);
+    const classTpls = eligible((CLASS_TEMPLATES[tplChapterId] ?? []) as Template[]);
     pools.set(chapter.id, {
-      base: [...eligible(TEMPLATES[chapter.id] ?? []), ...classTpls],
-      think: [...eligible(THINKING_TEMPLATES[chapter.id] ?? []), ...classTpls],
+      base: [...eligible(TEMPLATES[tplChapterId] ?? []), ...classTpls],
+      think: [...eligible(THINKING_TEMPLATES[tplChapterId] ?? []), ...classTpls],
     });
   }
   const usableChapters = chapters.filter((c) => {
@@ -1839,6 +1847,13 @@ export function generateQuestions(args: {
         let h = 0; for (let i = 0; i < origPatKey.length; i++) h = (h * 31 + origPatKey.charCodeAt(i)) >>> 0;
         draft = applyVariantTransform(draft, priorPattern, h);
       }
+      // RD sub-topic par relabel: sawal usi sub-topic ke naam record ho.
+      const mappedDraftTopic = chapter.topicMap?.[draft.topicId];
+      if (topicIds?.length && mappedDraftTopic && !topicIds.includes(mappedDraftTopic))
+        draft = { ...draft, topicId: topicIds[0] };
+      else if (mappedDraftTopic) draft = { ...draft, topicId: mappedDraftTopic };
+      else if (chapter.templateChapterId && !chapter.topics.some((t) => t.id === draft.topicId))
+        draft = { ...draft, topicId: topicIds?.[0] ?? chapter.topics[0].id };
       if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
       if (!topic) continue;

@@ -24,12 +24,14 @@ import type {
 //    UNIQUE in the database, on top of the in-app duplicate checks.
 // ---------------------------------------------------------------------------
 
+export type AccessStatus = "approved" | "pending" | "blocked";
 export interface SessionInfo {
   user: User;
   role: Role;
+  /** student permission: pending = teacher ne abhi permission nahi di */
+  status: AccessStatus;
   displayName: string;
-  /** true when user asked for teacher at signup but profile is still student */
-  teacherPending: boolean;
+  accessToken: string;
 }
 
 export const db = (): SupabaseClient | null => supabaseBrowser();
@@ -39,19 +41,66 @@ const err = (e: { message: string } | null) => (e ? new Error(e.message) : null)
 
 // --- Auth -------------------------------------------------------------------
 
+/**
+ * Signup = hamesha STUDENT (pending). Teacher account signup se nahi banta —
+ * teacher sirf founder allow-list email hai (DB trigger). Student ko andar
+ * aane ke liye teacher ki permission chahiye: join code ya teacher approval.
+ */
 export async function signUp(
-  email: string, password: string, displayName: string, requestedRole: Role,
-): Promise<{ needsEmailConfirm: boolean }> {
+  email: string, password: string, displayName: string, joinCode = "",
+): Promise<{ needsEmailConfirm: boolean; approved: boolean }> {
   const sb = db(); if (!sb) throw new Error("Supabase configured nahi hai");
   const { data, error } = await sb.auth.signUp({
     email, password,
-    options: { data: { display_name: displayName, requested_role: requestedRole } },
+    options: { data: { display_name: displayName } },
   });
   if (error) throw err(error);
-  // Profile row is created by the handle_new_user trigger (schema patch).
-  // Teacher role is granted only to allow-listed founder emails by that
-  // trigger; other teacher requests stay student until an admin promotes.
-  return { needsEmailConfirm: !data.session };
+  let approved = false;
+  if (data.session && joinCode.trim()) {
+    try { approved = await redeemJoinCode(joinCode); } catch { approved = false; }
+  }
+  return { needsEmailConfirm: !data.session, approved };
+}
+
+/** Teacher ka diya join code daalo -> permission mil jayegi (sahi code par). */
+export async function redeemJoinCode(code: string): Promise<boolean> {
+  const sb = db(); if (!sb) throw new Error("Supabase configured nahi hai");
+  const { data, error } = await sb.rpc("redeem_join_code", { p_code: code.trim() });
+  if (error) throw err(error);
+  return Boolean(data);
+}
+
+export interface StudentProfile {
+  id: string; displayName: string; status: AccessStatus; createdAt: string;
+}
+/** Teacher: saare student (pending/approved/blocked) list. */
+export async function listStudentProfiles(): Promise<StudentProfile[]> {
+  const sb = db(); if (!sb) return [];
+  const { data, error } = await sb.from("profiles")
+    .select("id, display_name, status, created_at")
+    .eq("role", "student").order("created_at", { ascending: true });
+  if (error) throw err(error);
+  return (data ?? []).map((r) => ({
+    id: r.id, displayName: r.display_name || "(naam nahi)",
+    status: (r.status ?? "pending") as AccessStatus, createdAt: r.created_at,
+  }));
+}
+export async function setStudentStatus(profileId: string, status: AccessStatus) {
+  const sb = db(); if (!sb) return;
+  const { error } = await sb.rpc("set_student_status",
+    { p_profile: profileId, p_status: status });
+  if (error) throw err(error);
+}
+export async function getJoinCode(): Promise<string> {
+  const sb = db(); if (!sb) return "";
+  const { data, error } = await sb.rpc("get_join_code");
+  if (error) throw err(error);
+  return String(data ?? "");
+}
+export async function setJoinCode(code: string) {
+  const sb = db(); if (!sb) return;
+  const { error } = await sb.rpc("set_join_code", { p_code: code.trim() });
+  if (error) throw err(error);
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
@@ -68,19 +117,21 @@ export async function currentSession(): Promise<SessionInfo | null> {
   const sb = db(); if (!sb) return null;
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return null;
+  const { data: { session: authSession } } = await sb.auth.getSession();
   let role: Role = "student";
+  let status: AccessStatus = "pending";
   let displayName = (user.user_metadata?.display_name as string) || "";
   const { data: profile } = await sb
-    .from("profiles").select("role, display_name").eq("id", user.id).maybeSingle();
+    .from("profiles").select("role, display_name, status").eq("id", user.id).maybeSingle();
   if (profile) {
     role = profile.role as Role;
+    status = (profile.status ?? (role === "teacher" ? "approved" : "pending")) as AccessStatus;
     if (profile.display_name && !String(profile.display_name).includes("@")) displayName = profile.display_name;
   }
-  // Graceful fallback if the auth patch has not been run yet: profile row may
-  // be missing; role then stays student (safe default, never teacher).
-  const teacherPending =
-    role !== "teacher" && user.user_metadata?.requested_role === "teacher";
-  return { user, role, displayName, teacherPending };
+  // Profile na mile / permission SQL na chala ho: safe default student+pending,
+  // kabhi teacher nahi. Teacher hamesha approved mana jayega.
+  if (role === "teacher") status = "approved";
+  return { user, role, status, displayName, accessToken: authSession?.access_token ?? "" };
 }
 
 export function onAuthChange(cb: () => void): () => void {
@@ -119,6 +170,8 @@ export async function loadRemoteState(session: SessionInfo): Promise<AppState> {
   const sb = db(); if (!sb) return emptyState;
   const isTeacher = session.role === "teacher";
   const state: AppState = structuredClone(emptyState);
+  // Permission bina student ko kuch nahi: DPP/record load hi nahi hoga.
+  if (!isTeacher && session.status !== "approved") return state;
 
   const progress = await sb.from("teaching_progress").select("topic_id, status");
   if (progress.error) throw err(progress.error);

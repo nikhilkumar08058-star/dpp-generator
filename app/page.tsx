@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CHAPTERS, DPP_CHAPTERS, chapterById, chaptersForClass } from "@/lib/syllabus";
+import { CHAPTERS, DPP_CHAPTERS, RD10_CHAPTERS, chapterById, chaptersForClass } from "@/lib/syllabus";
 import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, type Dpp, type DppConfig, type DppType, type ProgressStatus, type Question, type QuestionStatus, type Role } from "@/lib/types";
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
@@ -19,7 +19,7 @@ const FeedbackAssistant = dynamic(
 // fast on a phone even before/without any login code downloading.
 const loadDb = () => import("@/lib/db");
 
-type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print" | "feedback" | "download";
+type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print" | "feedback" | "download" | "students";
 const STATUS_COLOR: Record<QuestionStatus, string> = {
   generated: "bg-slate-200", approved: "bg-green-200", used: "bg-blue-200",
   rejected: "bg-red-200", quarantined: "bg-amber-200", archived: "bg-slate-300",
@@ -38,15 +38,14 @@ export default function Home() {
       return L("Internet is slow. Please try once more.", "Internet slow hai. Ek baar phir try karo.");
     return L("Something stopped. Please try once more.", "Kuch ruk gaya. Ek baar phir try karo.");
   };
-  const [role, setRole] = useState<Role>("teacher");
   const [tab, setTab] = useState<Tab>("home");
   const [state, setState] = useState<AppState>(emptyState);
   const [ready, setReady] = useState(false);
   const [msg, setMsg] = useState("");
   // builder
   const [dppType, setDppType] = useState<DppType>("topic");
-  const [selChapters, setSelChapters] = useState<string[]>(["ch01"]);
-  const [selChapter, setSelChapter] = useState("ch01");
+  const [selChapters, setSelChapters] = useState<string[]>(["rd10-01"]);
+  const [selChapter, setSelChapter] = useState("rd10-01");
   const [selTopic, setSelTopic] = useState("all"); // "all" = whole chapter
   const [difficultyPreset, setDifficultyPreset] = useState("medium");
   const [config, setConfig] = useState<DppConfig>(DEFAULT_CONFIG);
@@ -84,6 +83,7 @@ export default function Home() {
   const [instituteName, setInstituteName] = useState("");
   const [selClass, setSelClass] = useState<number | null>(null);
   const [builderClass, setBuilderClass] = useState(10); // Get form: Class 3-10
+  const [progressClass, setProgressClass] = useState(6); // Teaching: RD Sharma Class 6-10
   const [homeCount, setHomeCount] = useState(30);
   const [marksText, setMarksText] = useState("Rahul, 42\nPriya, 48\nAmit, 35");
   const [marksTotal, setMarksTotal] = useState(50);
@@ -107,7 +107,7 @@ export default function Home() {
   const paperOptions = { language: qLang, paperType, testMarks, testMinutes,
     targetPages: targetPages || undefined, logoDataUrl: logoDataUrl || undefined,
     watermark: watermark || undefined, instituteName: instituteName || undefined };
-  const chaptersOfClass = (cls: number) => cls === 10 ? CHAPTERS : chaptersForClass(cls);
+  const chaptersOfClass = (cls: number) => cls === 10 ? RD10_CHAPTERS : chaptersForClass(cls);
   // Form me bhari cheezein paper header par: class, chapter, level.
   const metaForDpp = (dpp?: Dpp | null) => {
     if (!dpp) return {};
@@ -134,11 +134,12 @@ export default function Home() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [revealed, setRevealed] = useState<Record<string, { answer: string; solutionHi: string }>>({});
-  // Guest-first: site opens straight to the dashboard, no login needed.
-  // Login is OPTIONAL — only to save the record permanently in Supabase.
-  // Guest (not logged in) = teacher/demo, full local mode (localStorage).
-  // Logged in = Supabase sync; answer-key protection applies to logged-in
-  // students only.
+  // PERMISSION SYSTEM (Manish order 20 Dec 2026):
+  //  guest   = sirf demo/home, Answer Key/record/DPP banana nahi.
+  //  pending = account bana, teacher ki permission baki (join code/approve).
+  //  student = approved student: published DPP practice + apna result.
+  //  teacher = sirf founder account: DPP banana, Answer Key, record, sab.
+  // Supabase configured na ho (local demo) tabhi purana local teacher mode.
   const remote = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [showAuth, setShowAuth] = useState(false);
@@ -147,14 +148,19 @@ export default function Home() {
   const [authEmail, setAuthEmail] = useState("");
   const [authPass, setAuthPass] = useState("");
   const [authName, setAuthName] = useState("");
-  const [authRole, setAuthRole] = useState<Role>("student");
+  const [authJoinCode, setAuthJoinCode] = useState("");
+  const [joinCodeInput, setJoinCodeInput] = useState("");
+  const [studentProfiles, setStudentProfiles] = useState<{ id: string; displayName: string; status: string; createdAt: string }[]>([]);
+  const [teacherJoinCode, setTeacherJoinCode] = useState("");
+  const [newJoinCode, setNewJoinCode] = useState("");
   // Feedback: anyone can send via Website Assistant; only logged-in teacher reads.
   const [feedbackList, setFeedbackList] = useState<FeedbackRow[]>([]);
   const [feedbackError, setFeedbackError] = useState("");
 
   useEffect(() => {
-    // Dashboard first, login later (optional): local guest data shows at once.
-    setState(loadState()); setReady(true);
+    // Guest ko record nahi dikhega: remote mode me state khaali shuru hoga,
+    // login ke baad hi usi ka data aayega. Local demo (no Supabase) purana.
+    setState(remote ? emptyState : loadState()); setReady(true);
     if (!remote) return;
     let alive = true;
     let lastUserId: string | null | undefined = undefined;
@@ -173,18 +179,15 @@ export default function Home() {
         setSession(sess);
         if (sess) {
           setShowAuth(false);
-          setRole(sess.role);
-          // Landing is ALWAYS Home (Get DPP PDF first); practice is
-          // secondary — the user goes wherever they want from Home.
           setTab("home");
           setState(await db.loadRemoteState(sess));
-          if (sess.teacherPending)
-            setMsg(L("Your account is ready. Teacher approval is still pending — you will show as a student until then.","Account ban gaya hai. Teacher approval abhi baki hai — tab tak student dikhoge."));
+          if (sess.role === "student" && sess.status !== "approved")
+            setMsg(L("Your account is ready. Teacher permission is still pending — enter the join code your teacher gave you, or wait for approval.",
+                     "Account ban gaya hai. Teacher ki permission abhi baki hai — teacher ka diya join code daalo, ya approval ka intezaar karo."));
         } else if (wasLoggedIn) {
-          // Logged out: back to guest/local mode, nothing is blocked.
-          setRole("teacher"); setTab("home"); setState(loadState());
+          // Logout: wapas guest demo, record saaf.
+          setTab("home"); setState(emptyState); setLastMade(null);
         }
-        // First load with no session: stay in guest mode with local data.
       } catch (e) { if (alive) setMsg(L("Record could not be loaded — the website still works, DPP download will work.","Record load nahi ho paya — website chalegi, DPP download hoga.")); }
     };
     refresh();
@@ -192,23 +195,50 @@ export default function Home() {
     return () => { alive = false; off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { if (ready && guest) saveState(state); }, [state, ready, guest]);
+  useEffect(() => { if (ready && !remote) saveState(state); }, [state, ready, remote]);
 
   async function doAuth() {
     setBusy(true); setMsg("");
     try {
       if (authMode === "signup") {
-        const r = await (await loadDb()).signUp(authEmail.trim(), authPass, authName.trim(), authRole);
+        const r = await (await loadDb()).signUp(authEmail.trim(), authPass, authName.trim(), authJoinCode);
         setMsg(r.needsEmailConfirm
           ? L("Account created — open the confirm link sent to your email, then login.","Account ban gaya — email par confirm link gaya hai, use kholkar phir login karo.")
-          : L("Account created, logging in…","Account ban gaya, login ho raha hai…"));
+          : r.approved
+            ? L("Account created and join code accepted — welcome!","Account ban gaya aur join code chal gaya — swagat hai!")
+            : L("Account created. Teacher permission is pending — enter the join code or wait for approval.","Account ban gaya. Teacher ki permission baki hai — join code daalo ya approval ka intezaar karo."));
       } else await (await loadDb()).signIn(authEmail.trim(), authPass);
     } catch (e) { setMsg(L(`Login failed: ${e instanceof Error ? e.message : String(e)}`,`Login nahi hua: ${e instanceof Error ? e.message : String(e)}`)); }
     setBusy(false);
   }
   const update = (fn: (s: AppState) => AppState) => setState((s) => fn(structuredClone(s)));
 
-  const isTeacherSession = Boolean(session && session.role === "teacher");
+  const access: "guest" | "pending" | "student" | "teacher" = !remote ? "teacher"
+    : !session ? "guest"
+    : session.role === "teacher" ? "teacher"
+    : session.status === "approved" ? "student" : "pending";
+  const isTeacher = access === "teacher";
+  const isTeacherSession = isTeacher;
+  useEffect(() => {
+    if (tab !== "students" || !isTeacher || !remote) return;
+    let alive = true;
+    loadDb().then(async (db) => {
+      const [list, code] = await Promise.all([
+        db.listStudentProfiles().catch(() => []),
+        db.getJoinCode().catch(() => ""),
+      ]);
+      if (alive) { setStudentProfiles(list); setTeacherJoinCode(code); }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [tab, isTeacher, remote]);
+  const requireLogin = () => {
+    setShowAuth(true); setTab("home");
+    setMsg(access === "pending"
+      ? L("Teacher permission is pending — enter the join code below.","Teacher ki permission baki hai — neeche join code daalo.")
+      : L("Please login first. DPP banana sirf teacher ke liye hai; student ko teacher ki permission chahiye.",
+          "Pehle login karo. DPP banana sirf teacher ke liye hai; student ko teacher ki permission chahiye."));
+    window.scrollTo({ top: 0 });
+  };
   useEffect(() => {
     if (tab !== "feedback" || !isTeacherSession) return;
     let alive = true;
@@ -252,6 +282,7 @@ export default function Home() {
 
   async function generate(weekly = false, over?: { chapterId: string; level: string }):
     Promise<{ dpp: Dpp; questions: Question[]; recordNote?: string } | null> {
+    if (!isTeacher) { requireLogin(); return null; }
     const effChapter = over?.chapterId ?? selChapter;
     const effLevel = over?.level ?? difficultyPreset;
     const effConfig: DppConfig = over
@@ -306,7 +337,8 @@ export default function Home() {
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 30000);
             const res = await fetch("/api/generate", { method: "POST", signal: ctrl.signal,
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json",
+                ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}) },
               body: JSON.stringify({ chapterIds: chIds, topicIds: tIds,
                 config: { ...effConfig, count,
                   mcqCount: Math.min(count, Math.round((effConfig.mcqCount ?? 0) * count / Math.max(1, safeCount))) },
@@ -435,6 +467,7 @@ export default function Home() {
   }
 
   async function downloadPdf(answerKey: boolean, dpp = printDpp) {
+    if (!isTeacher) { requireLogin(); return; }
     const qs = dpp ? dpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
     if (!dpp || !qs.length) {
       setFlow({ stage: "error", title: dpp?.title ?? "DPP",
@@ -470,7 +503,8 @@ export default function Home() {
     const chName = chapterById(chapterId)?.nameEn ?? chapterId;
     const lvName = { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed", olympiad: "Olympiad/IIT" }[level] ?? level;
     const title = `${chName} (${lvName})`;
-    setRole("teacher"); setSelChapter(chapterId); setSelChapters([chapterId]); setBuilderClass(chapterById(chapterId)?.classNo ?? 10);
+    if (!isTeacher) { requireLogin(); return; }
+    setSelChapter(chapterId); setSelChapters([chapterId]); setBuilderClass(chapterById(chapterId)?.classNo ?? 10);
     setSelTopic("all"); setDifficultyPreset(level);
     setConfig({ ...config, distribution: DIFFICULTY_PRESETS[level] });
     setFlow({ stage: "generating", title });
@@ -505,6 +539,7 @@ export default function Home() {
   // Download page ka bada button: PDF banao/download karo, fail ho to
   // wahi page par saaf error + dobara wahi bada button.
   async function downloadLastMade(answerKey: boolean) {
+    if (!isTeacher) { requireLogin(); return; }
     if (!lastMade || pdfBusy) return;
     setPdfBusy(answerKey ? "key" : "dpp");
     try {
@@ -578,6 +613,7 @@ export default function Home() {
       try { setState(await (await loadDb()).loadRemoteState(session)); } catch { /* results already shown */ }
       return;
     }
+    if (remote) { requireLogin(); return; }
     const name = studentName.trim() || L("Student","Student");
     let student = state.students.find((s) => s.name === name);
     const sid = student?.id ?? uid("stu");
@@ -606,19 +642,24 @@ export default function Home() {
     return { chapter: c, total: atts.length, correct, pct: atts.length ? Math.round((correct / atts.length) * 100) : null };
   }).filter((x) => x.total > 0);
 
-  const tabs: { id: Tab; label: string; icon: string; teacherOnly?: boolean; teacherSessionOnly?: boolean }[] = [
-    { id: "home", label: L("Home","Home"), icon: "⌂" },
-    { id: "progress", label: tr(lang, "progress"), icon: "▦" },
-    { id: "builder", label: tr(lang, "builder"), icon: "✎", teacherOnly: true },
-    { id: "bank", label: `${tr(lang, "bank")} (${state.bank.length})`, icon: "▤", teacherOnly: true },
-    { id: "schedule", label: tr(lang, "schedule"), icon: "◷", teacherOnly: true },
-    { id: "practice", label: tr(lang, "practice"), icon: "▶" },
-    { id: "results", label: tr(lang, "results"), icon: "◔" },
-    { id: "print", label: tr(lang, "print"), icon: "⎙", teacherOnly: true },
-    { id: "feedback", label: L("Feedback received","Aaya hua feedback"), icon: "✉", teacherSessionOnly: true },
+  const tabs: { id: Tab; label: string; icon: string; who: ("guest" | "pending" | "student" | "teacher")[] }[] = [
+    { id: "home", label: L("Home","Home"), icon: "⌂", who: ["guest", "pending", "student", "teacher"] },
+    { id: "progress", label: tr(lang, "progress"), icon: "▦", who: ["teacher"] },
+    { id: "builder", label: tr(lang, "builder"), icon: "✎", who: ["teacher"] },
+    { id: "bank", label: `${tr(lang, "bank")} (${state.bank.length})`, icon: "▤", who: ["teacher"] },
+    { id: "schedule", label: tr(lang, "schedule"), icon: "◷", who: ["teacher"] },
+    { id: "practice", label: tr(lang, "practice"), icon: "▶", who: ["student", "teacher"] },
+    { id: "results", label: tr(lang, "results"), icon: "◔", who: ["student", "teacher"] },
+    { id: "print", label: tr(lang, "print"), icon: "⎙", who: ["teacher"] },
+    { id: "students", label: L("Students","Students"), icon: "⚑", who: ["teacher"] },
+    { id: "feedback", label: L("Feedback received","Aaya hua feedback"), icon: "✉", who: ["teacher"] },
   ];
-  const visibleTabs = tabs.filter((t) =>
-    (role === "teacher" || !t.teacherOnly) && (!t.teacherSessionOnly || isTeacherSession));
+  const visibleTabs = tabs.filter((t) => t.who.includes(access));
+  useEffect(() => {
+    if (tab !== "download" && !visibleTabs.some((t) => t.id === tab)) setTab("home");
+    if (tab === "download" && !isTeacher) setTab("home");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access, tab]);
 
   const countSelector = (
     <div className="mt-3 rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
@@ -651,14 +692,12 @@ export default function Home() {
             <p className="text-sm text-blue-100">{tr(lang, "subtitle")}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {guest && <>
-              <button className={role === "teacher" ? "btn-gold" : "btn-ghost"} onClick={() => setRole("teacher")}>{tr(lang, "teacher")}</button>
-              <button className={role === "student" ? "btn-gold" : "btn-ghost"} onClick={() => { setRole("student"); setTab("home"); }}>{tr(lang, "student")}</button>
-              {remote && <button className="btn-ghost" onClick={() => setShowAuth(!showAuth)}>
-                {L("Login (to save your record)","Login (record bachane ke liye)")}</button>}
+            {guest && remote && <>
+              <button className="btn-gold" onClick={() => { setAuthMode("login"); setShowAuth(true); }}>{L("Login","Login karo")}</button>
+              <button className="btn-ghost" onClick={() => { setAuthMode("signup"); setShowAuth(true); }}>{L("Student account banao","Student account banao")}</button>
             </>}
             {session && <>
-              <span className="badge bg-white/20 text-white">{role === "teacher" ? `${tr(lang, "teacher")} · Aniket Sir` : `${tr(lang, "student")}${session.displayName && !session.displayName.includes("@") ? ` · ${session.displayName}` : ""}`}</span>
+              <span className="badge bg-white/20 text-white">{access === "teacher" ? `${tr(lang, "teacher")} · Aniket Sir` : `${tr(lang, "student")}${session.displayName && !session.displayName.includes("@") ? ` · ${session.displayName}` : ""}${access === "pending" ? L(" · permission pending"," · permission baki") : ""}`}</span>
               <button className="btn-ghost" onClick={async () => { await (await loadDb()).signOut(); }}>{L("Logout","Logout")}</button>
             </>}
             <button className="btn-ghost" onClick={() => setLang(lang === "en" ? "wa" : "en")}>{lang === "en" ? "WhatsApp Hindi" : "English"}</button>
@@ -667,8 +706,9 @@ export default function Home() {
       </header>
       {!ready && <p role="status" className="mb-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-3 font-bold text-brand">⏳ {L("Website is loading… buttons will work in a moment.","Website khul rahi hai… ek pal me button kaam karenge.")}</p>}
       {genBusy && !flow && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L("Building your DPP… please wait, download button is coming.","Tumhara DPP ban raha hai… thoda ruko, download button aa raha hai.")}</p>}
-      {guest && tab !== "download" && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">
-        {L("No login needed — tap a level below, PDF downloads by itself.","Login ki zaroorat nahi — neeche level dabao, PDF apne aap download hoga.")}</p>}
+      {access === "guest" && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm font-semibold">
+        {L("Demo: you can see classes and chapters. DPP banana sirf teacher ke liye hai; student ko teacher ki permission (join code / approval) chahiye.",
+           "Demo: class aur chapter dekh sakte ho. DPP banana sirf teacher ke liye hai; student ko teacher ki permission (join code / approval) chahiye.")}</p>}
       {session && <p className="mb-3 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
         {L("Database connected — your data is saved permanently.","Database juda hai — aapka data hamesha ke liye safe rahega.")}</p>}
       {remote && guest && showAuth && (
@@ -679,10 +719,11 @@ export default function Home() {
           {authMode === "signup" && <>
             <label className="block">{L("Your name","Aapka naam")}
               <input className="input" value={authName} onChange={(e) => setAuthName(e.target.value)} /></label>
-            <div className="flex gap-2">
-              <button className={authRole === "student" ? "btn-primary" : "btn-ghost"} onClick={() => setAuthRole("student")}>{tr(lang, "student")}</button>
-              <button className={authRole === "teacher" ? "btn-primary" : "btn-ghost"} onClick={() => setAuthRole("teacher")}>{tr(lang, "teacher")}</button>
-            </div>
+            <p className="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 text-sm font-semibold">
+              {L("New account is a student account. Teacher account cannot be made here — teacher sirf Aniket Sir ka account hai. Student ko teacher ki permission chahiye.",
+                 "Naya account student ka banta hai. Teacher account yahan nahi banta — teacher sirf Aniket Sir ka account hai. Student ko teacher ki permission chahiye.")}</p>
+            <label className="block">{L("Teacher join code (if you have it)","Teacher ka join code (agar mila hai)")}
+              <input className="input" value={authJoinCode} onChange={(e) => setAuthJoinCode(e.target.value)} placeholder="SP-XXXXXX" /></label>
           </>}
           <label className="block">Email
             <input className="input" type="email" autoComplete="email" value={authEmail}
@@ -696,24 +737,65 @@ export default function Home() {
             {authMode === "login"
               ? L("No account? Sign up","Account nahi hai? Naya banao")
               : L("Have an account? Login","Account hai? Login karo")}</button>
-          <p className="text-sm text-slate-600">{L("Login only saves your record permanently — everything works without it. Logged-in students never see the answer key.",
-
-                "Login sirf record hamesha bachane ke liye hai — bina login bhi sab chalega. Student login karke DPP solve kare to answer key use nahi dikhti.")}</p>
+          <p className="text-sm text-slate-600">{L("Student: join code daalo ya teacher ke approval ka intezaar karo. Answer key student ko kabhi nahi dikhti.",
+                "Student: join code daalo ya teacher ke approval ka intezaar karo. Answer key student ko kabhi nahi dikhti.")}</p>
           <button className="btn-ghost w-full" onClick={() => setShowAuth(false)}>
-            {L("Continue without login ✕","Bina login chalao ✕")}</button>
+            {L("Close ✕","Band karo ✕")}</button>
         </section>
       )}
       {msg && tab !== "download" && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {tab === "home" && (
         <section className="space-y-4">
           {/* HERO: the main job — DPP PDF, whenever the teacher asks. */}
+          {access === "pending" && (
+            <div className="card border-2 border-amber-400 bg-amber-50 space-y-3">
+              <h2 className="text-2xl font-black text-brand">{L("Teacher permission pending","Teacher ki permission baki hai")}</h2>
+              <p className="font-semibold text-slate-700">{L(
+                "Your account is ready, but DPPs will open only after teacher permission. Enter the join code your teacher gave you — or wait, teacher can approve you from their Students list.",
+                "Account ban gaya hai, lekin DPP tabhi khulega jab teacher permission dega. Teacher ka diya join code daalo — ya intezaar karo, teacher apni Students list se approve kar sakta hai.")}</p>
+              <div className="flex flex-wrap gap-2">
+                <input className="input max-w-xs text-lg font-black uppercase" value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value)} placeholder="SP-XXXXXX"
+                  aria-label={L("Join code","Join code")} />
+                <button className="btn-gold px-5 py-3 font-black" disabled={busy || !joinCodeInput.trim()}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const db = await loadDb();
+                      const ok = await db.redeemJoinCode(joinCodeInput);
+                      if (ok && session) {
+                        const next = { ...session, status: "approved" as const };
+                        setSession(next); setState(await db.loadRemoteState(next));
+                        setMsg(L("Join code accepted — welcome! Published DPPs are in Practice.","Join code chal gaya — swagat hai! Publish hue DPP Practice me milenge."));
+                      } else setMsg(L("Join code galat hai — teacher se sahi code lo.","Join code galat hai — teacher se sahi code lo."));
+                    } catch (e) { setMsg(friendlyError(e)); }
+                    setBusy(false);
+                  }}>{L("Permission lo","Permission lo")}</button>
+              </div>
+            </div>
+          )}
+          {access === "student" && (
+            <div className="card border-2" style={{ borderColor: "#FFD93D" }}>
+              <h2 className="text-2xl font-black text-brand">{L("Your DPP practice","Tumhari DPP practice")}</h2>
+              <p className="mt-1 font-semibold text-slate-700">{published.length
+                ? L(`${published.length} DPP published for you. Solve with pen first, then check answers in Practice.`,
+                    `${published.length} DPP tumhare liye publish hai. Pehle pen se hal karo, phir Practice me jawab check karo.`)
+                : L("No DPP published yet. When the teacher publishes a DPP, it will show in Practice.",
+                    "Abhi koi DPP publish nahi hai. Teacher DPP publish karega to Practice me dikhega.")}</p>
+              <button className="btn-gold mt-3 px-5 py-3 font-black" onClick={() => setTab("practice")}>
+                ▶ {L("Open Practice","Practice kholo")}</button>
+            </div>
+          )}
           <div className="card border-2" style={{ borderColor: "#FFD93D" }}>
             <h2 className="text-2xl font-black text-brand sm:text-3xl">
-              {L("DPP PDF — one tap","DPP PDF — ek tap me")}</h2>
-            <p className="mt-1 text-lg font-semibold text-slate-700">{L(
+              {isTeacher ? L("DPP PDF — one tap","DPP PDF — ek tap me")
+                : L("Class 3–10 Maths DPP — Study Point Akbarnagar","Class 3–10 Maths DPP — Study Point Akbarnagar")}</h2>
+            <p className="mt-1 text-lg font-semibold text-slate-700">{isTeacher ? L(
               "Tap Basic / Medium / Advance / Mixed in front of the chapter. The DPP will be made and the PDF will download by itself. Nothing else to do.",
-              "Chapter ke saamne Basic / Medium / Advance / Mixed dabao. DPP banega aur PDF apne aap download ho jayega. Aur kuch nahi karna hai.")}</p>
-            {printDpp && printQuestions.length > 0 && (
+              "Chapter ke saamne Basic / Medium / Advance / Mixed dabao. DPP banega aur PDF apne aap download ho jayega. Aur kuch nahi karna hai.")
+              : L("Har class ke chapter neeche dekho. DPP banana teacher ka kaam hai; approved student Practice me published DPP hal karega.",
+                  "Har class ke chapter neeche dekho. DPP banana teacher ka kaam hai; approved student Practice me published DPP hal karega.")}</p>
+            {isTeacher && printDpp && printQuestions.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn-primary flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false)}>
                   {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download last DPP PDF again","Pichla DPP PDF dobara download karo")} (${printDpp.title})`}</button>
@@ -734,7 +816,7 @@ export default function Home() {
                   style={{ borderColor: "#FFD93D", background: "linear-gradient(160deg,#0B3D91,#0A2E6E)" }}>
                   <span className="block text-4xl font-black text-white">{cls}</span>
                   <span className="mt-1 block font-bold" style={{ color: "#FFD93D" }}>Class {cls}</span>
-                  <span className="mt-1 block text-sm text-blue-100">{cls === 10 ? CHAPTERS.length : chaptersForClass(cls).length} {L("chapters","chapter")} · Maths</span>
+                  <span className="mt-1 block text-sm text-blue-100">{chaptersOfClass(cls).length} {L("chapters","chapter")} · Maths{cls >= 6 ? " · RD Sharma" : " · NCERT"}</span>
                 </button>
               ))}
             </div>
@@ -744,22 +826,26 @@ export default function Home() {
             <button className="btn-ghost mb-3 px-4 py-2 font-black" onClick={() => setSelClass(null)}>
               ← {L("All classes","Saari class")}</button>
             <h3 className="text-lg font-black text-brand">{L(
-              `Class ${selClass} Maths — every chapter: Basic to Olympiad/IIT`,`Class ${selClass} Maths — har chapter: Basic se Olympiad/IIT tak`)}</h3>
+              `Class ${selClass} Maths${selClass >= 6 ? " — RD Sharma" : " — NCERT"} — every chapter: Basic to Olympiad/IIT`,`Class ${selClass} Maths${selClass >= 6 ? " — RD Sharma" : " — NCERT"} — har chapter: Basic se Olympiad/IIT tak`)}</h3>
             <p className="mb-3 font-semibold text-slate-700">{L(
               "Tap a level — PDF downloads by itself.",
               "Level dabao — PDF apne aap download hoga.")}</p>
-            {countSelector}
+            {isTeacher && countSelector}
             <div className="space-y-2">
-              {(selClass === 10 ? CHAPTERS : chaptersForClass(selClass ?? 10)).map((c) => (
+              {chaptersOfClass(selClass ?? 10).map((c) => (
                 <div key={c.id} className="flex flex-col gap-2 rounded-xl border px-3 py-3 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "#DCE6F5" }}>
                   <span className="font-semibold">{c.biharNo}. {c.nameEn}
-                    <span className="font-normal text-slate-500">{c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.length} {L("topics","topic")}{c.ncertNo ? "" : L(" · Bihar Board only"," · sirf Bihar Board")}</span></span>
+                    <span className="font-normal text-slate-500">{c.source ? ` · ${c.source}` : c.ncertNo ? ` · NCERT Ch ${c.ncertNo}` : ""} · {c.topics.length} {L("sub-topics","sub-topic")}</span>
+                    <details className="mt-1 font-normal text-sm text-slate-600">
+                      <summary className="cursor-pointer font-semibold text-brand">{L("See sub-topics","Sub-topic dekho")}</summary>
+                      <span className="mt-1 block">{c.topics.map((t, j) => `${c.biharNo}.${j + 1} ${t.nameEn}`).join(" · ")}</span>
+                    </details></span>
                   <span className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:grid-cols-5">
                     {(["basic","medium","advance","mixed","olympiad"] as const).map((lv) => (
                       <button key={lv} disabled={busy || Boolean(pdfBusy)}
                         className="btn-gold min-h-[52px] min-w-0 whitespace-normal break-words px-1 py-2 text-sm font-black leading-tight disabled:opacity-50 sm:px-2 sm:text-base"
                         onClick={() => { void oneTapDpp(c.id, lv); }}>
-                        ⬇ {lv === "basic" ? "Basic" : lv === "medium" ? "Medium" : lv === "advance" ? "Advance" : lv === "mixed" ? "Mixed" : "Olympiad"}</button>
+                        {isTeacher ? "⬇ " : "🔒 "}{lv === "basic" ? "Basic" : lv === "medium" ? "Medium" : lv === "advance" ? "Advance" : lv === "mixed" ? "Mixed" : "Olympiad"}</button>
                     ))}
                   </span>
                 </div>
@@ -767,7 +853,7 @@ export default function Home() {
             </div>
           </div>
           )}
-          <details className="card">
+          {isTeacher && <details className="card">
             <summary className="cursor-pointer text-lg font-black text-brand">{L("More — DPP History, record and progress","Aur cheezein — DPP History, record aur progress")}</summary>
             <div className="mt-4 space-y-4">
           <p className="text-sm text-slate-600">{L(
@@ -856,11 +942,11 @@ export default function Home() {
             </div>
           </div>
             </div>
-          </details>
+          </details>}
         </section>
       )}
 
-      {tab === "download" && (
+      {tab === "download" && isTeacher && (
         <section ref={downloadRef} className="mx-auto max-w-2xl scroll-mt-2 space-y-4 py-2 text-center">
           {lastMade ? (<>
             <div className="text-7xl" aria-hidden>{lastMade.pdfError ? "⚠️" : "✅"}</div>
@@ -917,18 +1003,22 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "progress" && (
+      {tab === "progress" && isTeacher && (
         <section className="space-y-3">
-          <p className="text-sm text-slate-600">{L("Only the teacher can mark a topic completed. A topic is never auto-completed by date. NCERT chapter number is shown alongside; Enrichment is labelled separately and never mixed silently into the official syllabus.","Sirf teacher topic ko \"padha diya\" kar sakte hain. Date beetne se topic apne-aap pura nahi mana jayega. NCERT chapter number saath me diya hai; Enrichment alag se likha hai, official syllabus me chupke se nahi milta.")}</p>
-          {CHAPTERS.map((c) => (
+          <p className="text-sm text-slate-600">{L("Only the teacher can mark a sub-topic completed. Class 6-10 chapters and sub-topics are RD Sharma; Class 3-5 are NCERT.","Sirf teacher sub-topic ko \"padha diya\" kar sakte hain. Class 6-10 ke chapter aur sub-topic RD Sharma ke hain; Class 3-5 NCERT ke.")}</p>
+          <label className="font-semibold">{L("Class","Class")}
+            <select className="input mt-1" value={progressClass} onChange={(e) => setProgressClass(Number(e.target.value))}>
+              {[3,4,5,6,7,8,9,10].map((cls) => <option key={cls} value={cls}>Class {cls}{cls >= 6 ? " — RD Sharma" : " — NCERT"}</option>)}
+            </select></label>
+          {chaptersOfClass(progressClass).map((c) => (
             <div key={c.id} className="card">
-              <h3 className="font-bold text-brand">{L("Chapter","Chapter")} {c.biharNo}: {c.nameEn} <span className="font-normal text-slate-500">({c.ncertNo ? `NCERT ${c.ncertNo}` : L("Bihar Board only — not in NCERT, DPP off until teacher confirms","Bihar Board only — NCERT me nahi, teacher confirm karein to DPP chalega")} · {c.unitMarks} {L("marks","marks")})</span></h3>
+              <h3 className="font-bold text-brand">{L("Chapter","Chapter")} {c.biharNo}: {c.nameEn} <span className="font-normal text-slate-500">({c.source ?? "NCERT"} · {c.topics.length} {L("sub-topics","sub-topic")})</span></h3>
               <div className="mt-2 space-y-2">
-                {c.topics.map((t) => (
+                {c.topics.map((t, ti) => (
                   <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                    <span>{t.nameEn} {t.layer === "enrichment" && <span className="badge bg-purple-200">Enrichment</span>}
+                    <span>{c.biharNo}.{ti + 1} {t.nameEn} {t.layer === "enrichment" && <span className="badge bg-purple-200">Enrichment</span>}
                       {!t.commonCore && t.layer !== "enrichment" && <span className="badge bg-amber-200">{L("Bihar book only — confirmation pending","Sirf Bihar kitab — confirm baki")}</span>}</span>
-                    <select className="input w-auto" disabled={role !== "teacher"}
+                    <select className="input w-auto" disabled={!isTeacher}
                       value={state.progress[t.id] ?? "not_started"}
                       onChange={async (e) => {
                         const v = e.target.value as ProgressStatus;
@@ -949,7 +1039,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "builder" && role === "teacher" && (
+      {tab === "builder" && isTeacher && (
         <section className="card space-y-4">
           <h2 className="text-2xl font-black text-brand">{L("Get DPP PDF","DPP PDF lo")}</h2>
           <p className="text-sm text-slate-600">{L(
@@ -979,22 +1069,22 @@ export default function Home() {
               </select></label>
             <label className="font-semibold">{L("2. Subject","2. Subject")}
               <select className="input mt-1" value="maths" onChange={() => {}}>
-                <option value="maths">{builderClass === 10
-                  ? L("Maths (NCERT / Bihar Board)","Maths (NCERT / Bihar Board)")
+                <option value="maths">{builderClass >= 6
+                  ? L("Maths (RD Sharma)","Maths (RD Sharma)")
                   : L("Maths (NCERT)","Maths (NCERT)")}</option>
               </select></label>
             <label className="font-semibold">{L("3. Chapter","3. Chapter")}
               <select className="input mt-1" value={selChapter}
                 onChange={(e) => { setSelChapter(e.target.value); setSelChapters([e.target.value]); setSelTopic("all"); setJustGeneratedId(""); }}>
                 {chaptersOfClass(builderClass).map((c) => (
-                  <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{builderClass === 10 ? (c.ncertNo ? ` (NCERT Ch ${c.ncertNo})` : L(" (Bihar Board only)"," (sirf Bihar Board)")) : ""}</option>
+                  <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{c.source ? ` (${c.source})` : ""}</option>
                 ))}
               </select></label>
-            <label className="font-semibold">{L("4. Topic","4. Topic")}
+            <label className="font-semibold">{L("4. Topic / Sub-topic","4. Topic / Sub-topic")}
               <select className="input mt-1" value={selTopic} onChange={(e) => { setSelTopic(e.target.value); setJustGeneratedId(""); }}>
-                <option value="all">{L("Whole chapter (NCERT topics)","Pura chapter (NCERT topic)")}</option>
+                <option value="all">{L("Whole chapter (all sub-topics)","Pura chapter (saare sub-topic)")}</option>
                 {(chapterById(selChapter)?.topics ?? []).map((t) => (
-                  <option key={t.id} value={t.id}>{t.nameEn}{t.layer === "enrichment" ? " (Enrichment)" : !t.commonCore ? L(" (Bihar book only)"," (sirf Bihar kitab)") : ""}</option>
+                  <option key={t.id} value={t.id}>{t.nameEn}</option>
                 ))}
               </select></label>
             <label className="font-semibold">{L("5. Level","5. Level")}
@@ -1133,7 +1223,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "bank" && role === "teacher" && (
+      {tab === "bank" && isTeacher && (
         <section className="space-y-3">
           <select className="input w-auto" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
             <option value="all">{L("All","Sab")} ({state.bank.length})</option>
@@ -1174,7 +1264,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "schedule" && role === "teacher" && (
+      {tab === "schedule" && isTeacher && (
         <section className="card space-y-3">
           <div className="flex flex-wrap items-end gap-3">
             <label>{L("How many days?","Kitne din ka plan?")}
@@ -1196,14 +1286,14 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "practice" && (
+      {tab === "practice" && (access === "student" || isTeacher) && (
         <section className="space-y-3">
-          {guest && <label className="block max-w-sm">{L("Student name","Student ka naam")}
+          {!remote && <label className="block max-w-sm">{L("Student name","Student ka naam")}
             <input className="input" value={studentName} onChange={(e) => setStudentName(e.target.value)} placeholder={L("Write your name","Apna naam likho")} /></label>}
-          {!(guest ? state.dpps : published).length && <p>{guest
+          {!(!remote ? state.dpps : published).length && <p>{!remote
             ? L('No DPP yet — first build one from "Build DPP", then practise here.',"Abhi koi DPP nahi bana hai — pehle \"DPP Banao\" se ek DPP banao, phir yahan practice hoga.")
             : L('No DPP published yet. When the teacher builds a DPP and presses "Publish", it will show here.',"Abhi koi DPP publish nahi hai. Teacher DPP banakar \"Publish karo\" dabayenge, tab yahan dikhega.")}</p>}
-          {(guest ? state.dpps : published).map((dpp) => (
+          {(!remote ? state.dpps : published).map((dpp) => (
             <div key={dpp.id} className="card space-y-3">
               <h3 className="font-bold text-brand">DPP — {dpp.title} ({dpp.questionIds.length} {L("questions","sawal")})</h3>
               {dpp.questionIds.map((qid, i) => {
@@ -1231,9 +1321,9 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "results" && (
+      {tab === "results" && (access === "student" || isTeacher) && (
         <section className="space-y-4">
-        <div className="card space-y-3">
+        {isTeacher && <div className="card space-y-3">
           <h3 className="text-xl font-black text-brand">{L("Student marks, rank and report","Bachcho ke number, rank aur report")}</h3>
           <p className="text-sm text-slate-600">{L("Write one student per line: Name, Marks. Rank, average and topper come automatically.","Har line me ek bachcha likho: Naam, Number. Rank, average aur topper apne aap aayega.")}</p>
           <label className="font-semibold">{L("Total marks","Kul number")}
@@ -1270,7 +1360,7 @@ export default function Home() {
               }}>⬇ {L("Download report","Report download karo")}</button>
             </div>) : <p className="text-sm text-slate-500">{L("Write names and marks above.","Upar naam aur number likho.")}</p>;
           })()}
-        </div>
+        </div>}
         <div className="card space-y-2">
           <h3 className="font-bold text-brand">{tr(lang, "results")}</h3>
           {!chapterStats.length && <p>{L("No practice yet.","Abhi koi practice nahi hua hai.")}</p>}
@@ -1287,7 +1377,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "print" && role === "teacher" && (
+      {tab === "print" && isTeacher && (
         <section className="space-y-3">
           {printDpp && printQuestions.length > 0 && (
             <div ref={readyRef} id="dpp-ready" className="card scroll-mt-4 border-2 bg-green-50" style={{ borderColor: "#16a34a" }}>
@@ -1321,6 +1411,70 @@ export default function Home() {
           {printDpp
             ? <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, ...metaForDpp(printDpp) }} />
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
+        </section>
+      )}
+      {tab === "students" && isTeacher && (
+        <section className="space-y-3">
+          <div className="card space-y-3">
+            <h2 className="text-2xl font-black text-brand">{L("Students — permission","Students — permission")}</h2>
+            <p className="font-semibold text-slate-700">{L(
+              "Student tabhi andar aayega jab tum permission doge: ya ye join code use do, ya neeche list se Approve dabao. Bina permission use koi DPP nahi dikhega.",
+              "Student tabhi andar aayega jab tum permission doge: ya ye join code use do, ya neeche list se Approve dabao. Bina permission use koi DPP nahi dikhega.")}</p>
+            <p className="text-lg">{L("Join code:","Join code:")} <strong className="rounded-lg bg-brand-light px-3 py-1 text-2xl tracking-widest">{teacherJoinCode || "…"}</strong></p>
+            <div className="flex flex-wrap gap-2">
+              <input className="input max-w-xs uppercase" value={newJoinCode}
+                onChange={(e) => setNewJoinCode(e.target.value)}
+                placeholder={L("New join code","Naya join code")} aria-label={L("New join code","Naya join code")} />
+              <button className="btn-ghost px-4 py-2 font-black" disabled={busy || newJoinCode.trim().length < 4}
+                onClick={async () => {
+                  setBusy(true);
+                  try { const db = await loadDb(); await db.setJoinCode(newJoinCode);
+                    setTeacherJoinCode(await db.getJoinCode()); setNewJoinCode("");
+                    setMsg(L("Join code badal gaya — purana code ab nahi chalega.","Join code badal gaya — purana code ab nahi chalega."));
+                  } catch (e) { setMsg(friendlyError(e)); }
+                  setBusy(false);
+                }}>{L("Code badlo","Code badlo")}</button>
+              <button className="btn-ghost px-4 py-2 font-black" onClick={() =>
+                loadDb().then((db) => db.listStudentProfiles()).then(setStudentProfiles).catch(() => {})}>
+                ↻ {L("Refresh","Dobara dekho")}</button>
+            </div>
+          </div>
+          {!studentProfiles.length && <p className="card text-slate-500">{L(
+            "Abhi koi student account nahi bana hai. Student account banayega to yahan naam dikhega — Approve dabate hi use DPP dikhne lagega.",
+            "Abhi koi student account nahi bana hai. Student account banayega to yahan naam dikhega — Approve dabate hi use DPP dikhne lagega.")}</p>}
+          {(["pending", "approved", "blocked"] as const).map((st) => {
+            const rows = studentProfiles.filter((x) => x.status === st);
+            if (!rows.length) return null;
+            return (
+              <div key={st} className="card space-y-2">
+                <h3 className="font-black text-brand">{st === "pending"
+                  ? L("Permission baki hai","Permission baki hai")
+                  : st === "approved" ? L("Permission mil gayi","Permission mil gayi")
+                  : L("Band kiye hue","Band kiye hue")} ({rows.length})</h3>
+                {rows.map((x) => (
+                  <div key={x.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                    <span className="font-semibold">{x.displayName}
+                      <span className="text-sm text-slate-500"> · {new Date(x.createdAt).toLocaleDateString("en-IN")}</span></span>
+                    <span className="flex gap-1">
+                      {st !== "approved" && <button className="btn-gold px-3 py-1 text-sm font-black" disabled={busy}
+                        onClick={async () => { setBusy(true);
+                          try { await (await loadDb()).setStudentStatus(x.id, "approved");
+                            setStudentProfiles(await (await loadDb()).listStudentProfiles());
+                            setMsg(L(`${x.displayName} ko permission mil gayi.`,"Permission mil gayi."));
+                          } catch (e) { setMsg(friendlyError(e)); } setBusy(false); }}>
+                        ✓ {L("Approve karo","Approve karo")}</button>}
+                      {st !== "blocked" && <button className="btn-ghost px-3 py-1 text-sm font-black text-red-700" disabled={busy}
+                        onClick={async () => { setBusy(true);
+                          try { await (await loadDb()).setStudentStatus(x.id, "blocked");
+                            setStudentProfiles(await (await loadDb()).listStudentProfiles());
+                          } catch (e) { setMsg(friendlyError(e)); } setBusy(false); }}>
+                        ✕ {L("Band karo","Band karo")}</button>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
         </section>
       )}
       {tab === "feedback" && isTeacherSession && (
@@ -1371,7 +1525,7 @@ export default function Home() {
         </div>
       </aside>}
       {/* Phone sticky download bar: visible as soon as a DPP is ready */}
-      {justGeneratedDpp && !readyBarDismissed && !flow && tab !== "download" && role === "teacher" && (
+      {justGeneratedDpp && !readyBarDismissed && !flow && tab !== "download" && isTeacher && (
         <div className="fixed bottom-[72px] left-2 right-2 z-[70] flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:bottom-4 lg:left-auto lg:right-4 lg:w-[480px]" role="status">
           <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {justGeneratedDpp.title}</span>
           <button className="btn-gold shrink-0 px-5 py-4 text-lg" disabled={Boolean(pdfBusy)}

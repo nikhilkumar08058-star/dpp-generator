@@ -26,6 +26,9 @@ export interface Topic { id: string; nameHi: string; nameEn: string; layer: Curr
 export interface Chapter {
   id: string; classNo?: number; biharNo: number; ncertNo: number | null;
   nameHi: string; nameEn: string; unit: string; unitMarks: number; topics: Topic[];
+  source?: "RD Sharma" | "NCERT" | "Bihar Board";
+  templateChapterId?: string; // RD chapter -> existing question-template chapter
+  topicMap?: Record<string, string>; // template topicId -> RD sub-topic id
 }
 export interface Question {
   id: string; chapterId: string; topicId: string; layer: CurriculumLayer;
