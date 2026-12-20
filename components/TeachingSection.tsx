@@ -61,10 +61,9 @@ async function compressPhoto(file: File): Promise<{ dataUrl: string; blob: Blob 
   }
 }
 
-export function TeachingSection({ lang, cls, existing }: {
+export function TeachingSection({ lang, cls }: {
   lang: Lang;
   cls: number;
-  existing: { chapter: string; topics: string[] }[]; // maujooda RD Sharma/NCERT list
 }) {
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
   const [byClass, setByClass] = useState<ByClass>({});
@@ -93,6 +92,8 @@ export function TeachingSection({ lang, cls, existing }: {
     if (!loaded) return;
     try { localStorage.setItem(KEY, JSON.stringify(byClass)); } catch { /* quota */ }
   }, [byClass, loaded]);
+
+  useEffect(() => { setPhotoFor(""); }, [cls]);
 
   const mine = byClass[String(cls)] ?? [];
   const setMine = (topics: MyTopic[]) =>
@@ -199,14 +200,13 @@ export function TeachingSection({ lang, cls, existing }: {
                     ])}
                   </optgroup>
                 )}
-                {existing.map((c) => (
-                  <optgroup key={c.chapter} label={c.chapter}>
-                    {c.topics.map((name) => (
-                      <option key={name} value={`${c.chapter} — ${name}`}>{name}</option>))}
-                  </optgroup>
-                ))}
               </select>
             </label>
+            {mine.length === 0 && (
+              <p className="text-sm text-slate-600">{L(
+                "No topic added yet for this class. You can still send the photo — just write the topic name in the note below.",
+                "Is class me abhi koi topic add nahi hai. Photo phir bhi bhej sakte ho — neeche note me topic ka naam likh do.")}</p>
+            )}
             <label className="block font-semibold">
               {L("Note (only if you want)", "Note (chaaho to likho)")}
               <input className="input mt-1" value={photoNote}
@@ -279,6 +279,14 @@ export function TeachingSection({ lang, cls, existing }: {
                   {L("Remove", "Hatao")}</button>
               </div>
 
+              <p className="mt-3 font-semibold text-brand">
+                {L(`Sub-topics of this topic (${t.subs.length})`,
+                   `Is topic ke sub-topic (${t.subs.length})`)}</p>
+              {t.subs.length === 0 && (
+                <p className="mt-1 text-sm text-slate-500">{L(
+                  "No sub-topic yet. Add below how many sub-topics this topic has, one by one.",
+                  "Abhi koi sub-topic nahi hai. Neeche ek-ek karke add karo ki is topic ke kitne sub-topic hain.")}</p>
+              )}
               <div className="mt-2 space-y-2">
                 {t.subs.map((s) => (
                   <div key={s.id} className="flex flex-wrap items-center gap-2 border-t pt-2">

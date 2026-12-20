@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CHAPTERS, DPP_CHAPTERS, RD10_CHAPTERS, chapterById, chaptersForClass } from "@/lib/syllabus";
-import { DEFAULT_CONFIG, DIFFICULTY_LABELS, PROGRESS_LABELS, type Difficulty, type Dpp, type DppConfig, type DppType, type ProgressStatus, type Question, type QuestionStatus, type Role } from "@/lib/types";
+import { DEFAULT_CONFIG, DIFFICULTY_LABELS, type Difficulty, type Dpp, type DppConfig, type DppType, type Question, type QuestionStatus, type Role } from "@/lib/types";
 import { loadState, saveState, uid, type AppState, emptyState } from "@/lib/store";
 import { tr, type Lang } from "@/lib/i18n";
 import { PrintPaper } from "@/components/PrintPaper";
@@ -899,41 +899,12 @@ export default function Home() {
 
       {tab === "progress" && isTeacher && (
         <section className="space-y-3">
-          <p className="text-sm text-slate-600">{L("Only the teacher can mark a sub-topic completed. Class 6-10 chapters and sub-topics are RD Sharma; Class 3-5 are NCERT.","Sirf teacher sub-topic ko \"padha diya\" kar sakte hain. Class 6-10 ke chapter aur sub-topic RD Sharma ke hain; Class 3-5 NCERT ke.")}</p>
+          <p className="text-sm text-slate-600">{L("Add your own topic and its sub-topics here, class by class. Only topics you add will show here.","Yahan apna topic aur uske sub-topic khud add karo, har class ke alag. Yahan sirf tumhare add kiye topic dikhenge.")}</p>
           <label className="font-semibold">{L("Class","Class")}
             <select className="input mt-1" value={progressClass} onChange={(e) => setProgressClass(Number(e.target.value))}>
-              {[3,4,5,6,7,8,9,10].map((cls) => <option key={cls} value={cls}>Class {cls}{cls >= 6 ? " — RD Sharma" : " — NCERT"}</option>)}
+              {[3,4,5,6,7,8,9,10].map((cls) => <option key={cls} value={cls}>Class {cls}</option>)}
             </select></label>
-          <TeachingSection lang={lang} cls={progressClass}
-            existing={chaptersOfClass(progressClass).map((c) => ({
-              chapter: `${L("Chapter","Chapter")} ${c.biharNo}: ${c.nameEn}`,
-              topics: c.topics.map((t) => t.nameEn) }))} />
-          {chaptersOfClass(progressClass).map((c) => (
-            <div key={c.id} className="card">
-              <h3 className="font-bold text-brand">{L("Chapter","Chapter")} {c.biharNo}: {c.nameEn} <span className="font-normal text-slate-500">({c.source ?? "NCERT"} · {c.topics.length} {L("sub-topics","sub-topic")})</span></h3>
-              <div className="mt-2 space-y-2">
-                {c.topics.map((t, ti) => (
-                  <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                    <span>{c.biharNo}.{ti + 1} {t.nameEn} {t.layer === "enrichment" && <span className="badge bg-purple-200">Enrichment</span>}
-                      {!t.commonCore && t.layer !== "enrichment" && <span className="badge bg-amber-200">{L("Bihar book only — confirmation pending","Sirf Bihar kitab — confirm baki")}</span>}</span>
-                    <select className="input w-auto" disabled={!isTeacher}
-                      value={state.progress[t.id] ?? "not_started"}
-                      onChange={async (e) => {
-                        const v = e.target.value as ProgressStatus;
-                        update((s) => { s.progress[t.id] = v; return s; });
-                        if (remote && session) {
-                          try { await (await loadDb()).setProgress(t.id, v, session.user.id); }
-                          catch (err) { setMsg(friendlyError(err)); }
-                        }
-                      }}>
-                      {(Object.keys(PROGRESS_LABELS) as ProgressStatus[]).map((k) =>
-                        <option key={k} value={k}>{PROGRESS_LABELS[k][lang]}</option>)}
-                    </select>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+          <TeachingSection lang={lang} cls={progressClass} />
         </section>
       )}
 
