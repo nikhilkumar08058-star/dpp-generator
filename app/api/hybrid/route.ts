@@ -114,18 +114,29 @@ Subjective me options mat do.`;
 
 async function verifyDrafts(drafts: AiDraft[]): Promise<AiDraft[]> {
   if (!drafts.length) return [];
-  const list = drafts.map((d, i) =>
-    `${i + 1}. [${d.type}] ${d.textHi}${d.options ? ` Vikalp: ${d.options.join(" | ")}` : ""} — Diya jawab: ${d.answer}`).join("\n");
-  const prompt = `Tum ek sakht Maths checker ho. Neeche sawal aur unke diye jawab hain.
-Har sawal ko KHUD hal karke dekho ki diya jawab sahi hai ya nahi, sawal saaf hai ya nahi,
-MCQ me ek hi vikalp sahi hai ya nahi. Galat, aadha, ya do jawab wala sawal fail karo.
+  // Chhote batch me check — lambi list par model ka JSON bigadta tha
+  // aur saare sawal ruk jate the (live test 20 Dec).
+  const passed: AiDraft[] = [];
+  for (let i = 0; i < drafts.length; i += 8) {
+    const batch = drafts.slice(i, i + 8);
+    const list = batch.map((d, j) =>
+      `${j + 1}. [${d.type}] ${d.textHi}${d.options ? ` Vikalp: ${d.options.join(" | ")}` : ""} — Diya jawab: ${d.answer}`).join("\n");
+    const prompt = `Tum ek sakht Maths checker ho. Har sawal ko KHUD hal karke dekho ki diya jawab sahi hai ya nahi, sawal saaf hai ya nahi, MCQ me ek hi vikalp sahi hai ya nahi. Galat, aadha, ya do jawab wala sawal fail karo.
 Sawal:\n${list}\n
-Jawab sirf is JSON me do: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
-  const parsed = await geminiJson(prompt, undefined, 2000) as
-    { verdicts?: { n?: number; pass?: boolean }[] } | null;
-  if (!parsed?.verdicts?.length) return []; // check na ho to bank me nahi
-  const pass = new Set(parsed.verdicts.filter((v) => v.pass).map((v) => Number(v.n)));
-  return drafts.filter((_, i) => pass.has(i + 1));
+Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
+    const parsed = await geminiJson(prompt, undefined, 1500) as
+      { verdicts?: Record<string, unknown>[] } | Record<string, unknown>[] | null;
+    const verdicts = Array.isArray(parsed) ? parsed : parsed?.verdicts;
+    if (!verdicts?.length) {
+      console.error("[hybrid] verify batch khaali/parse fail");
+      continue; // is batch ke sawal bank me nahi, baaki batch chalega
+    }
+    const pass = new Set(verdicts
+      .filter((v) => v.pass === true || v.correct === true || v.ok === true)
+      .map((v) => Number(v.n ?? v.index ?? v.q)));
+    batch.forEach((d, j) => { if (pass.has(j + 1)) passed.push(d); });
+  }
+  return passed;
 }
 
 export async function POST(req: Request) {
