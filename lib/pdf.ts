@@ -96,6 +96,68 @@ export function answerKeyHeading(title: string, opts: PaperOptions = {}): string
   ].filter(Boolean);
   return parts.join(" · ");
 }
+
+// Answer Key HAMESHA ek hi page (Manish 20 Dec fixed condition):
+// 100 sawal hon tab bhi. Column/font jawab ki lambai dekh kar
+// khud adjust hota hai — chhote jawab zyada column bade font me,
+// lambe jawab kam column chhote font me, par page ek hi.
+export interface AnswerKeyLayout { columns: number; font: number; gap: number; }
+export const answerText = (q: Question): string => {
+  const idx = q.type === "mcq" && q.options ? q.options.indexOf(q.answer) : -1;
+  return q.type === "mcq" && idx >= 0 ? `(${"abcd"[idx]})` : q.answer;
+};
+const AK_CONTENT_W = PAGE_W - PAD * 2; // 690px
+const AK_AVAILABLE_H = CONTENT_H - 36 - 76; // footer + pehchan line ke baad
+function estimateAnswerKeyHeight(questions: Question[], layout: AnswerKeyLayout): number {
+  const colGap = 20;
+  const colW = (AK_CONTENT_W - colGap * (layout.columns - 1)) / layout.columns;
+  const charsPerLine = Math.max(5, Math.floor(colW / (layout.font * 0.55)));
+  const rows = Math.ceil(questions.length / layout.columns);
+  let maxH = 0;
+  for (let c = 0; c < layout.columns; c++) {
+    let h = 0;
+    for (let r = 0; r < rows; r++) {
+      const i = c * rows + r;
+      if (i >= questions.length) break;
+      const len = `${i + 1}. ${answerText(questions[i])}`.length;
+      const lines = Math.max(1, Math.ceil(len / charsPerLine));
+      h += lines * layout.font * 1.35 + layout.gap;
+    }
+    maxH = Math.max(maxH, h);
+  }
+  return maxH;
+}
+// Preference: bada font pehle, par bahut zyada column (tang jagah)
+// par halki penalty — lambe jawab ke liye chauda column behtar hai.
+export function answerKeyCandidates(): AnswerKeyLayout[] {
+  const list: AnswerKeyLayout[] = [];
+  for (let font = 17; font >= 8; font -= 0.5)
+    for (let columns = 1; columns <= 6; columns++)
+      list.push({ columns, font, gap: font >= 14 ? 8 : font >= 11 ? 6 : 4 });
+  return list.sort((a, b) =>
+    (b.font - Math.max(0, b.columns - 4) * 0.7) - (a.font - Math.max(0, a.columns - 4) * 0.7)
+    || a.columns - b.columns);
+}
+export function answerKeyLayout(questions: Question[]): AnswerKeyLayout {
+  if (!questions.length) return { columns: 1, font: 17, gap: 8 };
+  for (const c of answerKeyCandidates())
+    if (estimateAnswerKeyHeight(questions, c) <= AK_AVAILABLE_H) return c;
+  return { columns: 6, font: 8, gap: 4 };
+}
+function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout): string {
+  const rows = Math.ceil(questions.length / layout.columns);
+  const cols: string[] = [];
+  for (let c = 0; c < layout.columns; c++) {
+    const items: string[] = [];
+    for (let r = 0; r < rows; r++) {
+      const i = c * rows + r;
+      if (i >= questions.length) break;
+      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${esc(answerText(questions[i]))}</div>`);
+    }
+    cols.push(`<div style="flex:1;min-width:0;">${items.join("")}</div>`);
+  }
+  return `<div style="display:flex;gap:20px;font-size:${layout.font}px;line-height:1.35;">${cols.join("")}</div>`;
+}
 function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {
   // Answer Key plain paper hai (Manish 20 Dec): logo/watermark/header
   // sajawat kuch nahi, sirf ek pehchan line, phir seedha jawab.
@@ -138,9 +200,7 @@ function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOpt
   // MCQ me sawal number + sirf sahi option, subjective me sawal
   // number + uske bagal me jawab. Na sawal, na hal, na kuch aur.
   if (answerKey) {
-    const correctIdx = q.type === "mcq" && q.options ? q.options.indexOf(q.answer) : -1;
-    const ans = q.type === "mcq" && correctIdx >= 0
-      ? `(${"abcd"[correctIdx]})` : esc(q.answer);
+    const ans = esc(answerText(q));
     return `<div style="margin-bottom:10px;"><strong>${i + 1}.</strong> ${ans}</div>`;
   }
   const options = q.type === "mcq" && q.options
@@ -246,7 +306,27 @@ async function buildOnce(args: {
       return { layout, heights, headerH, pages, effective };
     };
     let chosen: ReturnType<typeof tryLayout>;
-    if (target > 0) {
+    // Answer Key: hamesha EK page. Candidate column/font asal me
+    // naap kar pehla fit wala chuno; koi fit na ho (bahut lambe
+    // jawab) to sabse chhota layout scale karke ek page me rakho —
+    // jawab kabhi kaata nahi jayega, page dusra nahi banega.
+    let akLayout: AnswerKeyLayout | null = null;
+    let akScale = 1;
+    if (answerKey) {
+      const base = tryLayout({ font: 17, lh: 1.65, gap: 18 });
+      const avail = limit - base.headerH;
+      let picked: AnswerKeyLayout | null = null;
+      let smallest: { layout: AnswerKeyLayout; h: number } | null = null;
+      for (const cand of answerKeyCandidates()) {
+        measure.innerHTML = answerKeyGridHtml(questions, cand);
+        const h = measure.offsetHeight;
+        if (!smallest || h < smallest.h) smallest = { layout: cand, h };
+        if (h <= avail) { picked = cand; break; }
+      }
+      akLayout = picked ?? smallest!.layout;
+      if (!picked && smallest!.h > avail) akScale = avail / smallest!.h;
+      chosen = { ...base, pages: [questions.map((_, i) => i)] };
+    } else if (target > 0) {
       const candidates: ReturnType<typeof tryLayout>[] = [];
       for (let font = 21; font >= 11; font -= 0.5) {
         const lh = font >= 17 ? 1.6 : font >= 14 ? 1.5 : 1.38;
@@ -286,7 +366,7 @@ async function buildOnce(args: {
       // stretch kabhi nahi).
       const pageContentH = (p === 0 ? headerH : 0)
         + pages[p].reduce((sum, qi) => sum + (heights[qi + 1] ?? 60), 0);
-      const longPage = pageContentH > limit;
+      const longPage = !answerKey && pageContentH > limit; // Answer Key hamesha ek page
       page.style.cssText =
         `width:${PAGE_W}px;${longPage ? `min-height:${PAGE_H}px;` : `height:${PAGE_H}px;overflow:hidden;`}` +
         `padding:${PAD}px;box-sizing:border-box;background:#fff;`;
@@ -297,9 +377,14 @@ async function buildOnce(args: {
       const wm = answerKey ? "" : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;">
              <div style="transform:rotate(-30deg);font-size:52px;font-weight:900;letter-spacing:2px;color:rgba(30,64,120,0.055);white-space:nowrap;">${esc(wmText)}</div></div>`;
       page.style.position = "relative";
+      const akBody = answerKey && akLayout
+        ? (akScale < 1
+          ? `<div style="transform:scale(${akScale});transform-origin:top left;width:${100 / akScale}%;">${answerKeyGridHtml(questions, akLayout)}</div>`
+          : answerKeyGridHtml(questions, akLayout))
+        : pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("");
       page.innerHTML = wm +
         (p === 0 ? headerHtml(title, answerKey, { ...args, questionCount: questions.length }) : "") +
-        pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("") +
+        akBody +
         footerHtml(p + 1, answerKey, args);
       stage.appendChild(page);
       // Scale 1.5 (pehle 2): phone memory par halka, print ke liye kaafi

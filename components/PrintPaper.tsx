@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
-import { answerKeyHeading, footerName, headerParts, type PaperOptions } from "@/lib/pdf";
+import { answerKeyHeading, answerKeyLayout, answerText, footerName, headerParts, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
@@ -29,18 +29,25 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
   // MCQ = number + sahi option, subjective = number + jawab.
   // Na sawal, na hal, na logo/watermark/footer sajawat.
   if (answerKey) {
+    // Answer Key hamesha ek page (Manish fixed condition): column/font
+    // jawab ki sankhya aur lambai se khud adjust — 100 jawab bhi ek page.
+    const layout = answerKeyLayout(questions);
+    const rows = Math.ceil(questions.length / layout.columns);
     return (
       <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6">
         <div style={{ fontSize: 18, fontWeight: 800, color: "#000" }}>{answerKeyHeading(title, options)}</div>
         <div style={{ height: 1, background: "#999", margin: "8px 0 14px" }} />
-        {questions.map((q, i) => {
-          const idx = q.type === "mcq" && q.options ? q.options.indexOf(q.answer) : -1;
-          return (
-            <p key={q.id} style={{ marginBottom: 10 }}>
-              <strong>{i + 1}.</strong> {q.type === "mcq" && idx >= 0 ? `(${"abcd"[idx]})` : q.answer}
-            </p>
-          );
-        })}
+        <div style={{ display: "flex", gap: 20, fontSize: layout.font, lineHeight: 1.35 }}>
+          {Array.from({ length: layout.columns }, (_, c) => (
+            <div key={c} style={{ flex: 1, minWidth: 0 }}>
+              {questions.slice(c * rows, (c + 1) * rows).map((q, r) => (
+                <p key={q.id} style={{ marginBottom: layout.gap, overflowWrap: "break-word" }}>
+                  <strong>{c * rows + r + 1}.</strong> {answerText(q)}
+                </p>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
