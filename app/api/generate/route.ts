@@ -5,15 +5,11 @@ import { validateQuestion } from "@/lib/validation";
 import { fingerprint, structuralKey } from "@/lib/duplicates";
 import { chapterById, topicById } from "@/lib/syllabus";
 import { DEFAULT_CONFIG, type Question } from "@/lib/types";
-import { requireTeacher } from "@/lib/serverAuth";
 
 // POST /api/generate — template generator always; Gemini only if GEMINI_API_KEY set.
 // Body: { chapterIds, topicIds?, config?, bank?, useGemini?, allowNonCommonCore? }
 export async function POST(req: NextRequest) {
-  // Sawal + jawab + hal lautata hai: sirf teacher. Guest/student seedha
-  // API bula kar answer key nahi nikaal sakta.
-  const auth = await requireTeacher(req);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  // Website sirf teacher ke liye hai, login nahi — DPP seedha banta hai.
   const body = await req.json().catch(() => ({}));
   const config = { ...DEFAULT_CONFIG, ...(body.config ?? {}) };
   const bank: Question[] = Array.isArray(body.bank) ? body.bank : [];

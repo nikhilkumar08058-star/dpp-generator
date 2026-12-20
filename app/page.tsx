@@ -19,7 +19,7 @@ const FeedbackAssistant = dynamic(
 // fast on a phone even before/without any login code downloading.
 const loadDb = () => import("@/lib/db");
 
-type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "practice" | "results" | "print" | "feedback" | "download" | "students";
+type Tab = "home" | "progress" | "builder" | "bank" | "schedule" | "results" | "print" | "download";
 const STATUS_COLOR: Record<QuestionStatus, string> = {
   generated: "bg-slate-200", approved: "bg-green-200", used: "bg-blue-200",
   rejected: "bg-red-200", quarantined: "bg-amber-200", archived: "bg-slate-300",
@@ -140,7 +140,7 @@ export default function Home() {
   //  student = approved student: published DPP practice + apna result.
   //  teacher = sirf founder account: DPP banana, Answer Key, record, sab.
   // Supabase configured na ho (local demo) tabhi purana local teacher mode.
-  const remote = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  const remote = false; // Manish order: login/student system khatm — website sirf teacher ke liye, pura free khula.
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const guest = !session;
@@ -219,18 +219,6 @@ export default function Home() {
     : session.status === "approved" ? "student" : "pending";
   const isTeacher = access === "teacher";
   const isTeacherSession = isTeacher;
-  useEffect(() => {
-    if (tab !== "students" || !isTeacher || !remote) return;
-    let alive = true;
-    loadDb().then(async (db) => {
-      const [list, code] = await Promise.all([
-        db.listStudentProfiles().catch(() => []),
-        db.getJoinCode().catch(() => ""),
-      ]);
-      if (alive) { setStudentProfiles(list); setTeacherJoinCode(code); }
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, [tab, isTeacher, remote]);
   const requireLogin = () => {
     setShowAuth(true); setTab("home");
     setMsg(access === "pending"
@@ -239,15 +227,6 @@ export default function Home() {
           "Pehle login karo. DPP banana sirf teacher ke liye hai; student ko teacher ki permission chahiye."));
     window.scrollTo({ top: 0 });
   };
-  useEffect(() => {
-    if (tab !== "feedback" || !isTeacherSession) return;
-    let alive = true;
-    import("@/lib/feedback").then((m) => m.listFeedback())
-      .then((rows) => { if (alive) { setFeedbackList(rows); setFeedbackError(""); } })
-      .catch((e) => { if (alive) setFeedbackError(String(e)); });
-    return () => { alive = false; };
-  }, [tab, isTeacherSession]);
-
   const completedChapters = useMemo(() => DPP_CHAPTERS.filter((c) =>
     c.topics.some((t) => ["completed", "revision"].includes(state.progress[t.id] ?? "not_started"))).map((c) => c.id),
     [state.progress]);
@@ -648,11 +627,8 @@ export default function Home() {
     { id: "builder", label: tr(lang, "builder"), icon: "✎", who: ["teacher"] },
     { id: "bank", label: `${tr(lang, "bank")} (${state.bank.length})`, icon: "▤", who: ["teacher"] },
     { id: "schedule", label: tr(lang, "schedule"), icon: "◷", who: ["teacher"] },
-    { id: "practice", label: tr(lang, "practice"), icon: "▶", who: ["student", "teacher"] },
     { id: "results", label: tr(lang, "results"), icon: "◔", who: ["student", "teacher"] },
     { id: "print", label: tr(lang, "print"), icon: "⎙", who: ["teacher"] },
-    { id: "students", label: L("Students","Students"), icon: "⚑", who: ["teacher"] },
-    { id: "feedback", label: L("Feedback received","Aaya hua feedback"), icon: "✉", who: ["teacher"] },
   ];
   const visibleTabs = tabs.filter((t) => t.who.includes(access));
   useEffect(() => {
@@ -692,100 +668,17 @@ export default function Home() {
             <p className="text-sm text-blue-100">{tr(lang, "subtitle")}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {guest && remote && <>
-              <button className="btn-gold" onClick={() => { setAuthMode("login"); setShowAuth(true); }}>{L("Login","Login karo")}</button>
-              <button className="btn-ghost" onClick={() => { setAuthMode("signup"); setShowAuth(true); }}>{L("Student account banao","Student account banao")}</button>
-            </>}
-            {session && <>
-              <span className="badge bg-white/20 text-white">{access === "teacher" ? `${tr(lang, "teacher")} · Aniket Sir` : `${tr(lang, "student")}${session.displayName && !session.displayName.includes("@") ? ` · ${session.displayName}` : ""}${access === "pending" ? L(" · permission pending"," · permission baki") : ""}`}</span>
-              <button className="btn-ghost" onClick={async () => { await (await loadDb()).signOut(); }}>{L("Logout","Logout")}</button>
-            </>}
+            <span className="badge bg-white/20 text-white">{tr(lang, "teacher")} · Aniket Sir</span>
             <button className="btn-ghost" onClick={() => setLang(lang === "en" ? "wa" : "en")}>{lang === "en" ? "WhatsApp Hindi" : "English"}</button>
           </div>
         </div>
       </header>
       {!ready && <p role="status" className="mb-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-3 font-bold text-brand">⏳ {L("Website is loading… buttons will work in a moment.","Website khul rahi hai… ek pal me button kaam karenge.")}</p>}
       {genBusy && !flow && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L("Building your DPP… please wait, download button is coming.","Tumhara DPP ban raha hai… thoda ruko, download button aa raha hai.")}</p>}
-      {access === "guest" && <p className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm font-semibold">
-        {L("Demo: you can see classes and chapters. DPP banana sirf teacher ke liye hai; student ko teacher ki permission (join code / approval) chahiye.",
-           "Demo: class aur chapter dekh sakte ho. DPP banana sirf teacher ke liye hai; student ko teacher ki permission (join code / approval) chahiye.")}</p>}
-      {session && <p className="mb-3 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
-        {L("Database connected — your data is saved permanently.","Database juda hai — aapka data hamesha ke liye safe rahega.")}</p>}
-      {remote && guest && showAuth && (
-        <section className="card mx-auto max-w-md space-y-3">
-          <h2 className="text-xl font-bold text-brand">{authMode === "login"
-            ? L("Login","Login karo")
-            : L("Create account","Naya account banao")}</h2>
-          {authMode === "signup" && <>
-            <label className="block">{L("Your name","Aapka naam")}
-              <input className="input" value={authName} onChange={(e) => setAuthName(e.target.value)} /></label>
-            <p className="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 text-sm font-semibold">
-              {L("New account is a student account. Teacher account cannot be made here — teacher sirf Aniket Sir ka account hai. Student ko teacher ki permission chahiye.",
-                 "Naya account student ka banta hai. Teacher account yahan nahi banta — teacher sirf Aniket Sir ka account hai. Student ko teacher ki permission chahiye.")}</p>
-            <label className="block">{L("Teacher join code (if you have it)","Teacher ka join code (agar mila hai)")}
-              <input className="input" value={authJoinCode} onChange={(e) => setAuthJoinCode(e.target.value)} placeholder="SP-XXXXXX" /></label>
-          </>}
-          <label className="block">Email
-            <input className="input" type="email" autoComplete="email" value={authEmail}
-              onChange={(e) => setAuthEmail(e.target.value)} placeholder="name@example.com" /></label>
-          <label className="block">Password
-            <input className="input" type="password" autoComplete={authMode === "login" ? "current-password" : "new-password"}
-              value={authPass} onChange={(e) => setAuthPass(e.target.value)} /></label>
-          <button className="btn-gold w-full py-3 text-lg" disabled={busy || !authEmail || !authPass} onClick={doAuth}>
-            {busy ? "…" : authMode === "login" ? "Login" : L("Sign up","Account banao")}</button>
-          <button className="btn-ghost w-full" onClick={() => setAuthMode(authMode === "login" ? "signup" : "login")}>
-            {authMode === "login"
-              ? L("No account? Sign up","Account nahi hai? Naya banao")
-              : L("Have an account? Login","Account hai? Login karo")}</button>
-          <p className="text-sm text-slate-600">{L("Student: join code daalo ya teacher ke approval ka intezaar karo. Answer key student ko kabhi nahi dikhti.",
-                "Student: join code daalo ya teacher ke approval ka intezaar karo. Answer key student ko kabhi nahi dikhti.")}</p>
-          <button className="btn-ghost w-full" onClick={() => setShowAuth(false)}>
-            {L("Close ✕","Band karo ✕")}</button>
-        </section>
-      )}
       {msg && tab !== "download" && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {tab === "home" && (
         <section className="space-y-4">
           {/* HERO: the main job — DPP PDF, whenever the teacher asks. */}
-          {access === "pending" && (
-            <div className="card border-2 border-amber-400 bg-amber-50 space-y-3">
-              <h2 className="text-2xl font-black text-brand">{L("Teacher permission pending","Teacher ki permission baki hai")}</h2>
-              <p className="font-semibold text-slate-700">{L(
-                "Your account is ready, but DPPs will open only after teacher permission. Enter the join code your teacher gave you — or wait, teacher can approve you from their Students list.",
-                "Account ban gaya hai, lekin DPP tabhi khulega jab teacher permission dega. Teacher ka diya join code daalo — ya intezaar karo, teacher apni Students list se approve kar sakta hai.")}</p>
-              <div className="flex flex-wrap gap-2">
-                <input className="input max-w-xs text-lg font-black uppercase" value={joinCodeInput}
-                  onChange={(e) => setJoinCodeInput(e.target.value)} placeholder="SP-XXXXXX"
-                  aria-label={L("Join code","Join code")} />
-                <button className="btn-gold px-5 py-3 font-black" disabled={busy || !joinCodeInput.trim()}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      const db = await loadDb();
-                      const ok = await db.redeemJoinCode(joinCodeInput);
-                      if (ok && session) {
-                        const next = { ...session, status: "approved" as const };
-                        setSession(next); setState(await db.loadRemoteState(next));
-                        setMsg(L("Join code accepted — welcome! Published DPPs are in Practice.","Join code chal gaya — swagat hai! Publish hue DPP Practice me milenge."));
-                      } else setMsg(L("Join code galat hai — teacher se sahi code lo.","Join code galat hai — teacher se sahi code lo."));
-                    } catch (e) { setMsg(friendlyError(e)); }
-                    setBusy(false);
-                  }}>{L("Permission lo","Permission lo")}</button>
-              </div>
-            </div>
-          )}
-          {access === "student" && (
-            <div className="card border-2" style={{ borderColor: "#FFD93D" }}>
-              <h2 className="text-2xl font-black text-brand">{L("Your DPP practice","Tumhari DPP practice")}</h2>
-              <p className="mt-1 font-semibold text-slate-700">{published.length
-                ? L(`${published.length} DPP published for you. Solve with pen first, then check answers in Practice.`,
-                    `${published.length} DPP tumhare liye publish hai. Pehle pen se hal karo, phir Practice me jawab check karo.`)
-                : L("No DPP published yet. When the teacher publishes a DPP, it will show in Practice.",
-                    "Abhi koi DPP publish nahi hai. Teacher DPP publish karega to Practice me dikhega.")}</p>
-              <button className="btn-gold mt-3 px-5 py-3 font-black" onClick={() => setTab("practice")}>
-                ▶ {L("Open Practice","Practice kholo")}</button>
-            </div>
-          )}
           <div className="card border-2" style={{ borderColor: "#FFD93D" }}>
             <h2 className="text-2xl font-black text-brand sm:text-3xl">
               {isTeacher ? L("DPP PDF — one tap","DPP PDF — ek tap me")
@@ -1286,42 +1179,7 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "practice" && (access === "student" || isTeacher) && (
-        <section className="space-y-3">
-          {!remote && <label className="block max-w-sm">{L("Student name","Student ka naam")}
-            <input className="input" value={studentName} onChange={(e) => setStudentName(e.target.value)} placeholder={L("Write your name","Apna naam likho")} /></label>}
-          {!(!remote ? state.dpps : published).length && <p>{!remote
-            ? L('No DPP yet — first build one from "Build DPP", then practise here.',"Abhi koi DPP nahi bana hai — pehle \"DPP Banao\" se ek DPP banao, phir yahan practice hoga.")
-            : L('No DPP published yet. When the teacher builds a DPP and presses "Publish", it will show here.',"Abhi koi DPP publish nahi hai. Teacher DPP banakar \"Publish karo\" dabayenge, tab yahan dikhega.")}</p>}
-          {(!remote ? state.dpps : published).map((dpp) => (
-            <div key={dpp.id} className="card space-y-3">
-              <h3 className="font-bold text-brand">DPP — {dpp.title} ({dpp.questionIds.length} {L("questions","sawal")})</h3>
-              {dpp.questionIds.map((qid, i) => {
-                const q = state.bank.find((x) => x.id === qid); if (!q) return null;
-                const done = qid in checked;
-                return (
-                  <div key={qid} className="border-t pt-2">
-                    <p><strong>{i + 1}.</strong> {q.textHi}</p>
-                    {q.type === "mcq" && q.options ? (
-                      <div className="mt-1 flex flex-wrap gap-2">{q.options.map((o) => (
-                        <button key={o} onClick={() => setAnswers({ ...answers, [qid]: o })}
-                          className={answers[qid] === o ? "btn-primary px-3 py-1" : "btn-ghost px-3 py-1"}>{o}</button>))}</div>
-                    ) : (
-                      <input className="input mt-1 max-w-md" placeholder={L("Write your answer (solve with pen in your copy first)","Apna jawab likho (pehle copy me pen se hal karo)")}
-                        value={answers[qid] ?? ""} onChange={(e) => setAnswers({ ...answers, [qid]: e.target.value })} />
-                    )}
-                    {done && <p className={`mt-1 font-semibold ${checked[qid] ? "text-green-700" : "text-red-700"}`}>
-                      {checked[qid] ? L("✓ Correct","✓ Sahi") : L(`✗ Correct answer: ${revealed[qid]?.answer ?? q.answer}`,`✗ Sahi jawab: ${revealed[qid]?.answer ?? q.answer}`)} — {revealed[qid]?.solutionHi ?? q.solutionHi}</p>}
-                  </div>
-                );
-              })}
-              <button className="btn-primary" onClick={() => submitPractice(dpp)}>{L("Check answers","Jawab check karo")}</button>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {tab === "results" && (access === "student" || isTeacher) && (
+      {tab === "results" && (
         <section className="space-y-4">
         {isTeacher && <div className="card space-y-3">
           <h3 className="text-xl font-black text-brand">{L("Student marks, rank and report","Bachcho ke number, rank aur report")}</h3>
@@ -1411,101 +1269,6 @@ export default function Home() {
           {printDpp
             ? <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, ...metaForDpp(printDpp) }} />
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
-        </section>
-      )}
-      {tab === "students" && isTeacher && (
-        <section className="space-y-3">
-          <div className="card space-y-3">
-            <h2 className="text-2xl font-black text-brand">{L("Students — permission","Students — permission")}</h2>
-            <p className="font-semibold text-slate-700">{L(
-              "Student tabhi andar aayega jab tum permission doge: ya ye join code use do, ya neeche list se Approve dabao. Bina permission use koi DPP nahi dikhega.",
-              "Student tabhi andar aayega jab tum permission doge: ya ye join code use do, ya neeche list se Approve dabao. Bina permission use koi DPP nahi dikhega.")}</p>
-            <p className="text-lg">{L("Join code:","Join code:")} <strong className="rounded-lg bg-brand-light px-3 py-1 text-2xl tracking-widest">{teacherJoinCode || "…"}</strong></p>
-            <div className="flex flex-wrap gap-2">
-              <input className="input max-w-xs uppercase" value={newJoinCode}
-                onChange={(e) => setNewJoinCode(e.target.value)}
-                placeholder={L("New join code","Naya join code")} aria-label={L("New join code","Naya join code")} />
-              <button className="btn-ghost px-4 py-2 font-black" disabled={busy || newJoinCode.trim().length < 4}
-                onClick={async () => {
-                  setBusy(true);
-                  try { const db = await loadDb(); await db.setJoinCode(newJoinCode);
-                    setTeacherJoinCode(await db.getJoinCode()); setNewJoinCode("");
-                    setMsg(L("Join code badal gaya — purana code ab nahi chalega.","Join code badal gaya — purana code ab nahi chalega."));
-                  } catch (e) { setMsg(friendlyError(e)); }
-                  setBusy(false);
-                }}>{L("Code badlo","Code badlo")}</button>
-              <button className="btn-ghost px-4 py-2 font-black" onClick={() =>
-                loadDb().then((db) => db.listStudentProfiles()).then(setStudentProfiles).catch(() => {})}>
-                ↻ {L("Refresh","Dobara dekho")}</button>
-            </div>
-          </div>
-          {!studentProfiles.length && <p className="card text-slate-500">{L(
-            "Abhi koi student account nahi bana hai. Student account banayega to yahan naam dikhega — Approve dabate hi use DPP dikhne lagega.",
-            "Abhi koi student account nahi bana hai. Student account banayega to yahan naam dikhega — Approve dabate hi use DPP dikhne lagega.")}</p>}
-          {(["pending", "approved", "blocked"] as const).map((st) => {
-            const rows = studentProfiles.filter((x) => x.status === st);
-            if (!rows.length) return null;
-            return (
-              <div key={st} className="card space-y-2">
-                <h3 className="font-black text-brand">{st === "pending"
-                  ? L("Permission baki hai","Permission baki hai")
-                  : st === "approved" ? L("Permission mil gayi","Permission mil gayi")
-                  : L("Band kiye hue","Band kiye hue")} ({rows.length})</h3>
-                {rows.map((x) => (
-                  <div key={x.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                    <span className="font-semibold">{x.displayName}
-                      <span className="text-sm text-slate-500"> · {new Date(x.createdAt).toLocaleDateString("en-IN")}</span></span>
-                    <span className="flex gap-1">
-                      {st !== "approved" && <button className="btn-gold px-3 py-1 text-sm font-black" disabled={busy}
-                        onClick={async () => { setBusy(true);
-                          try { await (await loadDb()).setStudentStatus(x.id, "approved");
-                            setStudentProfiles(await (await loadDb()).listStudentProfiles());
-                            setMsg(L(`${x.displayName} ko permission mil gayi.`,"Permission mil gayi."));
-                          } catch (e) { setMsg(friendlyError(e)); } setBusy(false); }}>
-                        ✓ {L("Approve karo","Approve karo")}</button>}
-                      {st !== "blocked" && <button className="btn-ghost px-3 py-1 text-sm font-black text-red-700" disabled={busy}
-                        onClick={async () => { setBusy(true);
-                          try { await (await loadDb()).setStudentStatus(x.id, "blocked");
-                            setStudentProfiles(await (await loadDb()).listStudentProfiles());
-                          } catch (e) { setMsg(friendlyError(e)); } setBusy(false); }}>
-                        ✕ {L("Band karo","Band karo")}</button>}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </section>
-      )}
-      {tab === "feedback" && isTeacherSession && (
-        <section className="space-y-3">
-          <div className="card">
-            <h2 className="text-2xl font-black text-brand">{L("Feedback received","Aaya hua feedback")} ({feedbackList.length})</h2>
-            <p className="text-sm text-slate-600">{L(
-              "Everything users sent from the Feedback button, newest first. Nothing changes on the website by itself — work happens only after your approval.",
-              "Feedback button se jo bhi baat aayi hai, nayi wali sabse upar. Website apne aap kuch nahi badlegi — kaam sirf tumhari haan ke baad hoga.")}</p>
-            <button className="btn-ghost mt-2" onClick={() =>
-              import("@/lib/feedback").then((m) => m.listFeedback()).then(setFeedbackList).catch((e) => setFeedbackError(String(e)))}>
-              ↻ {L("Refresh","Dobara dekho")}</button>
-          </div>
-          {feedbackError && <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm">
-            {L("Feedback list could not load — feedback.sql may still need to run in Supabase. ","Feedback list nahi khuli — Supabase me feedback.sql chalana baki ho sakta hai. ")}{feedbackError}</p>}
-          {!feedbackList.length && !feedbackError && <p className="card text-slate-500">
-            {L("No feedback yet. When someone reports a problem in the Talk Me chat, it will appear here with date, type and message.",
-                "Abhi koi feedback nahi aaya hai. Koi Talk Me chat se problem batayega to date, type aur baat ke saath yahan dikhega.")}</p>}
-          {feedbackList.map((f) => (
-            <div key={f.id} className="card">
-              <div className="flex flex-wrap gap-2 text-xs">
-                <span className={`badge ${f.type === "liked" ? "bg-green-200" : f.type === "problem" ? "bg-red-200" : "bg-amber-200"}`}>
-                  {f.type === "liked" ? L("Liked","Achha laga") : f.type === "problem" ? L("Problem","Problem") : L("Change wanted","Change chahiye")}</span>
-                <span className="badge bg-brand-light">{new Date(f.created_at).toLocaleString("en-IN")}</span>
-                {f.name && <span className="badge bg-slate-100">{f.name}</span>}
-                {f.chapter && <span className="badge bg-slate-100">{f.chapter}{f.level ? ` · ${f.level}` : ""}</span>}
-                {f.page && <span className="badge bg-slate-100">{L("Page","Page")}: {f.page}</span>}
-              </div>
-              <p className="mt-2 whitespace-pre-wrap">{f.message}</p>
-            </div>
-          ))}
         </section>
       )}
       <footer className="mt-6 text-center text-sm text-slate-500">
