@@ -65,7 +65,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
           {logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="" style={{ height: 54, width: 54, objectFit: "contain", opacity: 0.38, flex: "none" }} />
+            <img src={logoUrl} alt="" style={{ height: 54, width: 54, objectFit: "contain", opacity: 0.20, flex: "none" }} />
           )}
           <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "2px 0" }}>
             <span style={{ color: nameColor, fontSize: nameSize, fontWeight: 700, letterSpacing: 1, lineHeight: 1.3 }}>
@@ -84,7 +84,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
             <p className="mt-1 text-left">Name: ______________________ &nbsp;&nbsp; Class: {options.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</p>
           </>
         )}
-        <div className="print-rule" style={{ margin: "10px 0 16px", height: 2, background: "#2f6fd0" }} />
+        <div className="print-rule" style={{ margin: "10px 0 16px", height: 1, background: "rgba(47,111,208,0.25)" }} />
       </div>
       {questions.map((q, i) => (
         <div key={q.id} className="print-q">
@@ -99,8 +99,8 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
         </div>
       ))}
       <div style={{ marginTop: 28, textAlign: "center", fontSize: 11, letterSpacing: 1.5,
-        color: "rgba(30,64,120,0.42)", fontWeight: 600 }}>
-        {footerName(options)}
+        color: "rgba(30,64,120,0.22)", fontWeight: 400 }}>
+        {footerName(options)} &nbsp;·&nbsp; Page 1
       </div>
     </div>
   );

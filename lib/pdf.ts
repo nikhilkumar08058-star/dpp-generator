@@ -87,8 +87,8 @@ function footerHtml(pageNo: number, answerKey: boolean, opts: PaperOptions = {})
   // sirf halka page number.
   if (answerKey) return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:24px;text-align:right;font-size:11px;color:#888;">${pageNo}</div>`;
   const label = esc(footerName(opts));
-  return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:24px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:rgba(30,64,120,0.42);font-weight:600;">
-    <span style="flex:1;"></span><span>${label}</span><span style="flex:1;text-align:right;">${pageNo}</span></div>`;
+  return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:24px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:rgba(30,64,120,0.22);font-weight:400;">
+    <span style="flex:1;"></span><span>${label}</span><span style="flex:1;text-align:right;">Page ${pageNo}</span></div>`;
 }
 // Header ki jaankari ek jagah tay (Manish 20 Dec 17:49): badi line me
 // book/syllabus wala chapter naam ("Knowing Our Numbers" jaisa) NAHI
@@ -206,7 +206,7 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
   // ho to Study Point ka default logo apne aap lagega.
   const logoUrl = effectiveLogoUrl(opts);
   const logo = logoUrl
-    ? `<img src="${logoUrl}" style="height:54px;width:54px;object-fit:contain;opacity:0.38;flex:none;" />` : "";
+    ? `<img src="${logoUrl}" style="height:54px;width:54px;object-fit:contain;opacity:0.20;flex:none;" />` : "";
   const nameLen = headerInstituteName(opts).length;
   // Ink-friendly (Manish 20 Dec): naam bhi bahut zyada bold/bada nahi.
   const nameSize = nameLen > 30 ? 20 : nameLen > 22 ? 23 : 27;
@@ -226,7 +226,7 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
     <div style="font-size:17px;font-weight:600;color:#1e3a5f;margin-top:6px;line-height:1.25;">${esc(prominent)}</div>
     <div style="font-size:14px;font-weight:600;color:#334155;margin-top:4px;">${small.map(esc).join(" &nbsp;·&nbsp; ")}</div>
     ${meta}
-    <div style="height:2px;background:#2f6fd0;margin:10px 0 16px;"></div>
+    <div style="height:1px;background:rgba(47,111,208,0.25);margin:10px 0 16px;"></div>
   </div>`;
 }
 function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOptions = {}): string {
