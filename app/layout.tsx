@@ -9,6 +9,7 @@ const DESCRIPTION =
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  verification: { google: "_-YO7af5LdkY0Fgm_Y8liCOQI1SX9z3hkDVj1YSYdWU" },
   title: { default: TITLE, template: "%s | DPP Generator — Study Point Akbarnagar" },
   description: DESCRIPTION,
   keywords: [
