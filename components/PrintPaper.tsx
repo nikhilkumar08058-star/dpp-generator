@@ -23,7 +23,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
   }, [logoUrl]);
   const nameColor = options.instituteColor || logoColor || NAVY;
   const nameText = headerInstituteName(options);
-  const nameSize = nameText.length > 30 ? 23 : nameText.length > 22 ? 27 : 34;
+  const nameSize = nameText.length > 30 ? 20 : nameText.length > 22 ? 23 : 27;
   const { prominent, small } = headerParts(title, answerKey,
     { ...options, questionCount: questions.length });
   // Answer Key plain paper (Manish 20 Dec): sirf pehchan line, phir
@@ -36,7 +36,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
     const rows = Math.ceil(questions.length / layout.columns);
     return (
       <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6">
-        <div style={{ fontSize: 18, fontWeight: 800, color: "#000" }}>{answerKeyHeading(title, options)}</div>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "#000" }}>{answerKeyHeading(title, options)}</div>
         <div style={{ height: 1, background: "#999", margin: "8px 0 14px" }} />
         <div style={{ display: "flex", gap: 20, fontSize: layout.font, lineHeight: 1.35 }}>
           {Array.from({ length: layout.columns }, (_, c) => (
@@ -68,13 +68,13 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
             <img src={logoUrl} alt="" style={{ height: 54, width: 54, objectFit: "contain", opacity: 0.38, flex: "none" }} />
           )}
           <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "2px 0" }}>
-            <span style={{ color: nameColor, fontSize: nameSize, fontWeight: 900, letterSpacing: 2, lineHeight: 1.3 }}>
+            <span style={{ color: nameColor, fontSize: nameSize, fontWeight: 700, letterSpacing: 1, lineHeight: 1.3 }}>
               {nameText}
             </span>
           </div>
         </div>
-        <div style={{ fontSize: 23, fontWeight: 900, color: "#1e3a5f", marginTop: 6, lineHeight: 1.25 }}>{prominent}</div>
-        <p style={{ color: "#334155", fontSize: 14, fontWeight: 700, marginTop: 4 }}>{small.join(" · ")}</p>
+        <div style={{ fontSize: 17, fontWeight: 600, color: "#1e3a5f", marginTop: 6, lineHeight: 1.25 }}>{prominent}</div>
+        <p style={{ color: "#334155", fontSize: 14, fontWeight: 600, marginTop: 4 }}>{small.join(" · ")}</p>
         {isTest && !answerKey && (
           <>
             <div className="mt-2 flex justify-between font-bold">

@@ -90,16 +90,19 @@ function footerHtml(pageNo: number, answerKey: boolean, opts: PaperOptions = {})
   return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:24px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:rgba(30,64,120,0.42);font-weight:600;">
     <span style="flex:1;"></span><span>${label}</span><span style="flex:1;text-align:right;">${pageNo}</span></div>`;
 }
-// Header ki jaankari ek jagah tay: chapter naam SIRF EK baar, badi
-// prominent line me chapter + uska DPP number (ek nazar me pakda jaye).
+// Header ki jaankari ek jagah tay (Manish 20 Dec 17:49): badi line me
+// book/syllabus wala chapter naam ("Knowing Our Numbers" jaisa) NAHI
+// aayega — sirf TEACHER ne Teaching me jo chapter naam likha hai wahi
+// + chapter DPP number. Teacher ka naam na ho to sirf "DPP N".
 // Baaki jaankari chhoti line me. Dono header ke UPAR (line se pehle).
 export function headerParts(title: string, answerKey: boolean, opts: PaperOptions = {}) {
   const isTest = opts.paperType === "test";
-  const chapter = (opts.chapterName?.trim() || opts.chapterLabel?.trim() || title.trim());
+  const chapter = opts.chapterName?.trim() || "";
   const kind = answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key`
     : isTest ? "Test Paper" : "";
-  const chapterPart = !isTest && chapter
-    ? `${chapter} · DPP ${chapterDppNumber(opts)}` : chapter;
+  const chapterPart = isTest ? ""
+    : chapter ? `${chapter} · DPP ${chapterDppNumber(opts)}`
+    : `DPP ${chapterDppNumber(opts)}`;
   const prominent = [chapterPart, kind].filter(Boolean).join(" · ");
   const main = opts.paperNumber
     ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : (isTest ? "" : "DPP");
@@ -116,10 +119,11 @@ export function headerParts(title: string, answerKey: boolean, opts: PaperOption
 // kaun se paper ki key hai. Iske alawa koi sajawat nahi.
 export function answerKeyHeading(title: string, opts: PaperOptions = {}): string {
   const isTest = opts.paperType === "test";
-  const chapter = opts.chapterName?.trim() || opts.chapterLabel?.trim() || title.trim();
+  // Sirf teacher ka Teaching wala chapter naam; book naam kabhi nahi.
+  const chapter = opts.chapterName?.trim() || "";
   const parts = ["Answer Key",
     opts.paperNumber ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : "",
-    !isTest && chapter ? `${chapter} DPP ${chapterDppNumber(opts)}` : chapter,
+    !isTest && chapter ? `${chapter} DPP ${chapterDppNumber(opts)}` : "",
     opts.classNo ? `Class ${opts.classNo}` : "",
     formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : "",
   ].filter(Boolean);
@@ -191,7 +195,7 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
   // Answer Key plain paper hai (Manish 20 Dec): logo/watermark/header
   // sajawat kuch nahi, sirf ek pehchan line, phir seedha jawab.
   if (answerKey) return `<div style="background:#ffffff;">
-    <div style="font-size:18px;font-weight:800;color:#000;">${esc(answerKeyHeading(title, opts))}</div>
+    <div style="font-size:16px;font-weight:700;color:#000;">${esc(answerKeyHeading(title, opts))}</div>
     <div style="height:1px;background:#999;margin:8px 0 14px;"></div></div>`;
   const isTest = opts.paperType === "test";
   const name = esc(headerInstituteName(opts));
@@ -204,7 +208,8 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
   const logo = logoUrl
     ? `<img src="${logoUrl}" style="height:54px;width:54px;object-fit:contain;opacity:0.38;flex:none;" />` : "";
   const nameLen = headerInstituteName(opts).length;
-  const nameSize = nameLen > 30 ? 23 : nameLen > 22 ? 27 : 34;
+  // Ink-friendly (Manish 20 Dec): naam bhi bahut zyada bold/bada nahi.
+  const nameSize = nameLen > 30 ? 20 : nameLen > 22 ? 23 : 27;
   const { prominent, small } = headerParts(title, answerKey, opts);
   const meta = isTest && !answerKey
     ? `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-top:8px;">
@@ -216,10 +221,10 @@ function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}):
   <div style="position:relative;text-align:center;background:#ffffff;">
     <div style="display:flex;align-items:center;justify-content:center;gap:14px;">
       ${logo}
-      <div style="color:${nameColor};font-size:${nameSize}px;font-weight:900;letter-spacing:2px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;">${name}${place}</div>
+      <div style="color:${nameColor};font-size:${nameSize}px;font-weight:700;letter-spacing:1px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;">${name}${place}</div>
     </div>
-    <div style="font-size:23px;font-weight:900;color:#1e3a5f;margin-top:6px;line-height:1.25;">${esc(prominent)}</div>
-    <div style="font-size:14px;font-weight:700;color:#334155;margin-top:4px;">${small.map(esc).join(" &nbsp;·&nbsp; ")}</div>
+    <div style="font-size:17px;font-weight:600;color:#1e3a5f;margin-top:6px;line-height:1.25;">${esc(prominent)}</div>
+    <div style="font-size:14px;font-weight:600;color:#334155;margin-top:4px;">${small.map(esc).join(" &nbsp;·&nbsp; ")}</div>
     ${meta}
     <div style="height:2px;background:#2f6fd0;margin:10px 0 16px;"></div>
   </div>`;

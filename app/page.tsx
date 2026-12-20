@@ -137,13 +137,13 @@ export default function Home() {
     const first = chapterById(dpp.chapterIds[0]);
     const level = dpp.title.match(/\(([^()]+)\)\s*$/)?.[1];
     return { classNo: dpp.config.classNo ?? first?.classNo ?? 10,
-      chapterLabel: dpp.chapterIds.map((id) => chapterById(id)?.nameEn).filter(Boolean).join(", "),
       levelLabel: level,
       paperNumber: dpp.config.paperNumber,
       sessionName: dpp.config.sessionName,
-      // Purane DPP me chapterName record na ho to pehla chapter hi
-      // badi line me aaye, number ke saath — line kabhi khaali nahi.
-      chapterName: dpp.config.chapterName ?? first?.nameEn,
+      // Badi line me sirf teacher ka Teaching wala chapter naam
+      // (record me bandha hua); book chapter naam kabhi nahi.
+      // Naam na ho to sirf "DPP N" aayega.
+      chapterName: dpp.config.chapterName,
       chapterNumber: dpp.config.chapterNumber ?? dpp.config.paperNumber };
   };
   // Numbering (Manish order 20 Dec): class-wise alag. DPP = main session
@@ -375,8 +375,10 @@ export default function Home() {
       sessionName: sessionInfo.name.trim() || undefined });
     if (!weekly) Object.assign(effConfig, numberingFor(effClass,
       effConfig.paperType ?? "dpp",
+      // Sirf teacher ka Teaching Ongoing chapter naam; book naam
+      // fallback bilkul nahi (Manish 20 Dec 17:49).
       (effConfig.paperType ?? "dpp") === "dpp"
-        ? ongoingChapterName(effClass) ?? chapterById(effChapter)?.nameEn : undefined));
+        ? ongoingChapterName(effClass) : undefined));
     const classChapters = chaptersOfClass(effClass);
     const selIdx = classChapters.findIndex((c) => c.id === effChapter);
     const previousChapters = classChapters.slice(0, Math.max(0, selIdx)).map((c) => c.id);

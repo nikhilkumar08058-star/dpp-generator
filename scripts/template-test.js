@@ -1,25 +1,37 @@
-// Template live-fix test (Manish screenshot 20 Dec 2026, Class 6):
-// logo default, chapter DPP number hamesha, naam sahi roop me.
+// Template test (Manish 20 Dec 2026): default logo, naam sahi roop me,
+// badi line me sirf teacher ka Teaching chapter naam + DPP number —
+// book chapter naam ("Knowing Our Numbers") kabhi nahi; teacher naam
+// na ho to sirf "DPP N".
 // Run: NODE_PATH=$PWD/node_modules node scripts/template-test.js
 require('sucrase/dist/register').registerTS();
 const path = require('path');
 const assert = require('assert');
 const P = require(path.join(__dirname, '..', 'lib', 'pdf.ts'));
 
-// Screenshot wala case: naam chhote akshar me, logo upload nahi,
-// chapterNumber record nahi, DPP No. 1, Class 6, 42 sawal.
+// Class 6 case, teacher ne Teaching me "Number System" likha hai.
 const opts = { instituteName: 'Study point akbarnagar', paperNumber: 1,
-  chapterName: 'Knowing Our Numbers', classNo: 6, levelLabel: 'Basic',
-  questionCount: 42 };
+  chapterName: 'Number System', chapterNumber: 1, classNo: 6,
+  levelLabel: 'Basic', questionCount: 42 };
 assert.strictEqual(P.headerInstituteName(opts), 'Study Point Akbarnagar');
 assert.strictEqual(P.footerName(opts), 'Study Point Akbarnagar');
 assert.strictEqual(P.watermarkText(opts), 'Study Point Akbarnagar');
 assert.ok(P.effectiveLogoUrl(opts).startsWith('data:image/png;base64,'));
-const { prominent, small } = P.headerParts('Class 6 Maths', false, opts);
-assert.strictEqual(prominent, 'Knowing Our Numbers · DPP 1');
+const { prominent, small } = P.headerParts(
+  'Class 6 Maths — Knowing Our Numbers (Basic)', false, opts);
+assert.strictEqual(prominent, 'Number System · DPP 1');
+assert.ok(!prominent.includes('Knowing Our Numbers'));
 assert.ok(small.join(' · ').includes('DPP No. 1'));
 assert.ok(small.join(' · ').includes('Class 6'));
 assert.ok(small.join(' · ').includes('42 Questions'));
+
+// Teacher ka Teaching chapter naam nahi (Home one-tap): sirf "DPP N",
+// book naam title/chapterLabel se bhi nahi aayega.
+assert.strictEqual(P.headerParts('Knowing Our Numbers', false,
+  { paperNumber: 1, classNo: 6, chapterLabel: 'Knowing Our Numbers' }).prominent,
+  'DPP 1');
+assert.strictEqual(P.answerKeyHeading('Knowing Our Numbers',
+  { paperNumber: 1, classNo: 6, chapterLabel: 'Knowing Our Numbers' }),
+  'Answer Key · DPP No. 1 · Class 6');
 
 // Naam khaali ho tab bhi default logo + sahi naam.
 assert.ok(P.effectiveLogoUrl({}).startsWith('data:image/png;base64,'));
@@ -37,7 +49,7 @@ assert.strictEqual(P.headerParts('t', false,
 assert.ok(!P.headerParts('t', false,
   { paperType: 'test', chapterName: 'Real Numbers', paperNumber: 3 }).prominent.includes('DPP 3'));
 assert.strictEqual(P.answerKeyHeading('t', opts),
-  'Answer Key · DPP No. 1 · Knowing Our Numbers DPP 1 · Class 6');
+  'Answer Key · DPP No. 1 · Number System DPP 1 · Class 6');
 
 console.log('template-test: sab pass');
 console.log('prominent:', prominent);
