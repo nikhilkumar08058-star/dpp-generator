@@ -83,6 +83,7 @@ export default function Home() {
   const [watermark, setWatermark] = useState("");
   const [instituteName, setInstituteName] = useState("");
   const [selClass, setSelClass] = useState<number | null>(null);
+  const [builderClass, setBuilderClass] = useState(10); // Get form: Class 3-10
   const [homeCount, setHomeCount] = useState(30);
   const [marksText, setMarksText] = useState("Rahul, 42\nPriya, 48\nAmit, 35");
   const [marksTotal, setMarksTotal] = useState(50);
@@ -95,17 +96,35 @@ export default function Home() {
       const raw = localStorage.getItem("dpp-teacher-settings");
       if (raw) { const x = JSON.parse(raw);
         if (x.qLang) setQLang(x.qLang); if (x.logoDataUrl) setLogoDataUrl(x.logoDataUrl);
-        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd); if (x.homeCount) setHomeCount(Math.min(100,Math.max(5,x.homeCount)));
+        if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd); if (x.homeCount) setHomeCount(Math.min(100,Math.max(5,x.homeCount))); if (x.builderClass>=3&&x.builderClass<=10) setBuilderClass(x.builderClass);
       }
     } catch { /* ignore */ }
   }, []);
   useEffect(() => {
     try { localStorage.setItem("dpp-teacher-settings",
-      JSON.stringify({ qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount })); } catch { /* quota */ }
-  }, [qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount]);
+      JSON.stringify({ qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass })); } catch { /* quota */ }
+  }, [qLang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass]);
   const paperOptions = { language: qLang, paperType, testMarks, testMinutes,
     targetPages: targetPages || undefined, logoDataUrl: logoDataUrl || undefined,
     watermark: watermark || undefined, instituteName: instituteName || undefined };
+  const chaptersOfClass = (cls: number) => cls === 10 ? CHAPTERS : chaptersForClass(cls);
+  // Form me bhari cheezein paper header par: class, chapter, level.
+  const metaForDpp = (dpp?: Dpp | null) => {
+    if (!dpp) return {};
+    const first = chapterById(dpp.chapterIds[0]);
+    const level = dpp.title.match(/\(([^()]+)\)\s*$/)?.[1];
+    return { classNo: first?.classNo ?? 10,
+      chapterLabel: dpp.chapterIds.map((id) => chapterById(id)?.nameEn).filter(Boolean).join(", "),
+      levelLabel: level };
+  };
+  // Saved class load ho to chapter bhi usi class ka ho — mixing nahi.
+  useEffect(() => {
+    if ((chapterById(selChapter)?.classNo ?? 10) !== builderClass) {
+      const first = chaptersOfClass(builderClass)[0];
+      if (first) { setSelChapter(first.id); setSelChapters([first.id]); setSelTopic("all"); }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [builderClass]);
   const [printDppId, setPrintDppId] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [bankFilter, setBankFilter] = useState<string>("all");
@@ -247,29 +266,31 @@ export default function Home() {
       ? Math.min(100, Math.max(5, Math.round(config.count))) : 30;
     if (!over && safeCount !== config.count) setConfig({ ...config, count: safeCount });
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
-    const selIdx = CHAPTERS.findIndex((c) => c.id === effChapter);
-    const previousChapters = CHAPTERS.slice(0, Math.max(0, selIdx))
-      .filter((c) => DPP_CHAPTERS.some((d) => d.id === c.id)).map((c) => c.id);
-    const weeklyChapters = completedChapters.length ? completedChapters
-      : CHAPTERS.slice(0, selIdx + 1).filter((c) => DPP_CHAPTERS.some((d) => d.id === c.id)).map((c) => c.id);
+    const effClass = chapterById(effChapter)?.classNo ?? 10;
+    const classChapters = chaptersOfClass(effClass);
+    const selIdx = classChapters.findIndex((c) => c.id === effChapter);
+    const previousChapters = classChapters.slice(0, Math.max(0, selIdx)).map((c) => c.id);
+    const completedSameClass = completedChapters.filter((id) => (chapterById(id)?.classNo ?? 10) === effClass);
+    const weeklyChapters = completedSameClass.length ? completedSameClass
+      : classChapters.slice(0, selIdx + 1).map((c) => c.id);
     const chapterIds = weekly ? weeklyChapters
       : over ? [effChapter]
       : dppType === "topic" ? [selChapter]
-      : dppType === "revision" ? (completedChapters.length ? completedChapters : [selChapter])
-      : [...new Set([selChapter, ...completedChapters])];
+      : dppType === "revision" ? (completedSameClass.length ? completedSameClass : [selChapter])
+      : [...new Set([selChapter, ...completedSameClass])];
     const topicIds = !weekly && !over && dppType === "topic" && selTopic !== "all" ? [selTopic] : undefined;
     const topicName = topicIds ? chapterById(selChapter)?.topics.find((t) => t.id === selTopic)?.nameEn : undefined;
     const levelName = weekly ? "Weekly Test"
       : { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed", olympiad: "Olympiad/IIT" }[effLevel] ?? "Medium";
     const dppTitle = weekly
-      ? `Weekly Test — ${weeklyChapters.map((id) => chapterById(id)?.nameEn).join(", ")}`
-      : (topicName
+      ? `Class ${effClass} Maths — Weekly Test — ${weeklyChapters.map((id) => chapterById(id)?.nameEn).join(", ")}`
+      : `Class ${effClass} Maths — ` + (topicName
         ? `${chapterById(effChapter)?.nameEn} — ${topicName}`
         : chapterIds.map((id) => chapterById(id)?.nameEn).join(", ")) + ` (${levelName})`;
     // Specific topic chosen => ONLY that topic. Revision mix would silently
     // add other chapters' questions ("other topic" confusion in feedback),
     // so it applies only to whole-chapter DPPs.
-    const completedOthers = completedChapters.filter((id) => id !== effChapter);
+    const completedOthers = completedSameClass.filter((id) => id !== effChapter);
     const use5050 = mix5050 && !weekly && !over && selTopic === "all" && completedOthers.length > 0;
     const useRevisionMix = !use5050 && revisionMix && !weekly && (over ? true : dppType === "topic" && selTopic === "all") && previousChapters.length > 0;
     const revisionCount = use5050 ? Math.floor(safeCount / 2)
@@ -397,11 +418,11 @@ export default function Home() {
   // fail ho to saaf message + "Dobara try karo" (sirf PDF dobara,
   // naya DPP nahi banta). Auto-download na chale to fallback link
   // overlay me bada dikhta hai — user wahi dabakar PDF le le.
-  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean) {
+  async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string; levelLabel?: string } = {}) {
     setFlow({ stage: "pdf", title });
     const pdf = await import("@/lib/pdf");
     const result = await pdf.buildDppPdf({
-      title, questions: qs, answerKey, ...paperOptions,
+      title, questions: qs, answerKey, ...paperOptions, ...meta,
       filename: pdf.dppPdfFilename(title, answerKey, paperType),
     });
     if (flowUrlRef.current) URL.revokeObjectURL(flowUrlRef.current);
@@ -430,7 +451,7 @@ export default function Home() {
     }
     setPdfBusy(answerKey ? "key" : "dpp"); setMsg("");
     try {
-      await makeAndDownloadPdf(dpp.title, qs, answerKey);
+      await makeAndDownloadPdf(dpp.title, qs, answerKey, metaForDpp(dpp));
       setMsg(answerKey
         ? L("Answer Key PDF downloaded — keep it with the teacher, do not give it to students.","Answer Key PDF download ho gaya — ye teacher ke paas rakho, students ko mat do.")
         : L("DPP PDF downloaded. Send it to students or print it.","DPP PDF download ho gaya. Students ko bhej do ya print kar lo."));
@@ -449,7 +470,7 @@ export default function Home() {
     const chName = chapterById(chapterId)?.nameEn ?? chapterId;
     const lvName = { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed", olympiad: "Olympiad/IIT" }[level] ?? level;
     const title = `${chName} (${lvName})`;
-    setRole("teacher"); setSelChapter(chapterId); setSelChapters([chapterId]);
+    setRole("teacher"); setSelChapter(chapterId); setSelChapters([chapterId]); setBuilderClass(chapterById(chapterId)?.classNo ?? 10);
     setSelTopic("all"); setDifficultyPreset(level);
     setConfig({ ...config, distribution: DIFFICULTY_PRESETS[level] });
     setFlow({ stage: "generating", title });
@@ -464,7 +485,7 @@ export default function Home() {
       }
       setPdfBusy("dpp");
       try {
-        const res = await makeAndDownloadPdf(made.dpp.title, made.questions, false);
+        const res = await makeAndDownloadPdf(made.dpp.title, made.questions, false, metaForDpp(made.dpp));
         setLastMade({ dpp: made.dpp, questions: made.questions, chapterId, level, recordNote: made.recordNote,
           fallbackUrl: res.url, fallbackName: res.filename,
           pdfInfo: `${res.pages} page · ${(res.size / 1024 / 1024).toFixed(1)} MB` });
@@ -487,7 +508,7 @@ export default function Home() {
     if (!lastMade || pdfBusy) return;
     setPdfBusy(answerKey ? "key" : "dpp");
     try {
-      const res = await makeAndDownloadPdf(lastMade.dpp.title, lastMade.questions, answerKey);
+      const res = await makeAndDownloadPdf(lastMade.dpp.title, lastMade.questions, answerKey, metaForDpp(lastMade.dpp));
       if (!answerKey) setLastMade({ ...lastMade, fallbackUrl: res.url, fallbackName: res.filename,
         pdfInfo: `${res.pages} page · ${(res.size / 1024 / 1024).toFixed(1)} MB`, pdfError: undefined });
       setFlow(null); setTab("download");
@@ -932,8 +953,8 @@ export default function Home() {
         <section className="card space-y-4">
           <h2 className="text-2xl font-black text-brand">{L("Get DPP PDF","DPP PDF lo")}</h2>
           <p className="text-sm text-slate-600">{L(
-            "Choose subject, chapter, topic and level — then Generate. The PDF download button comes next. Every chapter has Basic, Medium, Advance and Mixed DPP.",
-            "Subject, chapter, topic aur level chuno — phir Generate dabao. Uske baad PDF download wala button aayega. Har chapter me Basic, Medium, Advance aur Mixed DPP hai. Sawal sochne par majboor karte hain — ulta sawal, galti pakdo, pattern/logic, asli zindagi ki soch aur \"kyon\" wala saboot, sirf calculation nahi.")}</p>
+            "Choose class, subject, chapter, topic and level — then Generate. The PDF download button comes next. Class, chapter and level will be printed on the DPP paper.",
+            "Class, subject, chapter, topic aur level chuno — phir Generate dabao. Uske baad PDF download wala button aayega. Class, chapter aur level DPP paper par chhapega. Sawal sochne par majboor karte hain — ulta sawal, galti pakdo, pattern/logic, asli zindagi ki soch aur \"kyon\" wala saboot, sirf calculation nahi.")}</p>
           {justGeneratedDpp && (
             <div role="status" className="rounded-2xl border-2 border-green-600 bg-green-50 p-4">
               <p className="text-xl font-black text-green-800">✓ {L("Your DPP is ready!","Tumhara DPP taiyaar hai!")}</p>
@@ -947,32 +968,36 @@ export default function Home() {
             </div>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="font-semibold">{L("1. Subject","1. Subject")}
-              <select className="input mt-1" value="maths10" onChange={() => {}}>
-                <option value="maths10">{L("Maths — Class 10 (NCERT / Bihar Board)","Maths — Class 10 (NCERT / Bihar Board)")}</option>
+            <label className="font-semibold">{L("1. Class","1. Class")}
+              <select className="input mt-1" value={builderClass} aria-label={L("Class","Class")}
+                onChange={(e) => { const cls = Number(e.target.value); setBuilderClass(cls);
+                  const first = chaptersOfClass(cls)[0];
+                  if (first) { setSelChapter(first.id); setSelChapters([first.id]); }
+                  setSelTopic("all"); setJustGeneratedId(""); }}>
+                {[3,4,5,6,7,8,9,10].map((cls) =>
+                  <option key={cls} value={cls}>Class {cls}</option>)}
               </select></label>
-            <label className="font-semibold">{L("2. Chapter","2. Chapter")}
+            <label className="font-semibold">{L("2. Subject","2. Subject")}
+              <select className="input mt-1" value="maths" onChange={() => {}}>
+                <option value="maths">{builderClass === 10
+                  ? L("Maths (NCERT / Bihar Board)","Maths (NCERT / Bihar Board)")
+                  : L("Maths (NCERT)","Maths (NCERT)")}</option>
+              </select></label>
+            <label className="font-semibold">{L("3. Chapter","3. Chapter")}
               <select className="input mt-1" value={selChapter}
                 onChange={(e) => { setSelChapter(e.target.value); setSelChapters([e.target.value]); setSelTopic("all"); setJustGeneratedId(""); }}>
-                {[3,4,5,6,7,8,9].map((cls) => (
-                  <optgroup key={cls} label={`Class ${cls}`}>
-                    {chaptersForClass(cls).map((c) => <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}</option>)}
-                  </optgroup>
+                {chaptersOfClass(builderClass).map((c) => (
+                  <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{builderClass === 10 ? (c.ncertNo ? ` (NCERT Ch ${c.ncertNo})` : L(" (Bihar Board only)"," (sirf Bihar Board)")) : ""}</option>
                 ))}
-                <optgroup label="Class 10">
-                {CHAPTERS.map((c) => (
-                  <option key={c.id} value={c.id}>{c.biharNo}. {c.nameEn}{c.ncertNo ? ` (NCERT Ch ${c.ncertNo})` : L(" (Bihar Board only)"," (sirf Bihar Board)")}</option>
-                ))}
-                </optgroup>
               </select></label>
-            <label className="font-semibold">{L("3. Topic","3. Topic")}
+            <label className="font-semibold">{L("4. Topic","4. Topic")}
               <select className="input mt-1" value={selTopic} onChange={(e) => { setSelTopic(e.target.value); setJustGeneratedId(""); }}>
                 <option value="all">{L("Whole chapter (NCERT topics)","Pura chapter (NCERT topic)")}</option>
                 {(chapterById(selChapter)?.topics ?? []).map((t) => (
                   <option key={t.id} value={t.id}>{t.nameEn}{t.layer === "enrichment" ? " (Enrichment)" : !t.commonCore ? L(" (Bihar book only)"," (sirf Bihar kitab)") : ""}</option>
                 ))}
               </select></label>
-            <label className="font-semibold">{L("4. Level","4. Level")}
+            <label className="font-semibold">{L("5. Level","5. Level")}
               <select className="input mt-1" value={difficultyPreset}
                 onChange={(e) => { setDifficultyPreset(e.target.value); setJustGeneratedId("");
                   setConfig({ ...config, distribution: DIFFICULTY_PRESETS[e.target.value] }); }}>
@@ -1098,7 +1123,7 @@ export default function Home() {
             disabled={busy} onClick={() => generate()} aria-live="polite">
             {genBusy ? `⏳ ${L("Building your DPP… please wait","Tumhara DPP ban raha hai… thoda ruko")}`
               : justGeneratedDpp ? `✓ ${L("DPP Ready — tap to make a NEW one","DPP Taiyaar hai — naya banane ke liye dabao")}`
-              : `✎ ${L("Generate DPP","DPP Generate karo")} — ${chapterById(selChapter)?.nameEn} (${LEVEL_LABEL[difficultyPreset]})`}</button>
+              : `✎ ${L("Generate DPP","DPP Generate karo")} — Class ${builderClass} · ${chapterById(selChapter)?.nameEn} (${LEVEL_LABEL[difficultyPreset]})`}</button>
           <button className="btn-primary w-full py-3 text-lg" disabled={busy} onClick={() => generate(true)}>
             {genBusy ? `⏳ ${L("Building your DPP… please wait","Tumhara DPP ban raha hai… thoda ruko")}` : L("Weekly Test PDF — all chapters taught so far, new questions, never repeat","Weekly Test PDF — ab tak padhaye sab chapters, naye sawal, repeat kabhi nahi")}</button>
           <p className="text-sm text-slate-600">{L("Suggested time: about 45-60 minutes for 30 questions (not printed on the paper). Questions go easy to hard; Mixed is shuffled. Answer key has solution + common mistake for every question.","Salah: 30 sawal ke liye lagbhag 45-60 minute (paper par nahi chhapta). Sawal aasan se mushkil jaate hain; Mixed mile-jule hote hain. Answer key me har sawal ka hal + aam galti hai.")}</p>
@@ -1294,7 +1319,7 @@ export default function Home() {
               {printDpp.published ? L("Unpublish","Publish hatao") : L("Publish for students","Students ke liye publish karo")}</button>}
           </div>
           {printDpp
-            ? <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={paperOptions} />
+            ? <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, ...metaForDpp(printDpp) }} />
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
         </section>
       )}

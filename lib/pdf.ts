@@ -20,28 +20,39 @@ export interface PaperOptions {
   language?: "hi" | "en"; paperType?: "dpp" | "test";
   testMarks?: number; testMinutes?: number; targetPages?: number;
   logoDataUrl?: string; watermark?: string; instituteName?: string;
+  classNo?: number; chapterLabel?: string; levelLabel?: string; questionCount?: number;
 }
 function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {
   const isTest = opts.paperType === "test";
-  const name = esc(opts.instituteName?.trim() || "STUDY POINT");
+  const custom = opts.instituteName?.trim();
+  const name = esc(custom || "STUDY POINT");
+  const place = custom ? "" :
+    ` <span style="color:#B8860B;font-size:13px;font-weight:800;letter-spacing:4px;">AKBARNAGAR</span>`;
+  // Logo chhota, kone me — institute line ki jagah nahi khata.
   const logo = opts.logoDataUrl
-    ? `<img src="${opts.logoDataUrl}" style="height:64px;max-width:180px;object-fit:contain;" />` : "";
+    ? `<img src="${opts.logoDataUrl}" style="position:absolute;left:0;top:0;height:44px;max-width:88px;object-fit:contain;" />` : "";
+  const kind = answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key` : isTest ? "Test Paper" : "DPP";
+  const smallLine = [kind,
+    opts.classNo ? `Class ${opts.classNo}` : "", "Maths",
+    opts.chapterLabel ? `Chapter: ${esc(opts.chapterLabel)}` : esc(title),
+    opts.levelLabel ? `Level: ${esc(opts.levelLabel)}` : "",
+    opts.questionCount ? `${opts.questionCount} Questions` : ""].filter(Boolean).join(" &nbsp;·&nbsp; ");
   const meta = isTest && !answerKey
-    ? `<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-bottom:14px;">
+    ? `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:8px;">
          <span>Maximum Marks: ${opts.testMarks ?? 50}</span><span>Time: ${opts.testMinutes ?? 60} minutes</span></div>
-       <div style="text-align:left;font-size:14px;margin-bottom:14px;">Name: ______________________ &nbsp;&nbsp; Class: ______ &nbsp;&nbsp; Roll No.: ______</div>`
+       <div style="text-align:left;font-size:14px;margin-bottom:12px;">Name: ______________________ &nbsp;&nbsp; Class: ${opts.classNo ?? "______"} &nbsp;&nbsp; Roll No.: ______</div>`
     : "";
+  // Saaf design: ek line institute naam, uske neeche ek chhoti line
+  // Class/Chapter/Level. Sawal ki jagah nahi khata.
   return `
-  <div style="text-align:center;">
+  <div style="position:relative;text-align:center;">
     ${logo}
-    <div style="color:#0A2E6E;font-size:34px;font-weight:900;letter-spacing:2px;line-height:1.1;">${name}</div>
-    <div style="color:#B8860B;font-size:15px;font-weight:700;letter-spacing:9px;margin-top:4px;">AKBARNAGAR</div>
-    <div style="height:4px;border-radius:2px;background:linear-gradient(to right,#0A2E6E 65%,#FFD93D 65%);margin:12px 0 16px;"></div>
-    <div style="color:#0A2E6E;font-size:20px;font-weight:700;margin-bottom:18px;">${answerKey ? `${isTest ? "Test Paper" : "DPP"} — Answer Key` : `${isTest ? "Test Paper" : "DPP"} — ${esc(title)}`}</div>
+    <div style="color:#0A2E6E;font-size:28px;font-weight:900;letter-spacing:2px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 92px;">${name}${place}</div>
+    <div style="height:3px;border-radius:2px;background:linear-gradient(to right,#0A2E6E 65%,#FFD93D 65%);margin:8px 0 10px;"></div>
+    <div style="font-size:14px;font-weight:700;color:#334155;margin-bottom:14px;">${smallLine}</div>
     ${meta}
   </div>`;
 }
-
 function questionHtml(q: Question, i: number, answerKey: boolean, opts: PaperOptions = {}): string {
   const options = q.type === "mcq" && q.options
     ? `<div style="margin:4px 0 0 28px;">${q.options.map((o, j) =>
@@ -100,7 +111,7 @@ async function buildOnce(args: {
     // 18px chhota batata tha, page asal me A4 se lamba ban jata tha aur
     // bachi hui slice PDF me kheench (stretch) jati thi.
     measure.innerHTML =
-      `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, args)}</div>` +
+      `<div data-block="header" style="overflow:hidden;">${headerHtml(title, answerKey, { ...args, questionCount: questions.length })}</div>` +
       questions.map((q, i) => `<div data-block="q" style="overflow:hidden;">${questionHtml(q, i, answerKey, args)}</div>`).join("");
     stage.appendChild(measure);
     const blocks = Array.from(measure.children) as HTMLElement[];
@@ -142,10 +153,10 @@ async function buildOnce(args: {
         `padding:${PAD}px;box-sizing:border-box;background:#fff;`;
       const wm = args.watermark?.trim()
         ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
-             <div style="transform:rotate(-30deg);font-size:54px;font-weight:900;color:rgba(10,46,110,0.08);white-space:nowrap;">${esc(args.watermark.trim())}</div></div>` : "";
+             <div style="transform:rotate(-30deg);font-size:48px;font-weight:900;color:rgba(10,46,110,0.06);white-space:nowrap;">${esc(args.watermark.trim())}</div></div>` : "";
       page.style.position = "relative";
       page.innerHTML = wm +
-        (p === 0 ? headerHtml(title, answerKey, args) : "") +
+        (p === 0 ? headerHtml(title, answerKey, { ...args, questionCount: questions.length }) : "") +
         pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("");
       stage.appendChild(page);
       // Scale 1.5 (pehle 2): phone memory par halka, print ke liye kaafi
