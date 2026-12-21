@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { mathSegments } from "@/lib/mathText";
+import { figureSvg } from "@/lib/figure";
 import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, PAPER_MARGINS, watermarkText, WATERMARK_STYLE, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
@@ -115,6 +116,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
             {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
               [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
           </div>
+          {q.figure && <div dangerouslySetInnerHTML={{ __html: figureSvg(q.figure) }} />}
           {q.type === "mcq" && q.options && (
             <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={en ? cleanOptionText(o) : hindiPaperText(cleanOptionText(o))} /></span>)}</p>
           )}

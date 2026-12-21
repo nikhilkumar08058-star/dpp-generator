@@ -11,7 +11,9 @@ import { THINKING_EXTRA_F } from "./thinking-extra-f";
 import { THINKING_EXTRA_G } from "./thinking-extra-g";
 import { THINKING_EXTRA_H } from "./thinking-extra-h";
 import { THINKING_EXTRA_I } from "./thinking-extra-i";
-import { CLASS_TEMPLATES } from "./classes";
+import { CLASS_TEMPLATES, CLASS_MIX_TEMPLATES } from "./classes";
+import { CLASS10_MIX } from "./mixTemplates";
+import { isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
 import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible } from "./mcqOptions";
 
@@ -35,7 +37,7 @@ const NAMES = ["रमेश", "सुनीता", "अमित", "पूज�
 const PLACES = ["अकबरनगर चौक", "हाट-बाज़ार", "स्कूल के मैदान", "खेत की मेड़", "बस अड्डे", "मेले", "आँगन", "दुकान"];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-interface Draft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string; direction?: string }
+interface Draft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string; direction?: string; figure?: FigureSpec }
 type Template = (r: R, d: Difficulty) => Draft;
 const scale = (d: Difficulty) => d; // higher difficulty -> bigger / more twisted numbers
 
@@ -1726,7 +1728,7 @@ export function generateQuestions(args: {
   // Isi DPP me pehle se chune gaye sawal (Get ke bank/AI sawal, Home
   // revision hisse ke pehle sawal). Inke saath near-duplicate kabhi
   // nahi aayega — ek pattern ek DPP me ek hi baar (Manish 21 Dec).
-  sameDppQuestions?: { textHi: string }[];
+  sameDppQuestions?: { textHi: string; figure?: FigureSpec }[];
 }): GenerateResult {
   const bank = Array.isArray(args.bank) ? args.bank : [];
   const r = rng(args.seed ?? Date.now() % 2147483647);
@@ -1786,7 +1788,7 @@ export function generateQuestions(args: {
   //    a chapter with no common-core topic (Constructions) uses its own
   //    topics because choosing that chapter is itself explicit.
   //  - enrichment layer: only labelled enrichment topics.
-  const pools = new Map<string, { base: Template[]; think: Template[] }>();
+  const pools = new Map<string, { base: Template[]; think: Template[]; mix: Template[] }>();
   // Enrichment topic ke template (ch01-enr aadi): RD Sharma chapter me ye
   // topicMap me nahi hain, isliye pehle ye chup-chaap aam DPP me ghus
   // jate the aur pehle sub-topic ke naam record ho jate the. Enrichment
@@ -1819,10 +1821,13 @@ export function generateQuestions(args: {
     pools.set(chapter.id, {
       base: [...eligible(TEMPLATES[tplChapterId] ?? []), ...classTpls],
       think: [...eligible(THINKING_TEMPLATES[tplChapterId] ?? []), ...classTpls],
+      // Mixing (Manish 21 Dec): lengthy + figure based sawal.
+      mix: eligible([...(CLASS10_MIX[tplChapterId] ?? []),
+        ...(CLASS_MIX_TEMPLATES[chapter.id] ?? [])] as Template[]),
     });
   }
   const usableChapters = chapters.filter((c) => {
-    const p = pools.get(c.id); return p && (p.base.length + p.think.length > 0);
+    const p = pools.get(c.id); return p && (p.base.length + p.think.length + p.mix.length > 0);
   });
   let mcqMade = 0;
   const usedTemplates = new Set<Template>();
@@ -1832,7 +1837,7 @@ export function generateQuestions(args: {
   let prevDirection = "";
   const allPoolTemplates = new Set<Template>();
   for (const c of usableChapters) { const pp = pools.get(c.id)!;
-    for (const t of [...pp.base, ...pp.think]) allPoolTemplates.add(t); }
+    for (const t of [...pp.base, ...pp.think, ...pp.mix]) allPoolTemplates.add(t); }
   // Session-history pool fix: purane bank me kaun-sa pattern kitni baar aa
   // chuka hai. Naye pattern wale template pehle chune jate hain, aur jo
   // pattern pehle aa chuka hai woh variant-transform ke saath alag roop me
@@ -1861,7 +1866,7 @@ export function generateQuestions(args: {
   // alag-alag angle par — concept+angle joda ek hi baar (duplicates.ts).
   const poolCores = new Set<string>();
   for (const c of usableChapters) { const pp = pools.get(c.id)!;
-    for (const t of [...pp.base, ...pp.think]) poolCores.add(templateCoreKey(t)); }
+    for (const t of [...pp.base, ...pp.think, ...pp.mix]) poolCores.add(templateCoreKey(t)); }
   const coreCap = Math.max(3, Math.ceil((count + sameDpp.length) / Math.max(1, poolCores.size)) + 1);
   const coreUse = new Map<string, number>();
   for (const q of sameDpp) {
@@ -1876,6 +1881,18 @@ export function generateQuestions(args: {
     return fresh.length ? fresh : tpls;
   };
   const slotList = slots.slice(0, count);
+  // Mixing hisaab (Manish 21 Dec): har DPP me kuch figure based aur
+  // kuch lengthy sawal pakke aayein, saare nahi. Bank/AI hisse se
+  // pehle aa chuke hon (sameDpp) to utne kam chahiye.
+  const hasFigurePool = usableChapters.some((c) =>
+    pools.get(c.id)!.mix.some((t) => templateHasFigure(t)));
+  const figureTarget = hasFigurePool
+    ? Math.max(0, (count >= 30 ? Math.round(count * 0.2) : count >= 15 ? 3 : count >= 8 ? 2 : 1)
+      - sameDpp.filter((q) => q.figure).length) : 0;
+  const lengthyTarget = Math.max(0,
+    (count >= 30 ? Math.round(count * 0.25) : count >= 15 ? 4 : count >= 8 ? 2 : 1)
+    - sameDpp.filter((q) => isLengthyText(q.textHi)).length);
+  let figureMade = 0, lengthyMade = 0;
   for (let slotIdx = 0; slotIdx < slotList.length; slotIdx++) {
     const difficulty = slotList[slotIdx];
     // Naya pattern hi nahi bacha to baaki slot bhi nahi bharenge —
@@ -1883,7 +1900,7 @@ export function generateQuestions(args: {
     // imaandaari se wapas jayenge, bank/AI refill bhar dega.
     const anyFreshPattern = usableChapters.some((c) => {
       const pp = pools.get(c.id)!;
-      return [...pp.base, ...pp.think].some((t) => {
+      return [...pp.base, ...pp.think, ...pp.mix].some((t) => {
         const k = templatePatternKey(t);
         return !basePatternUse.has(k) && !sameDppPatternCounts.has(k);
       });
@@ -1911,7 +1928,7 @@ export function generateQuestions(args: {
       };
       const freshChapters = usableChapters.filter((c) => {
         const pp = pools.get(c.id)!;
-        return [...pp.base, ...pp.think].some((t) => isNewPattern(t) && !slotDead.has(t)); });
+        return [...pp.base, ...pp.think, ...pp.mix].some((t) => isNewPattern(t) && !slotDead.has(t)); });
       const chapter = pick(r, freshChapters.length ? freshChapters : usableChapters);
       const { base: basePool, think: thinkPool } = pools.get(chapter.id)!;
       // Thinking share scales with level: Basic mostly direct, Advance/
@@ -1932,16 +1949,35 @@ export function generateQuestions(args: {
         // variant-angle ke liye reuse ke liye khule hain.
         return fresh.length ? bankFresh(fresh) : alive;
       };
+      const { mix: mixPool } = pools.get(chapter.id)!;
       const freshThink = candidates(thinkPool);
       const freshBase = candidates(basePool);
+      const freshMix = candidates(mixPool);
+      // Aakhiri slot bache hon aur figure/lengthy hisaab poora na ho
+      // to mixing sawal pehle lo; beech me bhi halki sambhavna rakho
+      // taaki figure/lengthy poore DPP me bikhre rahein, aakhir me
+      // ikatthe na hon.
+      const slotsLeftNow = count - slotIdx;
+      const needFigure = figureMade < figureTarget;
+      const needLengthy = lengthyMade < lengthyTarget;
+      const mixFigure = freshMix.filter((t) => templateHasFigure(t));
+      const mixLengthy = freshMix.filter((t) => templateIsLengthy(t));
       let tpl: Template;
-      if (freshThink.length && freshBase.length)
+      if (needFigure && mixFigure.length
+        && (slotsLeftNow <= (figureTarget - figureMade) + 2 || r() < 0.35))
+        tpl = pick(r, mixFigure);
+      else if (needLengthy && mixLengthy.length
+        && (slotsLeftNow <= (lengthyTarget - lengthyMade) + 2 || r() < 0.3))
+        tpl = pick(r, mixLengthy);
+      else if (freshThink.length && freshBase.length)
         tpl = pick(r, r() < thinkShare ? freshThink : freshBase);
       else if (freshThink.length || freshBase.length)
         tpl = pick(r, freshThink.length ? freshThink : freshBase);
+      else if (freshMix.length)
+        tpl = pick(r, freshMix);
       else {
         // Bank khatm: sabse kam use hua template (family cap, round-robin)
-        const union = [...new Set([...basePool, ...thinkPool])]
+        const union = [...new Set([...basePool, ...thinkPool, ...mixPool])]
           .filter((t) => !slotDead.has(t));
         if (!union.length) break; // is slot ke saare template fail — agla slot
         const minUse = Math.min(...union.map((t) => templateUse.get(t) ?? 0));
@@ -1957,7 +1993,7 @@ export function generateQuestions(args: {
       const origPatKey = patternKey(draft.textHi);
       const draftCoreKey = conceptKey(draft.textHi);
       if ((coreUse.get(draftCoreKey) ?? 0) >= coreCap
-        && [...basePool, ...thinkPool].some((t) =>
+        && [...basePool, ...thinkPool, ...mixPool].some((t) =>
           (coreUse.get(templateCoreKey(t)) ?? 0) < coreCap)) { continue;
       }
       // Wrapper-transform band (Manish 21 Dec sawal 20/25): extra
@@ -2033,6 +2069,7 @@ export function generateQuestions(args: {
         fingerprint: fingerprint(draft.textHi), structuralKey: structuralKey(draft.textHi, draft.topicId),
         createdAt: new Date().toISOString(), usedInDppIds: [],
         ...(isMcq ? { options: mcqOptions } : {}),
+        ...(draft.figure ? { figure: draft.figure } : {}),
       };
       const explicitTopic = Boolean(topicIds?.includes(draft.topicId));
       const noCoreChapter = !chapter.topics.some((t) => t.commonCore);
@@ -2040,7 +2077,7 @@ export function generateQuestions(args: {
         allowNonCommonCore: Boolean(args.allowNonCommonCore || explicitTopic || noCoreChapter),
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
-      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; placed = true; }
+      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; if (draft.figure) figureMade++; if (isLengthyText(draft.textHi)) lengthyMade++; placed = true; }
       else {
         // Wahi template baar-baar quarantine ho to is slot me chhod do,
         // warna fresh-template wala deadlock yahan bhi slot khaali rakhega.
@@ -2099,3 +2136,16 @@ function shuffle<T>(r: R, arr: T[]): T[] {
   const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a;
 }
 export { scale as _scale };
+
+const templateFigureCache = new Map<Template, boolean>();
+function templateHasFigure(tpl: Template): boolean {
+  let hit = templateFigureCache.get(tpl);
+  if (hit === undefined) { hit = Boolean(tpl(rng(999), 3).figure); templateFigureCache.set(tpl, hit); }
+  return hit;
+}
+const templateLengthyCache = new Map<Template, boolean>();
+function templateIsLengthy(tpl: Template): boolean {
+  let hit = templateLengthyCache.get(tpl);
+  if (hit === undefined) { hit = isLengthyText(stripFaltu(tpl(rng(999), 3).textHi)); templateLengthyCache.set(tpl, hit); }
+  return hit;
+}

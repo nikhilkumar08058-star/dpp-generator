@@ -10,6 +10,7 @@ import { extractLogoColor, NAVY } from "./logoColor";
 import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 import { mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
+import { figureSvg } from "./figure";
 export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
@@ -393,7 +394,8 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
   const marksTag = opts.paperType === "test" && q.marks
     ? `<span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
-  return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(q.textHi)) : cleanQuestionText(q.textEn || q.textHi))}</div>${marksTag}</div>${options}${key}</div>`;
+  const fig = q.figure ? figureSvg(q.figure) : "";
+  return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(q.textHi)) : cleanQuestionText(q.textEn || q.textHi))}</div>${marksTag}</div>${fig}${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }

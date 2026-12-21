@@ -1,4 +1,5 @@
 import type { Chapter, Difficulty } from "./types";
+import { skillMixTemplates, type MixTemplate } from "./mixTemplates";
 // Class 3-9 NCERT Maths: real main chapters, computed-answer templates.
 export interface ClassDraft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string }
 type R = () => number; export type ClassTemplate = (r: R, d: Difficulty) => ClassDraft;
@@ -472,5 +473,22 @@ for (const [cls, list] of Object.entries(RD_RAW)) {
     const id = `c${cls}-rd${String(i + 1).padStart(2, "0")}`;
     CLASS_TEMPLATES[id] = subs.split("|").flatMap((_, j) =>
       skillTemplates(skill, `${id}-t${j + 1}`, Number(cls)));
+  });
+}
+
+// Mixing sawal (Manish 21 Dec): geometry skill me asli figure,
+// baaki me lengthy case type — har class/chapter me mixing rahe.
+export const CLASS_MIX_TEMPLATES: Record<string, MixTemplate[]> = {};
+for (const [cls, list] of Object.entries(RAW)) {
+  list.forEach(([, , skill], i) => {
+    const id = `c${cls}-${String(i + 1).padStart(2, "0")}`;
+    CLASS_MIX_TEMPLATES[id] = skillMixTemplates(skill, `${id}-main`, Number(cls));
+  });
+}
+for (const [cls, list] of Object.entries(RD_RAW)) {
+  list.forEach(([, skill, subs], i) => {
+    const id = `c${cls}-rd${String(i + 1).padStart(2, "0")}`;
+    CLASS_MIX_TEMPLATES[id] = subs.split("|").flatMap((_, j) =>
+      skillMixTemplates(skill, `${id}-t${j + 1}`, Number(cls)));
   });
 }

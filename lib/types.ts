@@ -1,4 +1,6 @@
 // Core domain types — DPP Generator (blueprint v1.0)
+import type { FigureSpec } from "./figure";
+export type { FigureSpec };
 export type Role = "teacher" | "student";
 export type CurriculumLayer = "bihar_board" | "ncert" | "enrichment";
 export type ProgressStatus = "not_started" | "in_progress" | "completed" | "revision" | "paused";
@@ -47,6 +49,7 @@ export interface Question {
   hybridClassName?: string; // teacher ki banayi class ka naam (paper ke liye)
   hybridChapterName?: string;
   hybridSubTopicName?: string;
+  figure?: FigureSpec; // asli figure sawal ke saath paper par (Manish 21 Dec)
 }
 export interface ValidationCheck { name: string; passed: boolean; detail: string }
 export interface ValidationReport { passed: boolean; checks: ValidationCheck[]; checkedAt: string }

@@ -9,6 +9,7 @@ import { DIRECTIONS, type Direction } from "./direction";
 import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
 import { mcqOptionsProblem } from "./mcqOptions";
+import { sanitizeFigure, type FigureSpec } from "./figure";
 
 export const HYBRID_LEVELS: LevelKey[] = ["basic", "moderate", "advance", "olympiad"];
 export const HYBRID_DIFFICULTY: Record<LevelKey, Difficulty> = {
@@ -38,6 +39,7 @@ export interface AiDraft {
   answer: string;
   solutionHi: string;
   subTopic?: string; // poora chapter PDF: AI ne pehchana sub-topic
+  figure?: FigureSpec; // figure based sawal: asli figure paper par
 }
 
 export const normName = (s: string) =>
@@ -63,9 +65,9 @@ export function cleanDraft(raw: unknown): AiDraft | null {
   const s = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
   const level = HYBRID_LEVELS.includes(d.level as LevelKey) ? (d.level as LevelKey) : null;
   const type = d.type === "mcq" ? "mcq" : d.type === "solve" || d.type === "subjective" ? "solve" : null;
-  const textHi = stripLevelTag(s(d.textHi, 1200));
+  const textHi = stripLevelTag(s(d.textHi, 2000)); // lengthy example-type sawal bhi aaye
   let answer = s(d.answer, 300);
-  const solutionHi = s(d.solutionHi, 1500);
+  const solutionHi = s(d.solutionHi, 2000);
   if (!level || !type || textHi.length < 25 || !answer || solutionHi.length < 20) return null;
   if (BAD_FORMAT.test(textHi) || BAD_FORMAT.test(answer) || BAD_FORMAT.test(solutionHi)) return null;
   // textHi Devanagari me hi ho (live test me Roman Hindi aa gaya tha).
@@ -98,14 +100,14 @@ export function cleanDraft(raw: unknown): AiDraft | null {
       const idx = "abcd".indexOf(letter);
       if (idx < 0 || letter.length !== 1) return null;
       if (mcqOptionsProblem(options, options[idx])) return null;
-      return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 1200)),
-        options, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined };
+      return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 2000)),
+        options, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: sanitizeFigure(d.figure) };
     }
   }
   // Na-mumkin vikalp wala AI sawal bank me nahi (sawal 37 wali galti).
   if (type === "mcq" && mcqOptionsProblem(options, answer)) return null;
-  return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 1200)),
-    options, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined };
+  return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 2000)),
+    options, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: sanitizeFigure(d.figure) };
 }
 
 export function draftDirection(d: AiDraft): Direction {
@@ -169,6 +171,7 @@ export function draftToQuestion(d: AiDraft, meta: HybridMeta, n: number): Questi
     createdAt: new Date().toISOString(), usedInDppIds: [],
     hybridLevel: d.level, hybridClassNo: meta.classNo, hybridClassName: meta.className,
     hybridChapterName: meta.chapterName, hybridSubTopicName: meta.subTopicName,
+    ...(d.figure ? { figure: d.figure } : {}),
   };
 }
 

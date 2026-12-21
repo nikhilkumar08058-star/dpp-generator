@@ -771,7 +771,7 @@ export default function Home() {
     for (const lv of HYBRID_LEVELS) {
       const left = unusedHybridCount(rec, lv, extra, excludeIds);
       const lastTry = rec.lastRefillTry?.[lv] ?? 0;
-      if (left < 3 && Date.now() - lastTry > 6 * 3600 * 1000) want[lv] = 6 - left;
+      if (left < 6 && Date.now() - lastTry > 6 * 3600 * 1000) want[lv] = 8 - left;
     }
     if (!Object.keys(want).length) return;
     refillRunning.current = true;
@@ -862,9 +862,10 @@ export default function Home() {
     const meta = hybridMetaFor(cls, p.chapterName, p.subTopicName);
     rec.chapterId = meta.chapterId; rec.topicId = meta.topicId;
     savePhotoRecord(rec); // record bache — dobara PDF nahi bhejna padega
-    // Page hisaab se sawal: 5 page tak 16, 10 tak 24, 20 tak 32.
+    // Page hisaab se sawal (bank gehra, Manish 21 Dec): 5 page tak
+    // 24, 10 tak 36, 20 tak 48 — DPP me PDF-type sawal zyada aayein.
     const pages = p.pageDataUrls.length;
-    const perLevelTotal = pages <= 5 ? 4 : pages <= 10 ? 6 : 8;
+    const perLevelTotal = pages <= 5 ? 6 : pages <= 10 ? 9 : 12;
     const batches: string[][] = [];
     for (let i = 0; i < pages; i += 5) batches.push(p.pageDataUrls.slice(i, i + 5));
     const addedAll: Question[] = [];
@@ -1032,6 +1033,22 @@ export default function Home() {
             || normName(q.hybridChapterName ?? "") === normName(seg.chapterName))
           && (!sub || q.topicId === sub.topicId
             || normName(q.hybridSubTopicName ?? "") === normName(sub.subName)));
+        // Mixing (Manish 21 Dec): bank se chunte samay figure based
+        // aur lengthy sawal bikhre aayein — pehle figure, phir
+        // lengthy, phir aam, isi kram me ghuma kar lo.
+        if (bankPool.length > 1) {
+          const fig = bankPool.filter((q) => q.figure);
+          const len = bankPool.filter((q) => !q.figure && q.textHi.length >= 180);
+          const rest = bankPool.filter((q) => !q.figure && q.textHi.length < 180);
+          const mixedPool: typeof bankPool = [];
+          for (let i = 0; mixedPool.length < bankPool.length; i++) {
+            if (fig[i]) mixedPool.push(fig[i]);
+            if (len[i]) mixedPool.push(len[i]);
+            if (rest[i]) mixedPool.push(rest[i]);
+            if (!fig[i] && !len[i] && !rest[i]) break;
+          }
+          bankPool = mixedPool;
+        }
         // Mix on (Manish 21 Dec): bank sawal saare sub-topic se ghuma
         // kar lo, ek hi sub-topic ke sawal ikatthe na aa jayein.
         if (seg.mix && !sub && bankPool.length > 1) {
@@ -1088,7 +1105,7 @@ export default function Home() {
               topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })),
             // Isi DPP ke pehle hisso + bank sawal: template hisse me
             // inka copy-paste pattern kabhi nahi aayega.
-            sameDppQuestions: [...fresh, ...fromBank].map((q) => ({ textHi: q.textHi })) });
+            sameDppQuestions: [...fresh, ...fromBank].map((q) => ({ textHi: q.textHi, figure: q.figure })) });
           let data: { questions?: Question[] } | null = null;
           let lastErr: unknown = null;
           for (let attempt = 0; attempt < 2 && !data; attempt++) {
@@ -1269,7 +1286,7 @@ export default function Home() {
               textHi: q.textHi, topicId: q.topicId, fingerprint: q.fingerprint,
               structuralKey: q.structuralKey })),
             sameDppQuestions: questions.filter((_, i) => i !== idx)
-              .map((q) => ({ textHi: q.textHi })) }) });
+              .map((q) => ({ textHi: q.textHi, figure: q.figure })) }) });
         const data = res.ok ? await res.json() : null;
         fresh = (data?.questions ?? []).find((q: Question) =>
           q.status === "approved" && q.type === old.type && !inDpp.has(q.id));
