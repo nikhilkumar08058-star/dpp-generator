@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { chooseGroups } from "@/lib/teachingOrder";
+import { MAX_PHOTOS, mergePhotoBatch, type PhotoItem } from "@/lib/photoBatch";
 
 // Teaching section (Manish order 20 Dec 2026):
 // Teacher apna Topic/Sub-topic khud add karega — jab chahe, jitni baar chahe,
@@ -103,6 +104,9 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
 
   // Photo
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // "Aur photo jodo" dabane par gallery phir khulegi aur nayi photo
+  // purani chuni photo ke saath judengi, hatengi nahi (Manish 21 Dec).
+  const appendRef = useRef(false);
   const [photo, setPhoto] = useState<{ dataUrl: string; blob: Blob } | null>(null);
   const [photoFor, setPhotoFor] = useState("");
   const [photoNote, setPhotoNote] = useState("");
@@ -210,15 +214,24 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
     setSubDraft((d) => ({ ...d, [topicId]: { name: "", status: "not_started" } }));
   };
 
-  // Ek photo = purana single-photo rasta. Kai photo ek saath chunein to
-  // sab ek batch me jayengi (PDF page batch jaisa hi rasta) — teacher ko
-  // ek-ek karke bhejna na pade (Talk Me problem, 21 Dec 2026).
-  async function pickPhotos(files: FileList | null) {
+  // Multiple photo (Manish 21 Dec): gallery ek saath kai photo de to
+  // sab ek batch me; gallery sirf ek photo de to "Aur photo jodo" se
+  // ek-ek karke judti jayein — pehli photo kabhi hate nahi. Ek photo
+  // akeli ho to purana single-photo rasta, do ya zyada hon to batch
+  // rasta (PDF page batch jaisa) — sab AI padh kar bank me jodega.
+  async function pickPhotos(files: FileList | null, append = false) {
     const chosen = Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
     if (!chosen.length) return;
     setPhotoMsg(null);
     uploadedPathRef.current = "";
-    if (chosen.length === 1) {
+    // Pehle se chuni photo (single ya batch) — append me ye bachegi.
+    const existing: PhotoItem[] = append
+      ? photo ? [photo]
+        : pdf?.kind === "photos"
+          ? pdf.dataUrls.map((dataUrl, i) => ({ dataUrl, blob: pdf.blobs[i] }))
+          : []
+      : [];
+    if (!append && chosen.length === 1) {
       try {
         setPdf(null);
         setPhoto(await compressPhoto(chosen[0]));
@@ -229,25 +242,26 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
       }
       return;
     }
-    const MAX_PHOTOS = 10;
     setPdfBusy(true);
     try {
-      const taken = chosen.slice(0, MAX_PHOTOS);
-      const compressed = [];
-      for (const f of taken) {
+      const room = Math.max(0, MAX_PHOTOS - existing.length);
+      const compressed: PhotoItem[] = [];
+      for (const f of chosen.slice(0, room)) {
         try { compressed.push(await compressPhoto(f)); } catch { /* kharab photo chhod, baaki chalegi */ }
       }
-      if (!compressed.length) throw new Error("koi photo nahi khuli");
+      if (!compressed.length && !existing.length) throw new Error("koi photo nahi khuli");
+      const { items, dropped } = mergePhotoBatch(existing, compressed);
       setPhoto(null);
-      setPdf({ name: `${compressed.length} photos`, pageCount: compressed.length,
-        dataUrls: compressed.map((c) => c.dataUrl),
-        blobs: compressed.map((c) => c.blob), truncated: false, kind: "photos" });
-      if (chosen.length > MAX_PHOTOS)
+      setPdf({ name: `${items.length} photos`, pageCount: items.length,
+        dataUrls: items.map((c) => c.dataUrl),
+        blobs: items.map((c) => c.blob), truncated: false, kind: "photos" });
+      const extra = chosen.length - room + dropped;
+      if (extra > 0)
         setPhotoMsg({ ok: true, text: L(
-          `First ${MAX_PHOTOS} photos taken — send these, then send the rest the same way.`,
-          `Pehli ${MAX_PHOTOS} photo li gayi hain — ye bhej do, baaki phir isi tarah bhej dena.`) });
+          `${items.length} photos taken (up to ${MAX_PHOTOS} at once) — send these, then send the rest the same way.`,
+          `${items.length} photo li gayi hain (ek baar me ${MAX_PHOTOS} tak) — ye bhej do, baaki phir isi tarah bhej dena.`) });
     } catch {
-      setPdf(null);
+      if (!existing.length) setPdf(null);
       setPhotoMsg({ ok: false, text: L("These photos could not be opened. Please choose other photos.",
         "Ye photo khul nahi payi. Dusri photo chuno.") });
     }
@@ -419,11 +433,11 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
         <h3 className="text-lg font-black text-brand">
           {L("Send today's class photo or chapter PDF", "Aaj ki class ki photo ya chapter ka PDF bhejo")}</h3>
         <p className="text-sm text-slate-600">{L(
-          "Send photos of what you taught today — you can choose up to 10 photos at once — or the whole chapter PDF at once (up to 20 pages, 25 MB). For a whole chapter PDF just choose the chapter — questions will go into the right sub-topics by themselves. Choose a sub-topic only when the photo/PDF is of that one sub-topic.",
-          "Aaj jo padhaya uski photo bhejo — ek saath 10 photo tak chun sakte ho — ya poore chapter ka PDF ek baar me bhejo (20 page tak, 25 MB tak). Poore chapter ke PDF ke liye sirf chapter chuno — sawal sahi sub-topic me khud jud jayenge. Sub-topic tabhi chuno jab photo/PDF sirf usi ek sub-topic ka ho.")}</p>
+          "Send photos of what you taught today — choose many photos at once, or add them one by one with “Add more photos” (up to 30 at once) — or the whole chapter PDF at once (up to 20 pages, 25 MB). For a whole chapter PDF just choose the chapter — questions will go into the right sub-topics by themselves. Choose a sub-topic only when the photo/PDF is of that one sub-topic.",
+          "Aaj jo padhaya uski photo bhejo — ek saath bahut saari photo chuno, ya “Aur photo jodo” se ek-ek karke jodte jao (ek baar me 30 tak) — ya poore chapter ka PDF ek baar me bhejo (20 page tak, 25 MB tak). Poore chapter ke PDF ke liye sirf chapter chuno — sawal sahi sub-topic me khud jud jayenge. Sub-topic tabhi chuno jab photo/PDF sirf usi ek sub-topic ka ho.")}</p>
         <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
           aria-label={L("Choose photos", "Photo chuno")}
-          onChange={(e) => { pickPhotos(e.target.files); e.target.value = ""; }} />
+          onChange={(e) => { pickPhotos(e.target.files, appendRef.current); appendRef.current = false; e.target.value = ""; }} />
         <input ref={pdfRef} type="file" accept="application/pdf,.pdf" className="hidden"
           aria-label={L("Choose PDF", "PDF chuno")}
           onChange={(e) => { pickPdf(e.target.files?.[0]); e.target.value = ""; }} />
@@ -449,9 +463,20 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
                 <p className="font-bold">📷 {L(`${pdf.pageCount} photos chosen`, `${pdf.pageCount} photo chuni gayi`)}</p>
                 <div className="mt-2 grid grid-cols-3 gap-2">
                   {pdf.dataUrls.map((u, i) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img key={i} src={u} alt={L(`Chosen photo ${i + 1}`, `Chuni hui photo ${i + 1}`)}
-                      className="h-24 w-full rounded-xl border object-cover" />
+                    <div key={i} className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={u} alt={L(`Chosen photo ${i + 1}`, `Chuni hui photo ${i + 1}`)}
+                        className="h-24 w-full rounded-xl border object-cover" />
+                      <button type="button" aria-label={L(`Remove photo ${i + 1}`, `Photo ${i + 1} hatao`)}
+                        className="absolute right-1 top-1 rounded-full bg-black/70 px-2 py-0.5 font-black text-white"
+                        onClick={() => {
+                          const dataUrls = pdf.dataUrls.filter((_, j) => j !== i);
+                          const blobs = pdf.blobs.filter((_, j) => j !== i);
+                          if (!dataUrls.length) { setPdf(null); return; }
+                          setPdf({ ...pdf, name: `${dataUrls.length} photos`,
+                            pageCount: dataUrls.length, dataUrls, blobs });
+                        }}>✕</button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -510,6 +535,14 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
                 placeholder={L("e.g. Today taught till example 5", "Jaise: Aaj example 5 tak padhaya")}
                 onChange={(e) => setPhotoNote(e.target.value)} />
             </label>
+            {(photo || pdf?.kind === "photos") && (
+              <button type="button" className="btn-gold w-full py-4 text-lg font-black"
+                disabled={photoBusy || pdfBusy}
+                onClick={() => { appendRef.current = true; fileRef.current?.click(); }}>
+                ➕ {L("Add more photos", "Aur photo jodo")}
+                {pdf?.kind === "photos" ? ` (${pdf.pageCount}/${MAX_PHOTOS})` : ` (1/${MAX_PHOTOS})`}
+              </button>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn-primary flex-1 py-4 text-lg font-black"
                 disabled={photoBusy} onClick={photo ? sendPhoto : sendPdf}>
