@@ -23,6 +23,7 @@ import { STANDARD_CLASSES, classDisplayName, createCustomClass,
 import { mcqFirst, rotateDirections } from "@/lib/direction";
 import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
 import { questionOptionsOk } from "@/lib/mcqOptions";
+import { questionFitsChapter } from "@/lib/mixTemplates";
 import { mathPlain } from "@/lib/mathText";
 import dynamic from "next/dynamic";
 import type { TeacherSession } from "@/lib/db";
@@ -1331,7 +1332,11 @@ export default function Home() {
           && (q.chapterId === seg.chapterId
             || normName(q.hybridChapterName ?? "") === normName(seg.chapterName))
           && (!sub || q.topicId === sub.topicId
-            || normName(q.hybridSubTopicName ?? "") === normName(sub.subName)));
+            || normName(q.hybridSubTopicName ?? "") === normName(sub.subName))
+          // Topic-bandish: jo aakriti ka chapter add nahi, uska bank sawal is
+          // chapter ke DPP me kabhi na ghuse (Manish 21 Dec).
+          && questionFitsChapter(q.textHi,
+            `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
         // Mixing (Manish 21 Dec): bank se chunte samay figure based
         // aur lengthy sawal bikhre aayein — pehle figure, phir
         // lengthy, phir aam, isi kram me ghuma kar lo.
@@ -1374,7 +1379,9 @@ export default function Home() {
             && q.hybridClassNo === builderClass
             && !usedThisSession.has(q.id) && !pickedIds.has(q.id) && !have.has(q.id)
             && (q.chapterId === seg.chapterId
-              || normName(q.hybridChapterName ?? "") === normName(seg.chapterName)));
+              || normName(q.hybridChapterName ?? "") === normName(seg.chapterName))
+            && questionFitsChapter(q.textHi,
+              `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
           const mcqHave = fromBank.filter((q) => q.type === "mcq").length;
           fromBank = [...fromBank,
             ...pickFromBank(chapterPool, Math.max(0, mcqWant - mcqHave),

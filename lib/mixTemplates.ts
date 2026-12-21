@@ -14,6 +14,7 @@ const pick = <T,>(r: R, arr: T[]) => arr[Math.floor(r() * arr.length)];
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const NAMES = ["रमेश", "सुनीता", "अमित", "पूजा", "विकास", "नेहा", "सुरेश", "काजल"];
+const rngProbe: R = () => 0.42;
 
 export interface MixDraft {
   topicId: string; textHi: string; textEn: string; answer: string;
@@ -21,6 +22,45 @@ export interface MixDraft {
   figure?: FigureSpec;
 }
 export type MixTemplate = (r: R, d: Difficulty) => MixDraft;
+
+// Topic-bandish (Manish 21 Dec): jis chapter ka DPP bane, sawal sirf
+// usi topic ke hon. "Solid" skill cube/cuboid, cylinder, cone aur
+// sphere — chaaron alag chapter me chalta hai, isliye figure/lengthy
+// pool chapter ke naam se bandha jayega. Cube-cuboid chapter me
+// belan/shanku/gola kabhi nahi ghusega.
+export type SolidKind = "cuboid" | "cube" | "cylinder" | "cone" | "sphere";
+const SOLID_WORDS: Record<SolidKind, RegExp> = {
+  cuboid: /घनाभ|cuboid/i,
+  cube: /घन(?!ाभ)|cube/i,
+  cylinder: /बेलन|cylinder/i,
+  cone: /शंकु|cone/i,
+  sphere: /गोल[ाेों]|sphere|hemisphere/i,
+};
+/** Chapter/sub-topic ke naam se kaun si aakriti chalegi. Naam me koi
+ *  aakriti na ho (jaise Visualising Solid Shapes — poora chapter hi
+ *  sab aakritiyon ka hai) to null, matlab sab chalegi. */
+export function allowedSolids(chapterName: string, subName = ""): SolidKind[] | null {
+  // Sub-topic naam aakriti bataye to bandish utni hi tang: "Surface
+  // Area of Cuboid" me sirf ghanabh, ghan bhi nahi. Sub-topic naam
+  // aakriti na bataye ("Volume") to chapter ke naam se bandish.
+  const inSub = (Object.keys(SOLID_WORDS) as SolidKind[])
+    .filter((k) => SOLID_WORDS[k].test(subName));
+  if (inSub.length) return inSub;
+  const found = (Object.keys(SOLID_WORDS) as SolidKind[])
+    .filter((k) => SOLID_WORDS[k].test(chapterName));
+  return found.length ? found : null;
+}
+/** Bank/AI sawal is chapter me ghus sakta hai ya nahi. Bandish
+ *  Teaching me add kiye chapter se hai: jo aakriti ka chapter add
+ *  nahi (belan/shanku/gola padhaya hi nahi, PDF bhi nahi diya),
+ *  uska sawal kabhi nahi aayega. Tribhuj jaisa topic teacher ne
+ *  add kiya hai to woh apne chapter se aayega, yahan rok nahi hai. */
+export function questionFitsChapter(textHi: string, chapterName: string): boolean {
+  const allowed = allowedSolids(chapterName);
+  if (!allowed) return true;
+  return (Object.keys(SOLID_WORDS) as SolidKind[])
+    .every((k) => allowed.includes(k) || !SOLID_WORDS[k].test(textHi));
+}
 
 /** Class 10 chapter ke mixing sawal (topicId chapter ke asal topic). */
 export const CLASS10_MIX: Record<string, MixTemplate[]> = {
@@ -307,7 +347,8 @@ CLASS10_MIX.ch06.push(
 
 /** Class 3-9 skill ke mixing sawal — geometry me figure, baaki me
  *  lengthy case type. topicId teacher ke chapter ka hi lagega. */
-export function skillMixTemplates(skill: string, topicId: string, cls: number): MixTemplate[] {
+export function skillMixTemplates(skill: string, topicId: string, cls: number,
+  chapterName = "", subName = ""): MixTemplate[] {
   const m = cls <= 5 ? 1 : cls <= 7 ? 2 : 3;
   const geo: Record<string, MixTemplate[]> = {
     circle: [
@@ -396,9 +437,9 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number): 
         const vol = round2((1 / 3) * (22 / 7) * rad * rad * h);
         return { topicId, answer: `${vol} सेमी³`,
           figure: { kind: "cone", labels: [`${h} सेमी`, `${rad} सेमी`, ""] },
-          textHi: `आकृति में त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाला शंकु दिखाया गया है। इसका आयतन निकालिए (π = 22/7)। उतनी ही त्रिज्या और ऊँचाई वाले बेलन के आयतन का यह कितना भाग है, यह भी निकालिए और शंकु की तिरछी ऊँचाई निकालने का सूत्र लिखिए। तिरछी ऊँचाई असली ऊँचाई से हमेशा बड़ी क्यों होती है, यह भी ?`,
+          textHi: `आकृति में त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाला शंकु दिखाया गया है। इसका आयतन निकालिए (π = 22/7)। शंकु की तिरछी ऊँचाई निकालने का सूत्र लिखिए और तिरछी ऊँचाई का मान भी निकालिए। तिरछी ऊँचाई असली ऊँचाई से हमेशा बड़ी क्यों होती है, यह भी ?`,
           textEn: `Cone radius ${rad} cm, height ${h} cm. Volume?`,
-          solutionHi: `आयतन = ⅓ × (22/7) × ${rad}² × ${h} = ${vol} सेमी³, बेलन का एक-तिहाई।` }; },
+          solutionHi: `आयतन = ⅓ × (22/7) × ${rad}² × ${h} = ${vol} सेमी³। तिरछी ऊँचाई = √(${rad}² + ${h}²) = ${round2(Math.sqrt(rad * rad + h * h))} सेमी।` }; },
       (r) => { const rad = pick(r, [3, 6, 7]);
         const vol = round2((4 / 3) * (22 / 7) * rad ** 3);
         return { topicId, answer: `${vol} सेमी³`,
@@ -406,6 +447,76 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number): 
           textHi: `आकृति में त्रिज्या ${rad} सेमी वाला गोला दिखाया गया है। इसका आयतन निकालिए (π = 22/7)। गोले का पृष्ठ क्षेत्रफल निकालने का सूत्र क्या है और बताइए कि त्रिज्या दोगुनी करने पर आयतन कितने गुना होगा। गोले को ठीक बीच से काटने पर बने वृत्त की त्रिज्या कितनी होगी, यह भी निकालिए।`,
           textEn: `Sphere radius ${rad} cm. Volume?`,
           solutionHi: `आयतन = (4/3) × (22/7) × ${rad}³ = ${vol} सेमी³। त्रिज्या दोगुनी पर आयतन 8 गुना।` }; },
+      (r) => { const l = ri(r, 6, 12), b = ri(r, 4, 8), h = ri(r, 3, 6);
+        const tsa = 2 * (l * b + b * h + h * l);
+        return { topicId, answer: `${tsa} सेमी²`,
+          figure: { kind: "cuboid", labels: [`${l} सेमी`, `${h} सेमी`, `${b} सेमी`] },
+          textHi: `आकृति में ${l} सेमी लंबा, ${b} सेमी चौड़ा और ${h} सेमी ऊँचा घनाभ दिखाया गया है। इसका कुल पृष्ठ क्षेत्रफल निकालिए। घनाभ के आमने-सामने वाले फलक बराबर क्यों होते हैं और सूत्र में 2 से गुणा क्यों आता है? इस घनाभ का आयतन भी निकालिए।`,
+          textEn: `Cuboid ${l}×${b}×${h} cm. Total surface area and volume.`,
+          solutionHi: `कुल पृष्ठ = 2(${l * b} + ${b * h} + ${h * l}) = ${tsa} सेमी²। आयतन = ${l * b * h} सेमी³।` }; },
+      (r) => { const a = pick(r, [4, 5, 6, 7, 9]);
+        return { topicId, answer: `${6 * a * a} सेमी²`,
+          figure: { kind: "cube", labels: [`${a} सेमी`, `${a} सेमी`, `${a} सेमी`] },
+          textHi: `आकृति में ${a} सेमी भुजा वाला घन दिखाया गया है। इसका कुल पृष्ठ क्षेत्रफल निकालिए। घन की सभी कोरौं की लंबाइयों का योग भी निकालिए और बताइए कि घन में कोर कितनी होती हैं। भुजा आधी कर दी जाए तो कुल पृष्ठ कितना रह जाएगा?`,
+          textEn: `Cube side ${a} cm. Total surface area and edge sum.`,
+          solutionHi: `कुल पृष्ठ = 6 × ${a}² = ${6 * a * a} सेमी²। 12 कोर, योग = ${12 * a} सेमी।` }; },
+      (r) => { const rad = pick(r, [7, 14]), h = pick(r, [10, 20, 25]);
+        const csa = round2(2 * (22 / 7) * rad * h);
+        return { topicId, answer: `${csa} सेमी²`,
+          figure: { kind: "cylinder", labels: [`${rad} सेमी`, `${h} सेमी`] },
+          textHi: `आकृति में त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाला बेलन दिखाया गया है। इसका वक्र पृष्ठ क्षेत्रफल निकालिए (π = 22/7)। बेलन का कुल पृष्ठ क्षेत्रफल वक्र पृष्ठ से कितना ज़्यादा होगा, यह भी निकालिए और बताइए कि अंतर कहाँ से आता है।`,
+          textEn: `Cylinder radius ${rad} cm, height ${h} cm. Curved surface area.`,
+          solutionHi: `वक्र पृष्ठ = 2 × (22/7) × ${rad} × ${h} = ${csa} सेमी²। कुल पृष्ठ में दोनों वृत्ताकार सिरे और जुड़ते हैं।` }; },
+      (r) => { const o = pick(r, [{ rad: 3, h: 4 }, { rad: 6, h: 8 }, { rad: 5, h: 12 }, { rad: 7, h: 24 }]);
+        const slant = Math.sqrt(o.rad * o.rad + o.h * o.h);
+        const csa = round2((22 / 7) * o.rad * slant);
+        return { topicId, answer: `${csa} सेमी²`,
+          figure: { kind: "cone", labels: [`${o.h} सेमी`, `${o.rad} सेमी`, ""] },
+          textHi: `आकृति में त्रिज्या ${o.rad} सेमी और ऊँचाई ${o.h} सेमी वाला शंकु दिखाया गया है। पहले तिरछी ऊँचाई निकालिए, फिर वक्र पृष्ठ क्षेत्रफल निकालिए (π = 22/7)। वक्र पृष्ठ के सूत्र में असली ऊँचाई की जगह तिरछी ऊँचाई क्यों आती है?`,
+          textEn: `Cone radius ${o.rad} cm, height ${o.h} cm. Curved surface area.`,
+          solutionHi: `तिरछी ऊँचाई = √(${o.rad}² + ${o.h}²) = ${slant} सेमी। वक्र पृष्ठ = (22/7) × ${o.rad} × ${slant} = ${csa} सेमी²।` }; },
+      (r) => { const rad = pick(r, [7, 14, 21]);
+        const sa = round2(4 * (22 / 7) * rad * rad);
+        return { topicId, answer: `${sa} सेमी²`,
+          figure: { kind: "sphere", labels: ["O", `${rad} सेमी`] },
+          textHi: `आकृति में त्रिज्या ${rad} सेमी वाला गोला दिखाया गया है। इसका पृष्ठ क्षेत्रफल निकालिए (π = 22/7)। गोले का व्यास कितना होगा और त्रिज्या आधी करने पर पृष्ठ क्षेत्रफल कितना रह जाएगा, कारण के साथ निकालिए।`,
+          textEn: `Sphere radius ${rad} cm. Surface area.`,
+          solutionHi: `पृष्ठ क्षेत्रफल = 4 × (22/7) × ${rad}² = ${sa} सेमी²। व्यास = ${2 * rad} सेमी।` }; },
+      // Lengthy case type, har aakriti ke apne (topic-bandish ke baad
+      // bhi har chapter me lengthy mixing rahe).
+      (r) => { const rad = pick(r, [7, 14]), h = ri(r, 10, 20);
+        const v = round2((22 / 7) * rad * rad * h / 1000);
+        return { topicId, answer: `${v} लीटर`,
+          figure: { kind: "cylinder", labels: [`${rad} सेमी`, `${h} सेमी`] },
+          textHi: `आकृति में एक बेलनाकार टंकी दिखाई गई है जिसकी त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी है। टंकी पूरी भरी हुई है। पहले टंकी का आयतन घन सेमी में निकालिए, फिर उसे लीटर में बदलिए (π = 22/7, 1000 घन सेमी = 1 लीटर)। अगर रोज़ आधा पानी खर्च हो जाए तो टंकी कितने दिन चलेगी, यह भी निकालिए और बताइए कि आयतन के सूत्र में त्रिज्या का वर्ग क्यों आता है।`,
+          textEn: `Cylindrical tank radius ${rad} cm, height ${h} cm. Volume in litres.`,
+          solutionHi: `आयतन = (22/7) × ${rad}² × ${h} घन सेमी = ${v} लीटर।` }; },
+      (r) => { const rad = pick(r, [7, 14]), h = ri(r, 12, 24);
+        const v = round2((1 / 3) * (22 / 7) * rad * rad * h);
+        return { topicId, answer: `${v} सेमी³`,
+          figure: { kind: "cone", labels: [`${h} सेमी`, `${rad} सेमी`, ""] },
+          textHi: `आकृति में शंकु के आकार का एक बर्तन दिखाया गया है जिसकी त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी है। बर्तन में कितना पानी आएगा, आयतन निकालकर बताइए (π = 22/7)। बर्तन आधा भरा हो तो पानी का आयतन कितना होगा, यह भी निकालिए और शंकु की तिरछी ऊँचाई निकालने का सूत्र लिखकर बताइए कि वह असली ऊँचाई से बड़ी क्यों होती है।`,
+          textEn: `Conical vessel radius ${rad} cm, height ${h} cm. Volume.`,
+          solutionHi: `आयतन = (1/3) × (22/7) × ${rad}² × ${h} = ${v} सेमी³।` }; },
+      (r) => { const rad = pick(r, [7, 14]);
+        const v = round2((4 / 3) * (22 / 7) * rad ** 3);
+        return { topicId, answer: `${v} सेमी³`,
+          figure: { kind: "sphere", labels: ["O", `${rad} सेमी`] },
+          textHi: `आकृति में त्रिज्या ${rad} सेमी वाला गोला दिखाया गया है। गोले का आयतन निकालिए (π = 22/7)। गोले को ठीक बीच से काटने पर बने वृत्त की त्रिज्या और क्षेत्रफल भी निकालिए और बताइए कि त्रिज्या दोगुनी करने पर आयतन आठ गुना क्यों हो जाता है, जबकि पृष्ठ क्षेत्रफल केवल चार गुना होता है।`,
+          textEn: `Sphere radius ${rad} cm. Volume and great circle.`,
+          solutionHi: `आयतन = (4/3) × (22/7) × ${rad}³ = ${v} सेमी³।` }; },
+      (r) => { const l = ri(r, 8, 14), b = ri(r, 5, 9), h = ri(r, 3, 7);
+        return { topicId, answer: `${l * b * h} सेमी³`,
+          figure: { kind: "cuboid", labels: [`${l} सेमी`, `${h} सेमी`, `${b} सेमी`] },
+          textHi: `आकृति में ${l} सेमी लंबा, ${b} सेमी चौड़ा और ${h} सेमी ऊँचा घनाभ के आकार का डिब्बा दिखाया गया है। डिब्बे का आयतन निकालिए। डिब्बे में 1 सेमी भुजा वाले कितने छोटे घन समाएँगे, यह भी निकालिए और बताइए कि आयतन और कुल पृष्ठ क्षेत्रफल की इकाई अलग-अलग क्यों होती है। डिब्बा आधा भरा हो तो खाली जगह का आयतन कितना होगा?`,
+          textEn: `Cuboid box ${l}×${b}×${h} cm. Volume and small cubes.`,
+          solutionHi: `आयतन = ${l} × ${b} × ${h} = ${l * b * h} सेमी³।` }; },
+      (r) => { const a = pick(r, [5, 6, 8, 10]);
+        return { topicId, answer: `${a * a * a} सेमी³`,
+          figure: { kind: "cube", labels: [`${a} सेमी`, `${a} सेमी`, `${a} सेमी`] },
+          textHi: `आकृति में ${a} सेमी भुजा वाला घन दिखाया गया है। घन का आयतन और कुल पृष्ठ क्षेत्रफल दोनों निकालिए। घन की भुजा दोगुनी कर दी जाए तो आयतन और कुल पृष्ठ क्षेत्रफल कितने-कितने गुना हो जाएँगे, कारण के साथ निकालिए और बताइए कि दोनों के गुना अलग-अलग क्यों आते हैं।`,
+          textEn: `Cube side ${a} cm. Volume, surface area, doubling effect.`,
+          solutionHi: `आयतन = ${a}³ = ${a * a * a} सेमी³, कुल पृष्ठ = 6 × ${a}² = ${6 * a * a} सेमी²।` }; },
     ],
     cube: [
       (r) => { const a = pick(r, [4, 5, 6, 8, 10]);
@@ -463,7 +574,17 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number): 
           solutionHi: `4 सममिति रेखाएँ — दोनों विकर्ण और भुजाओं के मध्य बिंदुओं को जोड़ने वाली दो रेखाएँ। परिमाप = ${4 * s} सेमी।` }; },
     ],
   };
-  if (geo[skill]) return geo[skill];
+  if (geo[skill]) {
+    // Topic-bandish: solid pool chapter ki aakriti se bandha rahe.
+    if (skill === "solid") {
+      const allowed = allowedSolids(chapterName, subName);
+      if (allowed) return geo.solid.filter((t) => {
+        const kind = t(rngProbe, 3).figure?.kind;
+        return !!kind && allowed.includes(kind as SolidKind);
+      });
+    }
+    return geo[skill];
+  }
   const lengthy: Record<string, MixTemplate[]> = {
     frac: [(r) => { const den = pick(r, [4, 5, 8]), num = ri(r, 1, den - 1), whole = den * ri(r, 6, 15) * m;
       return { topicId, answer: `${whole * num / den} रुपये`,
