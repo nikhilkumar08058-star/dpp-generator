@@ -20,7 +20,7 @@ import { cleanDraft, draftToQuestion, isRataOrDuplicate, loadPhotoRecords,
 import { STANDARD_CLASSES, classDisplayName, createCustomClass,
   customClassNameError, deleteCustomClass, isCustomClassId,
   loadCustomClasses, type CustomClass } from "@/lib/customClasses";
-import { rotateDirections } from "@/lib/direction";
+import { mcqFirst, rotateDirections } from "@/lib/direction";
 import { questionOptionsOk } from "@/lib/mcqOptions";
 import { mathPlain } from "@/lib/mathText";
 import dynamic from "next/dynamic";
@@ -589,12 +589,13 @@ export default function Home() {
       // Order easy -> hard inside the DPP; Mixed is shuffled on purpose.
       // Easy->hard + direction rotation: lagatar do sawal same thinking
       // direction ke nahi, bachcha har baar alag method use kare.
-      const approvedSorted = effLevel === "mixed" && !weekly
+      // Paper order: pehle saare MCQ, baad me subjective (Manish 21 Dec).
+      const approvedSorted = mcqFirst(effLevel === "mixed" && !weekly
         ? rotateDirections(fresh.filter((q) => q.status === "approved")
             .map((q) => ({ ...q, difficulty: 3 as Question["difficulty"] })))
             .map((q, i, arr) => fresh.filter((x) => x.status === "approved")
               .find((x) => x.id === q.id) ?? arr[i])
-        : rotateDirections(fresh.filter((q) => q.status === "approved"));
+        : rotateDirections(fresh.filter((q) => q.status === "approved")));
       fresh = [...approvedSorted, ...fresh.filter((q) => q.status !== "approved")];
       const approved = approvedSorted;
       // Never present a partial DPP as "ready": if the full count did not
@@ -1109,7 +1110,8 @@ export default function Home() {
               ...band(testPlan.three, 3, testPlan.two),
               ...band(testPlan.five, 5, testPlan.two + testPlan.three)];
           })()
-        : rotated.map((q) => ({ ...q, marks: undefined }));
+        // DPP order bhi wahi: pehle saare MCQ, baad me subjective.
+        : mcqFirst(rotated).map((q) => ({ ...q, marks: undefined }));
       if (paperType === "test" && testPlan) {
         setTestMarks(testPlan.totalMarks); setTestMinutes(testPlan.minutes);
       } else { setTestMarks(null); setTestMinutes(null); }

@@ -45,6 +45,12 @@ export function rotateDirections<T extends { difficulty: number; direction?: str
   }
   return out;
 }
+/** Paper order niyam (Manish 21 Dec 2026): pehle saare MCQ, baad me
+ *  saare subjective — dono ke andar ka order (level/direction) waisa hi. */
+export function mcqFirst<T extends { type?: string }>(qs: T[]): T[] {
+  return [...qs.filter((q) => q.type === "mcq"),
+    ...qs.filter((q) => q.type !== "mcq")];
+}
 export function directionStats(qs: { direction?: string }[]) {
   const counts: Record<string, number> = {};
   let adjacentSame = 0;
