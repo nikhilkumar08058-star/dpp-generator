@@ -99,9 +99,9 @@ const mistakeClaim: Transform = (d) => {
 
 const estimateFirst: Transform = (d) => ({
   ...d, direction: "estimate",
-  textHi: `पहले बिना पूरा हिसाब किए उत्तर का अंदाज़ा लगाइए (किसके आसपास होगा), फिर exact हल कीजिए और बताइए कि अंदाज़ा exact उत्तर से कितना दूर रहा।\nसवाल: ${d.textHi}`,
+  textHi: `पहले बिना पूरा हिसाब किए उत्तर का अंदाज़ा लगाइए (किसके आसपास होगा), फिर पक्का हल कीजिए और बताइए कि अंदाज़ा पक्के उत्तर से कितना दूर रहा।\nसवाल: ${d.textHi}`,
   textEn: `First estimate the answer without full calculation (roughly how big), then solve exactly and say how far your estimate was from the exact answer.\nQuestion: ${d.textEn}`,
-  solutionHi: `अंदाज़ा पहले आकार देखकर लगाइए, फिर exact हल: ${d.solutionHi}`,
+  solutionHi: `अंदाज़ा पहले आकार देखकर लगाइए, फिर पक्का हल: ${d.solutionHi}`,
   solutionEn: `Estimate the size first, then the exact solution: ${d.solutionEn ?? `the exact answer is ${d.answer}.`}`,
 });
 

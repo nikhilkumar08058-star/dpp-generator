@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { mathSegments } from "@/lib/mathText";
-import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, type PaperOptions } from "@/lib/pdf";
+import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
@@ -70,12 +70,12 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
     <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6">
       {/* Watermark: institute naam ka text, ekdum halka (logo nahi). */}
       <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
-        <div style={{ transform: "rotate(-30deg)", fontSize: 52, fontWeight: 900, letterSpacing: 2, color: "rgba(30,64,120,0.055)", whiteSpace: "nowrap" }}>
+        <div style={{ transform: "rotate(-30deg)", fontSize: 52, fontWeight: 900, letterSpacing: 2, color: "#dde6f2", whiteSpace: "nowrap" }}>
           {watermarkText(options)}
         </div>
       </div>
       {/* Saari jaankari header ke upar; line ke neeche seedha sawal. */}
-      <div style={{ textAlign: "center", background: "#ffffff" }}>
+      <div style={{ position: "relative", zIndex: 1, textAlign: "center" }}>
         {/* Naam bilkul centre: grid 1fr/auto/1fr, logo bagal me
             balanced — logo ke karan naam right nahi khisakta. */}
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,auto) minmax(0,1fr)", alignItems: "center" }}>
@@ -109,19 +109,19 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
         <div className="print-rule" style={{ margin: `${hm.ruleMarginTop}px 0 ${hm.ruleMarginBottom}px`, height: 1, background: "rgba(47,111,208,0.25)" }} />
       </div>
       {questions.map((q, i) => (
-        <div key={q.id} className="print-q">
+        <div key={q.id} className="print-q" style={{ position: "relative", zIndex: 1 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
-            <p><strong>{i + 1}.</strong> <MathText text={cleanQuestionText(en && q.textEn ? q.textEn : q.textHi)} /></p>
+            <p><strong>{i + 1}.</strong> <MathText text={en ? cleanQuestionText(q.textEn || q.textHi) : hindiPaperText(cleanQuestionText(q.textHi))} /></p>
             {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
               [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
           </div>
           {q.type === "mcq" && q.options && (
-            <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={cleanOptionText(o)} /></span>)}</p>
+            <p className="ml-6">{q.options.map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={en ? cleanOptionText(o) : hindiPaperText(cleanOptionText(o))} /></span>)}</p>
           )}
         </div>
       ))}
       <div style={{ marginTop: 28, textAlign: "center", fontSize: 11, letterSpacing: 1.5,
-        color: "rgba(30,64,120,0.22)", fontWeight: 400 }}>
+        color: "#8fa5c4", fontWeight: 400 }}>
         {footerName(options)} &nbsp;·&nbsp; Page 1
       </div>
     </div>

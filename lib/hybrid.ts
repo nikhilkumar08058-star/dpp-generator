@@ -73,6 +73,13 @@ export function cleanDraft(raw: unknown): AiDraft | null {
   const deva = (textHi.match(/[\u0900-\u097f]/g) ?? []).length;
   const latin = (textHi.match(/[A-Za-z]/g) ?? []).length;
   if (deva < 15 || latin > deva) return null;
+  // Manish 21 Dec: Hindi medium me Roman Hindi bilkul nahi — naam/
+  // ikayi (HCF, LCM, sin, cm, x, y) chhod kar 2 se zyada English
+  // shabd hon to sawal bank me nahi jayega.
+  const ALLOWED = new Set(["hcf", "lcm", "sin", "cos", "tan", "cm", "mm", "km", "kg", "x", "y", "a", "b", "c", "d"]);
+  const latinWords = (textHi.match(/[A-Za-z]+/g) ?? [])
+    .filter((w) => !ALLOWED.has(w.toLowerCase()));
+  if (latinWords.length > 2) return null;
   let options: string[] | undefined;
   if (type === "mcq") {
     if (!Array.isArray(d.options)) return null;

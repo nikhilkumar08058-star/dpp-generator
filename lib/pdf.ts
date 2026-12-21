@@ -46,8 +46,50 @@ export const formatPaperDate = (d?: string): string => {
 
 const PAGE_W = 794; // A4 at 96dpi
 const PAGE_H = 1123;
-const PAD = 52;
-const CONTENT_H = PAGE_H - PAD * 2;
+const PAD = 52; // dayein-baayein kinara
+// Header upar (Manish 21 Dec printed photo): upar ka kinara pehle
+// 52px tha, header bahut neeche aata tha aur paper ki jagah kha
+// raha tha. Ab upar sirf 28px (~7.4mm) — printer kaate bhi nahi,
+// header upar bhi aa jaye. Neeche footer ke liye 44px.
+const PAD_TOP = 28;
+const PAD_BOTTOM = 44;
+const CONTENT_H = PAGE_H - PAD_TOP - PAD_BOTTOM;
+
+// Hindi medium me Roman/English shabd nahi (Manish 21 Dec printed
+// photo: "19 cm bhuja wale ghan ka kul prishth kshetraphal
+// nikaaliye" Roman Hindi chhap gaya tha — purane bank ke sawal).
+// Dikhate samay aam Roman Hindi/English shabd Devanagari me badal
+// do; naam aur ikayi (HCF, LCM, sin, x, y) waisi hi rahegi.
+const HINDI_WORDS: Record<string, string> = {
+  bhuja: "भुजा", wale: "वाले", wala: "वाला", wali: "वाली",
+  ghan: "घन", ghanabh: "घनाभ", kul: "कुल", prishth: "पृष्ठ",
+  kshetraphal: "क्षेत्रफल", kshetrafal: "क्षेत्रफल",
+  nikaaliye: "निकालिए", nikaliye: "निकालिए", nikaalo: "निकालो",
+  aayatan: "आयतन", sutra: "सूत्र", likhiye: "लिखिए", likho: "लिखो",
+  lambai: "लंबाई", chaudai: "चौड़ाई", unchai: "ऊँचाई", oonchai: "ऊँचाई",
+  trijya: "त्रिज्या", vritt: "वृत्त", tribhuj: "त्रिभुज", kon: "कोण",
+  rekha: "रेखा", sankhya: "संख्या", yog: "योग", antar: "अंतर",
+  guna: "गुणा", bhaag: "भाग", jod: "जोड़", ghataav: "घटाव",
+  parimaap: "परिमाप", ardh: "अर्ध", samantar: "समांतर",
+  aayat: "आयत", varg: "वर्ग", semi: "सेमी", meter: "मीटर",
+  cm: "सेमी", mm: "मिमी", exact: "पक्का",
+  supplementary: "संपूरक", complementary: "पूरक",
+  solution: "हल", answer: "उत्तर", question: "सवाल",
+  find: "निकालिए", total: "कुल", surface: "पृष्ठ", area: "क्षेत्रफल",
+  volume: "आयतन", cube: "घन", cuboid: "घनाभ", side: "भुजा",
+  length: "लंबाई", breadth: "चौड़ाई", height: "ऊँचाई",
+  radius: "त्रिज्या", diameter: "व्यास", circle: "वृत्त",
+  triangle: "त्रिभुज", angle: "कोण", perimeter: "परिमाप",
+  ka: "का", ki: "की", ke: "के", me: "में", mein: "में", se: "से",
+  par: "पर", hai: "है", hain: "हैं", aur: "और", ko: "को",
+  ek: "एक", do: "दो", teen: "तीन", kitna: "कितना", kitni: "कितनी",
+  hoga: "होगा", hogi: "होगी", karo: "करो", kijiye: "कीजिए",
+  batao: "बताओ", bataiye: "बताइए", samjhao: "समझाओ",
+  jaanch: "जाँच", janch: "जाँच", hal: "हल", sawal: "सवाल",
+  jawab: "जवाब", bhi: "भी", uttar: "उत्तर", vidyarthi: "विद्यार्थी",
+};
+export const hindiPaperText = (s: string): string =>
+  (s ?? "").replace(/[A-Za-z]+/g, (w) => HINDI_WORDS[w.toLowerCase()] ?? w);
 
 export interface PaperOptions {
   language?: "hi" | "en"; paperType?: "dpp" | "test";
@@ -120,9 +162,11 @@ export const footerName = (opts: PaperOptions = {}): string =>
 function footerHtml(pageNo: number, answerKey: boolean, opts: PaperOptions = {}): string {
   // Answer Key plain paper (Manish 20 Dec): koi branding/footer nahi,
   // sirf halka page number.
-  if (answerKey) return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:24px;text-align:right;font-size:11px;color:#888;">${pageNo}</div>`;
+  if (answerKey) return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:18px;text-align:right;font-size:11px;color:#888;">${pageNo}</div>`;
   const label = esc(footerName(opts));
-  return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:24px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:rgba(30,64,120,0.22);font-weight:400;">
+  // Halka par fresh/clear (Manish 21 Dec): rgba wala halka rang print
+  // me ghis/chhitra lagta tha — ab pakka halka rang, safed par saaf.
+  return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:18px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:#8fa5c4;font-weight:400;">
     <span style="flex:1;"></span><span>${label}</span><span style="flex:1;text-align:right;">Page ${pageNo}</span></div>`;
 }
 // Header ki jaankari ek jagah tay (Manish 20 Dec 17:49): badi line me
@@ -295,7 +339,7 @@ export function headerHtml(title: string, answerKey: boolean, opts: PaperOptions
     : "";
   // Saari jaankari header ke UPAR; patli line ke neeche seedha sawal.
   return `
-  <div style="position:relative;text-align:center;background:#ffffff;">
+  <div style="position:relative;z-index:1;text-align:center;background:transparent;">
     <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr);align-items:center;">
       <div style="justify-self:end;padding-right:${hm.gap}px;display:flex;">${logo}</div>
       <div style="color:${nameColor};font-size:${hm.nameSize}px;font-weight:700;letter-spacing:0.5px;line-height:${hm.nameLineHeight};white-space:normal;overflow:visible;overflow-wrap:break-word;padding:${hm.namePadTop}px 6px ${hm.namePadBottom}px;text-align:center;">${name}${place}</div>
@@ -315,15 +359,16 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
     const ans = mathHtml(answerText(q));
     return `<div style="margin-bottom:10px;"><strong>${i + 1}.</strong> ${ans}</div>`;
   }
+  const hi = opts.language !== "en";
   const options = q.type === "mcq" && q.options
     ? `<div style="margin:4px 0 0 28px;">${q.options.map((o, j) =>
-        `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${mathHtml(cleanOptionText(o))}</span>`).join("")}</div>`
+        `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${mathHtml(hi ? hindiPaperText(cleanOptionText(o)) : cleanOptionText(o))}</span>`).join("")}</div>`
     : "";
   const key = "";
   // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
   const marksTag = opts.paperType === "test" && q.marks
     ? `<span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
-  return `<div style="margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(cleanQuestionText(opts.language === "en" && q.textEn ? q.textEn : q.textHi))}</div>${marksTag}</div>${options}${key}</div>`;
+  return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(q.textHi)) : cleanQuestionText(q.textEn || q.textHi))}</div>${marksTag}</div>${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }
@@ -520,13 +565,13 @@ async function buildOnce(args: {
       const longPage = !answerKey && pageContentH > limit; // Answer Key hamesha ek page
       page.style.cssText =
         `width:${PAGE_W}px;${longPage ? `min-height:${PAGE_H}px;` : `height:${PAGE_H}px;overflow:hidden;`}` +
-        `padding:${PAD}px;box-sizing:border-box;background:#fff;`;
+        `padding:${PAD_TOP}px ${PAD}px ${PAD_BOTTOM}px;box-sizing:border-box;background:#fff;`;
       // Watermark me institute NAAM ka text (logo nahi — Manish 20 Dec),
       // ekdum halka: footer jitna halka, jitna halka possible par dikhe.
       const wmText = watermarkText(args);
       // Answer Key plain paper: watermark bilkul nahi.
-      const wm = answerKey ? "" : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;">
-             <div style="transform:rotate(-30deg);font-size:52px;font-weight:900;letter-spacing:2px;color:rgba(30,64,120,0.055);white-space:nowrap;">${esc(wmText)}</div></div>`;
+      const wm = answerKey ? "" : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;z-index:0;">
+             <div style="transform:rotate(-30deg);font-size:52px;font-weight:900;letter-spacing:2px;color:#dde6f2;white-space:nowrap;">${esc(wmText)}</div></div>`;
       page.style.position = "relative";
       const akBody = answerKey && akLayout
         ? (akScale < 1
@@ -567,7 +612,12 @@ async function buildOnce(args: {
         // hui slice (2 sawal) poore A4 par kheench jati thi, akshar
         // lambe/distorted dikhte the (Manish ke screenshot wala bug).
         const imgH = Math.min(297, (slice.height / slice.width) * 210);
-        pdf.addImage(slice.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, imgH);
+        // PNG, JPEG nahi (Manish 21 Dec printed photo): JPEG dabne se
+        // har letter ke peeche kala-kala background/chhitra ink aata
+        // tha, watermark/footer ghis jata tha. PNG me safed paper par
+        // letter bilkul saaf-fresh chhapega.
+        void quality;
+        pdf.addImage(slice.toDataURL("image/png"), "PNG", 0, 0, 210, imgH);
         slice.width = 0; slice.height = 0; // memory turant chhodo
         pdfPage++;
       }
@@ -591,13 +641,14 @@ export async function buildDppPdf(args: {
   filename: string;
 } & PaperOptions): Promise<DppPdfResult> {
   try {
-    return await buildOnce(args, 1.3, 0.8);
+    // Scale 1.6 (~155dpi) + PNG: print fresh, letter saaf.
+    return await buildOnce(args, 1.6, 1);
   } catch (first) {
     // Page-fit ka jawab pakka hai — halke scale par wahi hisaab
     // dobara chalane se sirf samay barbaad hota tha.
     if ((first as { noRetry?: boolean })?.noRetry) throw first;
     try {
-      return await buildOnce(args, 1.15, 0.72);
+      return await buildOnce(args, 1.3, 1);
     } catch {
       throw first instanceof Error ? first : new Error(String(first));
     }

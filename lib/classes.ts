@@ -69,8 +69,8 @@ function skillTemplates(skill: string, topicId: string, cls: number): ClassTempl
       (r,d)=>{const a=ri(r,10,60*m),b=a+ri(r,5,30);return{topicId,answer:String(b-a),textHi:`एक तालिका में सोमवार को ${a} और मंगलवार को ${b} किताबें बिकीं। मंगलवार को कितनी ज़्यादा बिकीं?`,textEn:`Monday ${a}, Tuesday ${b} books. How many more?`,solutionHi:`${b} − ${a} = ${b-a} किताबें ज़्यादा।`,solutionEn:`${b-a} more.`};},
     ],
     angle: [
-      (r,d)=>{const a=ri(r,25,140);return{topicId,answer:String(180-a),textHi:`दो कोण पूरक-युग्म (supplementary) हैं, एक कोण ${a}° है। दूसरा कोण कितना होगा? कारण लिखिए।`,textEn:`Supplementary angle to ${a}°.`,solutionHi:`दोनों का योग 180° होता है: 180 − ${a} = ${180-a}°।`,solutionEn:`${180-a}°.`};},
-      (r,d)=>{const a=ri(r,20,80);return{topicId,answer:String(90-a),textHi:`एक कोण ${a}° है। उसका पूरक कोण (complementary) कितना होगा?`,textEn:`Complementary angle to ${a}°.`,solutionHi:`90 − ${a} = ${90-a}°।`,solutionEn:`${90-a}°.`};},
+      (r,d)=>{const a=ri(r,25,140);return{topicId,answer:String(180-a),textHi:`दो कोण संपूरक कोण हैं, एक कोण ${a}° है। दूसरा कोण कितना होगा? कारण लिखिए।`,textEn:`Supplementary angle to ${a}°.`,solutionHi:`दोनों का योग 180° होता है: 180 − ${a} = ${180-a}°।`,solutionEn:`${180-a}°.`};},
+      (r,d)=>{const a=ri(r,20,80);return{topicId,answer:String(90-a),textHi:`एक कोण ${a}° है। उसका पूरक कोण कितना होगा?`,textEn:`Complementary angle to ${a}°.`,solutionHi:`90 − ${a} = ${90-a}°।`,solutionEn:`${90-a}°.`};},
       (r,d)=>{const a=ri(r,30,80),b=ri(r,30,90-a);return{topicId,answer:String(180-a-b),textHi:`त्रिभुज के दो कोण ${a}° और ${b}° हैं। तीसरा कोण निकालिए और नियम भी लिखिए।`,textEn:`Triangle angles ${a}°, ${b}°. Third angle?`,solutionHi:`तीनों कोणों का योग 180°: तीसरा = 180 − ${a} − ${b} = ${180-a-b}°।`,solutionEn:`${180-a-b}°.`};},
     ],
     area: [
