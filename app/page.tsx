@@ -991,7 +991,7 @@ export default function Home() {
       for (let i = 0; i < flat.length; i++) {
         const { seg, sub, lv } = flat[i];
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
-        const bankPool = state.bank.filter((q) => q.source === "gemini"
+        let bankPool = state.bank.filter((q) => q.source === "gemini"
           && q.status === "approved" && questionOptionsOk(q) && q.hybridLevel === lv.key
           && q.hybridClassNo === builderClass
           && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
@@ -999,6 +999,20 @@ export default function Home() {
             || normName(q.hybridChapterName ?? "") === normName(seg.chapterName))
           && (!sub || q.topicId === sub.topicId
             || normName(q.hybridSubTopicName ?? "") === normName(sub.subName)));
+        // Mix on (Manish 21 Dec): bank sawal saare sub-topic se ghuma
+        // kar lo, ek hi sub-topic ke sawal ikatthe na aa jayein.
+        if (seg.mix && !sub && bankPool.length > 1) {
+          const bySub = new Map<string, typeof bankPool>();
+          for (const q of bankPool) {
+            const k = normName(q.hybridSubTopicName ?? "") || q.topicId || "";
+            bySub.set(k, [...(bySub.get(k) ?? []), q]);
+          }
+          const queues = [...bySub.values()];
+          const mixed: typeof bankPool = [];
+          for (let round = 0; mixed.length < bankPool.length; round++)
+            for (const queue of queues) if (queue[round]) mixed.push(queue[round]);
+          bankPool = mixed;
+        }
         // MCQ hisaab pehle bank se, phir subjective — kul hisaab pakka.
         const mcqWant = Math.min(lv.count, mcqAlloc[i]);
         let fromBank = [

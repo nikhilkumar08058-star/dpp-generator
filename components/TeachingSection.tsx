@@ -93,6 +93,12 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
   const [newTopicStatus, setNewTopicStatus] = useState<TopicChoice>("ongoing");
   const [subDraft, setSubDraft] = useState<Record<string, { name: string; status: SubStatus }>>({});
   const [topicMsg, setTopicMsg] = useState("");
+  // Band-khula chapter (Manish 21 Dec): chapter simta rahe, click par
+  // sub-topic khulein — 100+ sub-topic par bhi page chhota rahe.
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const toggleOpen = (id: string) => setOpenIds((o) => {
+    const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n;
+  });
 
   // Photo
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -178,7 +184,10 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
       return;
     }
     setTopicMsg("");
-    setMine([...mine, { id: uid(), name, status: newTopicStatus, subs: [] }]);
+    const newId = uid();
+    setMine([...mine, { id: newId, name, status: newTopicStatus, subs: [] }]);
+    // Naya chapter khula rahe taaki sub-topic turant add ho sakein.
+    setOpenIds((o) => new Set(o).add(newId));
     setNewTopic("");
     setNewTopicStatus("ongoing"); // agla naya chapter aam taur par ongoing hoga
   };
@@ -500,12 +509,21 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
 
         {mine.map((t) => {
           const draft = subDraft[t.id] ?? { name: "", status: "not_started" as SubStatus };
+          const open = openIds.has(t.id);
           return (
             <div key={t.id} className="rounded-2xl border p-3" style={{ borderColor: "#DCE6F5" }}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 text-lg font-bold text-brand">{t.name}</span>
+                <button type="button" aria-expanded={open} onClick={() => toggleOpen(t.id)}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                  <span aria-hidden="true" className="text-lg font-black text-brand">{open ? "▼" : "▶"}</span>
+                  <span className="min-w-0 break-words text-lg font-bold text-brand">{t.name}</span>
+                  <span className="badge shrink-0 whitespace-nowrap bg-slate-100">{t.subs.length} {L("sub-topics", "sub-topic")}</span>
+                </button>
                 <span className={`badge ${t.status === "completed" ? "bg-green-200" : t.status === "ongoing" ? "bg-amber-200" : "bg-slate-200"}`}>
                   {TOPIC_BADGE[t.status][lang]}</span>
+              </div>
+              {open && (<>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 {/* Chapter ke sirf do option: Ongoing / Completed.
                     Reset ke baad dono band (Not Started) jab tak teacher na chune. */}
                 {(Object.keys(TOPIC_LABEL) as TopicChoice[]).map((k) => (
@@ -560,6 +578,7 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
                 <button type="button" className="btn-gold px-4 font-black" onClick={() => addSub(t.id)}>
                   + {L("Add sub-topic", "Sub-topic add karo")}</button>
               </div>
+              </>)}
             </div>
           );
         })}

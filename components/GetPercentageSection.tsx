@@ -14,7 +14,7 @@ interface MySub { id: string; name: string; status: string }
 interface MyTopic { id: string; name: string; status: "ongoing" | "completed" | "not_started"; subs: MySub[] }
 // Khaali box = null (teacher ne abhi bhara nahi). Hisaab me 0, par dikhega khaali hi.
 interface Entry { pct: number | null; basic: number | null; moderate: number | null; advance: number | null; olympiad: number | null }
-interface TopicEntry extends Entry { subs?: Record<string, Entry> }
+interface TopicEntry extends Entry { subs?: Record<string, Entry>; mix?: boolean }
 export interface PercentageSubSegment {
   subName: string; status: string; topicId: string; matchedName: string;
   pct: number; count: number;
@@ -28,6 +28,7 @@ export interface PercentageSegment {
   matchedName: string; pct: number; count: number;
   levels: { key: LevelKey; pct: number; count: number }[];
   subs?: PercentageSubSegment[];
+  mix?: boolean; // Mix on: saare sub-topic khud mix, sub-topic % nahi
 }
 
 const TEACHING_KEY = "dpp-teaching-my-topics-v1";
@@ -77,6 +78,12 @@ export function GetPercentageSection(props: {
   // Page ginti teacher set karega — khaali aayega, Ren tay nahi karega.
   const [paperPages, setPaperPages] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // Band-khula chapter (Manish 21 Dec): chapter simta rahe, click par
+  // level + sub-topic percentage box khulein.
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const toggleOpen = (id: string) => setOpenIds((o) => {
+    const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n;
+  });
   const [error, setError] = useState("");
 
   // Teaching ke topic padho — tab khulne aur class badalne par khud update.
@@ -118,9 +125,9 @@ export function GetPercentageSection(props: {
   const entryOf = (id: string): TopicEntry => {
     const raw = plan[String(cls)]?.[id];
     // Kuch bhi pehle se bhara nahi — sab box khaali, teacher khud bharega.
-    return { ...cleanEntry(raw), subs: raw?.subs ?? {} };
+    return { ...cleanEntry(raw), subs: raw?.subs ?? {}, mix: !!raw?.mix };
   };
-  const setEntry = (id: string, patch: Partial<Entry>) => {
+  const setEntry = (id: string, patch: Partial<TopicEntry>) => {
     setError("");
     setPlan((p) => ({ ...p, [String(cls)]: {
       ...(p[String(cls)] ?? {}), [id]: { ...entryOf(id), ...patch } } }));
@@ -132,7 +139,7 @@ export function GetPercentageSection(props: {
       const subs = { ...(cur?.subs ?? {}),
         [subId]: { ...cleanEntry(cur?.subs?.[subId]), ...patch } };
       return { ...p, [String(cls)]: { ...(p[String(cls)] ?? {}),
-        [topicId]: { ...cleanEntry(cur), subs } } };
+        [topicId]: { ...cleanEntry(cur), mix: !!cur?.mix, subs } } };
     });
   };
 
@@ -150,8 +157,11 @@ export function GetPercentageSection(props: {
       levelPct: Object.fromEntries(LEVEL_KEYS.map((k) => [k, entry[k] ?? 0])) as Record<LevelKey, number>,
       match, subs,
       subTotal: subs.reduce((a, s) => a + s.pct, 0),
-      // Sub-topic me kuch bhi bhara (% ya level) to sub-topic wala hisaab chalega.
-      subMode: subs.some((s) => s.pct > 0 || s.levelTotal > 0) };
+      mix: !!entry.mix,
+      // Mix on ho to sub-topic % hisaab bilkul nahi chalega — sirf
+      // chapter % + level %, sawal saare sub-topic se khud mix.
+      // Mix off: sub-topic me kuch bhara to sub-topic wala hisaab.
+      subMode: !entry.mix && subs.some((s) => s.pct > 0 || s.levelTotal > 0) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [topics, plan, cls]);
   const totalPct = rows.reduce((a, r) => a + r.pct, 0);
@@ -251,6 +261,7 @@ export function GetPercentageSection(props: {
         chapterId: r.match?.chapter.id ?? `photo-chapter:${normName(r.topic.name)}`,
         matchedName: r.match?.matchedName ?? r.topic.name, pct: r.pct, count,
         levels: LEVEL_KEYS.map((k) => ({ key: k, pct: r.levelPct[k], count: 0 })),
+        mix: r.mix || undefined,
       };
       if (r.subMode) {
         const subCounts = allocate(count, r.subs.map((s) => s.pct));
@@ -350,12 +361,18 @@ export function GetPercentageSection(props: {
         const subCounts = totalPct === 100 && topicCounts[i] > 0 && r.subTotal === 100
           ? allocate(topicCounts[i], r.subs.map((x) => x.pct)) : r.subs.map(() => 0);
         const chapterLevelNeeded = !r.subMode || r.subs.some((x) => x.pct > 0 && x.levelTotal === 0);
+        const open = openIds.has(r.topic.id);
         return (
           <div key={r.topic.id} className="rounded-2xl border-2 p-3"
             style={{ borderColor: r.pct > 0 ? "#FFD93D" : "#DCE6F5",
                      background: r.pct > 0 ? "#FFFBEA" : "#fff" }}>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-[150px] flex-1 break-words text-lg font-black text-brand">{r.topic.name}</span>
+              <button type="button" aria-expanded={open} onClick={() => toggleOpen(r.topic.id)}
+                className="flex min-w-[150px] flex-1 items-center gap-2 text-left">
+                <span aria-hidden="true" className="text-lg font-black text-brand">{open ? "▼" : "▶"}</span>
+                <span className="min-w-0 break-words text-lg font-black text-brand">{r.topic.name}</span>
+                <span className="badge shrink-0 whitespace-nowrap bg-slate-100">{r.subs.length} {L("sub-topics", "sub-topic")}</span>
+              </button>
               <span className={`badge ${r.topic.status === "completed" ? "bg-green-200" : r.topic.status === "ongoing" ? "bg-amber-200" : "bg-slate-200"}`}>
                 {r.topic.status === "completed" ? L("Completed", "Completed (padha diya)")
                   : r.topic.status === "ongoing" ? L("Ongoing", "Ongoing (chal raha hai)")
@@ -364,7 +381,13 @@ export function GetPercentageSection(props: {
                 {pctInput(r.entry.pct, (n) => setEntry(r.topic.id, { pct: n }),
                   `${r.topic.name} percentage`)}%
               </label>
+              <button type="button" aria-pressed={r.mix}
+                className={r.mix ? "btn-primary px-4 py-2 font-black" : "btn-ghost px-4 py-2 font-black"}
+                onClick={() => { setError(""); setEntry(r.topic.id, { mix: !r.mix });
+                  if (!r.mix) setOpenIds((o) => new Set(o).add(r.topic.id)); }}>
+                {r.mix ? "✓ Mix" : "Mix"}</button>
             </div>
+            {open && (<>
             {r.match || hasPhotoChapter(r.topic.name)
               ? <p className="mt-1 text-sm font-semibold text-slate-600">
                   {r.match ? <>{L("Questions from", "Sawal isse banenge")}: {r.match.matchedName}</>
@@ -395,6 +418,13 @@ export function GetPercentageSection(props: {
                   {levelTotal !== 100 && r.pct > 0 && chapterLevelNeeded && L(" — make it 100", " — 100 karo")}</p>
             </div>
 
+            {r.mix ? (
+            <div className="mt-3 border-t pt-3">
+              <p className="rounded-xl bg-green-50 p-3 font-bold text-green-800">{L(
+                "Mix is ON — no sub-topic percentage to fill. Just fill chapter % and level % above; questions will come mixed from all sub-topics of this chapter by themselves.",
+                "Mix ON hai — sub-topic percentage bharna hi nahi hai. Sirf upar chapter % aur level % bharo; sawal is chapter ke saare sub-topic se khud mix hokar aayenge.")}</p>
+            </div>
+            ) : (
             <div className="mt-3 border-t pt-3">
               <p className="font-bold text-brand">{L(
                 `Sub-topics of "${r.topic.name}" (from Teaching)`,
@@ -467,6 +497,8 @@ export function GetPercentageSection(props: {
                     {r.subMode && r.subTotal !== 100 && L(" — make it 100", " — 100 karo")}</p>
                 </>}
             </div>
+            )}
+            </>)}
           </div>
         );
       })}
