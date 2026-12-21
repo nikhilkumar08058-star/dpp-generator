@@ -28,6 +28,8 @@ import dynamic from "next/dynamic";
 import type { TeacherSession } from "@/lib/db";
 import { applySnapshot, collectSnapshot, deletionsFromChange,
   mergeSnapshots, snapshotHash, type SyncDeletions, type TeacherSnapshot } from "@/lib/teacherSync";
+import { BACKUP_MAX_BYTES, backupFileName, backupSummary, createBackup,
+  parseBackup, restoreBackup } from "@/lib/backup";
 import type { FeedbackRow } from "@/lib/feedback";
 // Talk Me chat is heavy and not needed for first paint / DPP download:
 // load it as a separate chunk after the page is interactive.
@@ -668,6 +670,73 @@ export default function Home() {
       "Logout ho gaya. Is device par DPP phir bhi chalega; sync ke liye dobara login karo."));
     setAuthBusy(false);
   }
+
+  // DATA BACKUP (Manish order 21 Dec 2026): ek tap me poora data ek file
+  // me teacher ke paas, aur wahi file wapas chadha kar data laane ka
+  // raasta. Bina login bhi chalega; login ho to restore ke baad sync bhi.
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+
+  const downloadBackup = () => {
+    try {
+      const now = Date.now();
+      const backup = createBackup(localStorage, now, deletionsRef.current);
+      const sum = backupSummary(backup.snapshot);
+      const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = backupFileName(now);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setMsg(L(
+        `Data file downloaded — ${sum.questions} questions, ${sum.dpps} DPPs, ${sum.chapters} chapters in it. Keep this file safe (WhatsApp/Google Drive); download it once a month. If phone or account ever has trouble, this file brings the data back.`,
+        `Data wali file download ho gayi — isme ${sum.questions} sawal, ${sum.dpps} DPP, ${sum.chapters} chapter hain. Is file ko sambhal kar rakho (WhatsApp/Google Drive); mahine me ek baar download kar liya karo. Phone ya account me kabhi dikkat aaye to yahi file data wapas layegi.`));
+    } catch {
+      setMsg(L("Data file could not be made right now. DPP will still work; try once more.",
+        "Data wali file abhi nahi bani. DPP phir bhi chalega; ek baar phir try karo."));
+    }
+  };
+
+  const restoreBackupFile = async (file: File) => {
+    setBackupBusy(true);
+    try {
+      if (file.size > BACKUP_MAX_BYTES) {
+        setMsg(L("This file is too big — it is not our data backup file. Choose the study-point-dpp-backup file.",
+          "Ye file bahut badi hai — ye hamari data backup file nahi hai. study-point-dpp-backup wali file chuno."));
+        return;
+      }
+      const backup = parseBackup(await file.text());
+      if (!backup) {
+        setMsg(L("This is not a correct data backup file, so nothing was changed. Choose the study-point-dpp-backup file downloaded from here.",
+          "Ye sahi data backup file nahi hai, isliye kuch nahi badla. Yahan se download ki hui study-point-dpp-backup file chuno."));
+        return;
+      }
+      const sum = backupSummary(backup.snapshot);
+      const when = backup.exportedAt
+        ? new Date(backup.exportedAt).toLocaleDateString("en-IN",
+            { day: "numeric", month: "short", year: "numeric" })
+        : "";
+      const ok = window.confirm(L(
+        `Bring data back from this file?${when ? ` File date: ${when}.` : ""} It has ${sum.questions} questions, ${sum.dpps} DPPs and ${sum.chapters} chapters. The file data will join with this device data — nothing will be deleted.`,
+        `Is file se data wapas layein?${when ? ` File ki date: ${when}.` : ""} Isme ${sum.questions} sawal, ${sum.dpps} DPP aur ${sum.chapters} chapter hain. File ka data is device ke data ke saath jud jayega — kuch mitega nahi.`));
+      if (!ok) return;
+      const merged = restoreBackup(localStorage, backup, collectLocalSnapshot());
+      applySyncedSnapshot(merged);
+      const after = backupSummary(merged);
+      setMsg(L(
+        `Data is back — now ${after.questions} questions, ${after.dpps} DPPs and ${after.chapters} chapters on this device.`,
+        `Data wapas aa gaya — ab is device par ${after.questions} sawal, ${after.dpps} DPP aur ${after.chapters} chapter hain.`));
+      if (teacherRef.current) await syncNow();
+    } catch {
+      setMsg(L("Data could not be brought back from this file. Nothing was changed; try once more.",
+        "Is file se data wapas nahi aaya. Kuch nahi badla; ek baar phir try karo."));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   const update = (fn: (s: AppState) => AppState) => setState((s) => fn(structuredClone(s)));
 
@@ -1954,6 +2023,26 @@ export default function Home() {
               </button>
             )}
             <InstallApp variant="header" />
+            <button className="btn-ghost" disabled={backupBusy}
+              title={L("Download all data in one file — keep it safe",
+                "Poora data ek file me download karo — sambhal kar rakho")}
+              onClick={downloadBackup}>
+              ⬇ {L("Download data", "Data download karo")}
+            </button>
+            <button className="btn-ghost" disabled={backupBusy}
+              title={L("Bring data back from the downloaded backup file",
+                "Download ki hui backup file se data wapas lao")}
+              onClick={() => backupInputRef.current?.click()}>
+              {backupBusy ? L("Please wait…", "Thoda ruko…")
+                : `⬆ ${L("Bring data back", "Data wapas lao")}`}
+            </button>
+            <input ref={backupInputRef} type="file" accept=".json,application/json"
+              className="hidden" aria-label={L("Choose data backup file", "Data backup file chuno")}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void restoreBackupFile(f);
+              }} />
           </div>
         </div>
       </header>
