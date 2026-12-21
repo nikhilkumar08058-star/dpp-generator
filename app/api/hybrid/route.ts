@@ -37,7 +37,7 @@ function parseJson(text: string): unknown {
 }
 
 async function geminiJson(prompt: string, image?: { mimeType: string; data: string } | { mimeType: string; data: string }[],
-  maxTokens = 9000): Promise<unknown> {
+  maxTokens = 9000, accept?: (parsed: unknown) => boolean): Promise<unknown> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) { console.warn("[hybrid] GEMINI_API_KEY missing"); return null; }
   const models = [...new Set([
@@ -72,8 +72,11 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
         .map((p: { text?: string }) => p?.text ?? "").join("");
       if (!text) { console.error(`[hybrid] Gemini ${model} empty`); continue; }
       const parsed = parseJson(text);
-      if (parsed) return parsed;
-      console.error(`[hybrid] Gemini ${model} JSON parse fail`);
+      // Khaali/adhura JSON (sawal hi nahi) bhi fail hai — agla model
+      // try karo. 21 Dec: pehla model olympiad refill par khaali
+      // jawab de raha tha aur yahi ruk kar refill fail ho gaya.
+      if (parsed && (!accept || accept(parsed))) return parsed;
+      console.error(`[hybrid] Gemini ${model} ${parsed ? "khaali/adhura jawab" : "JSON parse fail"}`);
     } catch (err) {
       console.error(`[hybrid] Gemini ${model} fail:`, err instanceof Error ? err.message : String(err));
     }
@@ -141,7 +144,10 @@ async function verifyDrafts(drafts: AiDraft[]): Promise<AiDraft[]> {
     const prompt = `Tum ek sakht Maths checker ho. Har sawal ko KHUD hal karke dekho ki diya jawab sahi hai ya nahi, sawal saaf hai ya nahi, MCQ me ek hi vikalp sahi hai ya nahi. MCQ ke chaaro vikalp bhi jaancho: sab alag hon, samajh aane layak hon, na-mumkin bilkul na hon — jaise "12 aur 12 ke beech", "22 aur 12 ke beech" ulta kram, HCF/LCM 0, rinatmak lambai, ya digit badal-badal kar banaya ajeeb vikalp ho to sawal fail karo. Galat, aadha, ya do jawab wala sawal fail karo. Computer wale ganit nishan (2^5, sqrt(), * guna, / wala bhinn) wala sawal bhi fail karo — nishan bachcho wale roop me hon: power upar chhoti, √, ×, ÷, bhinn sahi roop me. Lamba, ajeebogareeb, bachche ko darane wala, usi class ke level se upar ka, ya sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) wala sawal bhi fail karo — sawal book ki tarah saaf, chhota aur student-friendly hona chahiye.
 Sawal:\n${list}\n
 Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
-    const parsed = await geminiJson(prompt, undefined, 1500) as
+    const parsed = await geminiJson(prompt, undefined, 1500,
+      (p) => Array.isArray(p) ? p.length > 0
+        : Array.isArray((p as { verdicts?: unknown[] })?.verdicts)
+          && ((p as { verdicts: unknown[] }).verdicts.length > 0)) as
       { verdicts?: Record<string, unknown>[] } | Record<string, unknown>[] | null;
     const verdicts = Array.isArray(parsed) ? parsed : parsed?.verdicts;
     if (!verdicts?.length) {
@@ -188,7 +194,9 @@ export async function POST(req: Request) {
   if (!Object.values(want).some((n) => n > 0))
     return NextResponse.json({ ok: false, reason: "nothing_wanted" });
 
-  const made = await geminiJson(makePrompt(body, want), body.mode === "pdf" ? images : image) as
+  const made = await geminiJson(makePrompt(body, want), body.mode === "pdf" ? images : image,
+    9000, (p) => Array.isArray((p as { questions?: unknown[] })?.questions)
+      && ((p as { questions: unknown[] }).questions.length > 0)) as
     { pattern?: string; questions?: unknown[] } | null;
   if (!made?.questions?.length)
     return NextResponse.json({ ok: false, reason: "ai_unavailable" });

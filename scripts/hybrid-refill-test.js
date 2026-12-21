@@ -1,0 +1,35 @@
+// Hybrid refill khaali-jawab test (21 Dec 2026 Talk Me/system problem).
+// Class 10 REAL NUMBER olympiad refill baar-baar fail: pehla Gemini
+// model khaali JSON (sawal nahi) deta tha aur code wahi ruk jata tha,
+// dusra model try hi nahi hota tha. Ab khaali/adhura jawab par agla
+// model try hoga, aur fail ki wajah feedback message me jayegi.
+// Run: node scripts/hybrid-refill-test.js
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const route = fs.readFileSync(
+  path.join(__dirname, '..', 'app', 'api', 'hybrid', 'route.ts'), 'utf8');
+const page = fs.readFileSync(
+  path.join(__dirname, '..', 'app', 'page.tsx'), 'utf8');
+
+// geminiJson accept-shart le, khaali jawab par agla model try kare.
+assert(route.includes('accept?: (parsed: unknown) => boolean'),
+  'geminiJson me accept shart ho');
+assert(route.includes('if (parsed && (!accept || accept(parsed))) return parsed;'),
+  'khaali jawab accept na ho, loop aage badhe');
+assert(route.includes('khaali/adhura jawab'),
+  'khaali jawab log me dikhe');
+
+// Sawal banane wali call: questions khaali ho to fail maano.
+assert(route.includes('Array.isArray((p as { questions?: unknown[] })?.questions)'),
+  'generation me questions ki shart ho');
+// Check wali call: verdicts khaali ho to fail maano.
+assert(route.includes('Array.isArray((p as { verdicts?: unknown[] })?.verdicts)'),
+  'verify me verdicts ki shart ho');
+
+// Fail feedback me wajah jaye, taaki agli baar bina andaze pata chale.
+assert(page.includes('| Wajah: ${data?.ok ?'),
+  'refill fail message me wajah ho');
+
+console.log('hybrid-refill-test: sab pass');

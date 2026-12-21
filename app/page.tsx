@@ -788,6 +788,7 @@ export default function Home() {
           await fb.submitFeedback({ name: "Hybrid refill", type: "problem",
             message: `Hybrid refill fail — ${rec.className || `Class ${rec.classNo}`} | ${rec.chapterName}`
               + `${rec.subTopicName ? ` — ${rec.subTopicName}` : ""} | level: ${Object.keys(want).join(",")}`
+              + ` | Wajah: ${data?.ok ? "sawal bank me nahi jude (duplicate/rata)" : (data?.reason ?? "jawab nahi aaya")}`
               + ` | Photo path: feedback-images/${rec.photoPath}`,
             page: "Teaching", chapter: rec.chapterName, level: "hybrid-refill" });
         } catch { /* khabar na jaye to bhi DPP chalega */ }
