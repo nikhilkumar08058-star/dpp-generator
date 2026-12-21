@@ -306,6 +306,11 @@ function mergePhotoRecords(olderRaw: string | null | undefined,
       ...newR,
       lastRefillTry: { ...(isRecord(oldR.lastRefillTry) ? oldR.lastRefillTry : {}),
         ...(isRecord(newR.lastRefillTry) ? newR.lastRefillTry : {}) },
+      // Refill retry hisaab sync me khoye nahi (Manish 21 Dec).
+      refillFails: { ...(isRecord(oldR.refillFails) ? oldR.refillFails : {}),
+        ...(isRecord(newR.refillFails) ? newR.refillFails : {}) },
+      refillNextTry: { ...(isRecord(oldR.refillNextTry) ? oldR.refillNextTry : {}),
+        ...(isRecord(newR.refillNextTry) ? newR.refillNextTry : {}) },
     }),
   ).filter((r) => !deleted.has(String(r.id)));
   return stringify(records.slice(-60));

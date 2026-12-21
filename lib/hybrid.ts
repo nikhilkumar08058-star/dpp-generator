@@ -10,6 +10,8 @@ import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
 import { mcqOptionsProblem } from "./mcqOptions";
 import { sanitizeFigure, type FigureSpec } from "./figure";
+import { refillFailPatch, refillSuccessPatch } from "./refillRetry";
+export { refillBackoffMs, refillDue, REFILL_BACKOFF_HOURS } from "./refillRetry";
 
 export const HYBRID_LEVELS: LevelKey[] = ["basic", "moderate", "advance", "olympiad"];
 export const HYBRID_DIFFICULTY: Record<LevelKey, Difficulty> = {
@@ -181,7 +183,9 @@ export interface PhotoRecord {
   chapterName: string; subTopicName: string;
   chapterId: string; topicId: string;
   note: string; photoPath: string; createdAt: string;
-  lastRefillTry?: Record<string, number>; // level -> samay (throttle)
+  lastRefillTry?: Record<string, number>; // level -> aakhri try ka samay
+  refillFails?: Record<string, number>; // level -> lagatar fail ginti
+  refillNextTry?: Record<string, number>; // level -> agla try kab
 }
 const RECORD_KEY = "dpp-hybrid-photo-records-v1";
 export function loadPhotoRecords(): PhotoRecord[] {
@@ -204,6 +208,28 @@ export function touchRefillTry(recId: string, level: LevelKey, at: number = Date
   try {
     const list = loadPhotoRecords().map((r) => r.id === recId
       ? { ...r, lastRefillTry: { ...(r.lastRefillTry ?? {}), [level]: at } } : r);
+    localStorage.setItem(RECORD_KEY, JSON.stringify(list));
+  } catch { /* ignore */ }
+}
+
+/** Refill fail (AI bheed/limit): ginti badhao, agla try badhe hue
+ *  samay par (1, 2, 4, 8, phir har 12 ghante) — Manish 21 Dec:
+ *  baar-baar try karta rahe, sawal judna kabhi hamesha ke liye na ruke. */
+export function markRefillFail(recId: string, levels: LevelKey[], now: number = Date.now()) {
+  try {
+    const list = loadPhotoRecords().map((r) => r.id === recId
+      ? { ...r, ...refillFailPatch(r, levels, now) } : r);
+    localStorage.setItem(RECORD_KEY, JSON.stringify(list));
+  } catch { /* ignore */ }
+}
+
+/** Refill safal: fail-ginti saaf. Bank abhi bhi kam ho to 1 ghante me
+ *  phir try, poora bhar jaye to aam 6 ghante ka intezaar. */
+export function markRefillSuccess(recId: string, levels: LevelKey[],
+  stillLow: LevelKey[] = [], now: number = Date.now()) {
+  try {
+    const list = loadPhotoRecords().map((r) => r.id === recId
+      ? { ...r, ...refillSuccessPatch(r, levels, stillLow, now) } : r);
     localStorage.setItem(RECORD_KEY, JSON.stringify(list));
   } catch { /* ignore */ }
 }

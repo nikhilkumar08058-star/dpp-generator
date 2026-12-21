@@ -14,7 +14,8 @@ import { GET_PLAN_KEY, TEACHING_KEY, currentSessionBank, isCurrentSessionDpp,
   saveSession, type SessionInfoLocal } from "@/lib/session";
 import { LEVEL_PRESET, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
 import { cleanDraft, draftToQuestion, isRataOrDuplicate, loadPhotoRecords,
-  normName, removePhotoRecordsForClass, resolveSubTopic, savePhotoRecord,
+  markRefillFail, markRefillSuccess, normName, refillDue,
+  removePhotoRecordsForClass, resolveSubTopic, savePhotoRecord,
   touchRefillTry, HYBRID_LEVELS,
   type AiDraft, type PhotoRecord } from "@/lib/hybrid";
 import { STANDARD_CLASSES, classDisplayName, createCustomClass,
@@ -1064,48 +1065,93 @@ export default function Home() {
   };
   // Sawal kam hon to peeche refill — pehle AI, fail ho to team ko khabar
   // (feedback), DPP bank se banta rahe. Ek record ek baar, throttle ke saath.
+  // Manish 21 Dec: AI bheed se fail ho to baar-baar try karta rahe, samay
+  // badha-badha kar (1, 2, 4, 8, phir har 12 ghante), jab tak sawal ban na
+  // jayein — sawal bank me judna kabhi hamesha ke liye na ruke.
   const refillRunning = useRef(false);
   const maybeRefill = async (rec: PhotoRecord, extra: Question[] = [], excludeIds: Set<string> = new Set()) => {
     if (refillRunning.current) return;
+    // Taaza record lo — fail-ginti/agla-try purani copy se na chale.
+    const fresh = loadPhotoRecords().find((r) => r.id === rec.id) ?? rec;
     const want: Partial<Record<LevelKey, number>> = {};
     for (const lv of HYBRID_LEVELS) {
-      const left = unusedHybridCount(rec, lv, extra, excludeIds);
-      const lastTry = rec.lastRefillTry?.[lv] ?? 0;
-      if (left < 6 && Date.now() - lastTry > 6 * 3600 * 1000) want[lv] = 8 - left;
+      const left = unusedHybridCount(fresh, lv, extra, excludeIds);
+      if (left < 6 && refillDue(fresh, lv)) want[lv] = 8 - left;
     }
     if (!Object.keys(want).length) return;
     refillRunning.current = true;
-    for (const lv of Object.keys(want) as LevelKey[]) touchRefillTry(rec.id, lv);
+    const wantLevels = Object.keys(want) as LevelKey[];
+    for (const lv of wantLevels) touchRefillTry(fresh.id, lv);
     try {
-      const data = await callHybrid({ mode: "refill", classNo: rec.classNo,
-        className: rec.className,
-        chapterName: rec.chapterName, subTopicName: rec.subTopicName,
-        note: rec.note, levels: want,
-        avoidTexts: avoidTextsFor(rec.chapterName, rec.subTopicName) });
+      const data = await callHybrid({ mode: "refill", classNo: fresh.classNo,
+        className: fresh.className,
+        chapterName: fresh.chapterName, subTopicName: fresh.subTopicName,
+        note: fresh.note, levels: want,
+        avoidTexts: avoidTextsFor(fresh.chapterName, fresh.subTopicName) });
       const drafts = (Array.isArray(data?.questions) ? data.questions : [])
         .map(cleanDraft).filter(Boolean) as AiDraft[];
-      const meta = hybridMetaFor(rec.classNo, rec.chapterName, rec.subTopicName);
-      const added = data?.ok ? addHybridDrafts(drafts, meta, rec.classNo,
-        rec.chapterName, rec.subTopicName) : [];
-      if (!added.length) {
-        // Fail par 6 ghante ka intezaar zyada hai (21 Dec: Google 503
-        // "high demand" par refill atka raha) — 1 ghante me dobara try.
-        for (const lv of Object.keys(want) as LevelKey[])
-          touchRefillTry(rec.id, lv, Date.now() - 5 * 3600 * 1000);
-        // AI na kar paya — team tak khabar, user ko rukawat nahi.
-        try {
-          const fb = await import("@/lib/feedback");
-          await fb.submitFeedback({ name: "Hybrid refill", type: "problem",
-            message: `Hybrid refill fail — ${rec.className || `Class ${rec.classNo}`} | ${rec.chapterName}`
-              + `${rec.subTopicName ? ` — ${rec.subTopicName}` : ""} | level: ${Object.keys(want).join(",")}`
-              + ` | Wajah: ${data?.ok ? "sawal bank me nahi jude (duplicate/rata)" : (data?.reason ?? "jawab nahi aaya")}`
-              + ` | Photo path: feedback-images/${rec.photoPath}`,
-            page: "Teaching", chapter: rec.chapterName, level: "hybrid-refill" });
-        } catch { /* khabar na jaye to bhi DPP chalega */ }
+      const meta = hybridMetaFor(fresh.classNo, fresh.chapterName, fresh.subTopicName);
+      const added = data?.ok ? addHybridDrafts(drafts, meta, fresh.classNo,
+        fresh.chapterName, fresh.subTopicName) : [];
+      // Level-wise hisaab: jis level ke sawal jude woh safal (ginti
+      // saaf), jis ke nahi jude woh fail (ginti badhi, agla try badhe
+      // hue samay par). Adhura bhara level 1 ghante me phir try hoga.
+      const okLevels = wantLevels.filter((lv) =>
+        added.some((q) => q.hybridLevel === lv));
+      const failLevels = wantLevels.filter((lv) => !okLevels.includes(lv));
+      if (okLevels.length) {
+        const stillLow = okLevels.filter((lv) =>
+          unusedHybridCount(fresh, lv, [...extra, ...added], excludeIds) < 6);
+        markRefillSuccess(fresh.id, okLevels, stillLow);
       }
-    } catch { /* peeche ka kaam — DPP kabhi na ruke */ }
+      if (failLevels.length) {
+        markRefillFail(fresh.id, failLevels);
+        // Team tak khabar sirf pehle fail par — baar-baar retry par
+        // har baar khabar bhejne se feedback bhar jayega. User ko
+        // rukawat kabhi nahi, DPP bank se banta rahega.
+        const firstFail = failLevels.some((lv) => !(fresh.refillFails?.[lv] ?? 0));
+        if (firstFail) {
+          try {
+            const fb = await import("@/lib/feedback");
+            await fb.submitFeedback({ name: "Hybrid refill", type: "problem",
+              message: `Hybrid refill fail — ${fresh.className || `Class ${fresh.classNo}`} | ${fresh.chapterName}`
+                + `${fresh.subTopicName ? ` — ${fresh.subTopicName}` : ""} | level: ${failLevels.join(",")}`
+                + ` | Wajah: ${data?.ok ? "sawal bank me nahi jude (duplicate/rata)" : (data?.reason ?? "jawab nahi aaya")}`
+                + ` | Photo path: feedback-images/${fresh.photoPath}`,
+              page: "Teaching", chapter: fresh.chapterName, level: "hybrid-refill" });
+          } catch { /* khabar na jaye to bhi DPP chalega */ }
+        }
+      }
+    } catch {
+      // Network hi fail — ye bhi fail gina jayega, agla try badhe hue
+      // samay par apne-aap hoga. DPP kabhi na ruke.
+      markRefillFail(fresh.id, wantLevels);
+    }
     refillRunning.current = false;
   };
+  // Apne-aap retry check: app khulte hi, phir har 5 minute, aur screen
+  // par wapas aane par — jis record ka agla try samay aa gaya ho aur
+  // bank me sawal kam hon, refill peeche chal jaye. Teacher ko kuch
+  // dabana nahi padega; DPP bank se turant banta rahega.
+  const refillCheckRef = useRef<() => void>(() => {});
+  refillCheckRef.current = () => {
+    if (refillRunning.current) return;
+    const rec = loadPhotoRecords().find((r) =>
+      HYBRID_LEVELS.some((lv) => refillDue(r, lv)
+        && unusedHybridCount(r, lv) < 6));
+    // Ek record ho jaye to agla due record bhi peeche-peeche ho jaye.
+    if (rec) void maybeRefill(rec).then(() =>
+      setTimeout(() => refillCheckRef.current(), 2000));
+  };
+  useEffect(() => {
+    const check = () => refillCheckRef.current();
+    const first = setTimeout(check, 15000); // pehle page/DPP taiyaar ho jaye
+    const timer = setInterval(check, 5 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { clearTimeout(first); clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible); };
+  }, []);
   const onPhotoHybrid = async (p: { chapterName: string; subTopicName: string;
     subTopicNames: string[];
     note: string; dataUrl: string; photoPath: string }): Promise<string> => {
