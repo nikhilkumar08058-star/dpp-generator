@@ -133,6 +133,14 @@ export const headerInstituteName = (opts: PaperOptions = {}): string =>
   normalizeInstituteName(opts.instituteName) || "Study Point Akbarnagar";
 export const watermarkText = (opts: PaperOptions = {}): string =>
   normalizeInstituteName(opts.watermark) || footerName(opts);
+// Watermark minimum halka, thickness sabse kam (Manish 21 Dec):
+// pehle weight 900 mota tha, ink zyada ja raha tha aur sawal par
+// bhaari lag raha tha. Ab patla (400) aur ekdum halka rang —
+// "Study Point Akbarnagar" dikhe/padha jaye, ink sabse kam lage.
+export const WATERMARK_STYLE = {
+  fontSize: 50, fontWeight: 400, letterSpacing: 3,
+  color: "rgba(96,128,175,0.14)",
+} as const;
 // Chapter DPP number hamesha dikhe: purane paper me chapterNumber
 // record na ho (Teaching me Ongoing nahi tha) to main DPP number hi
 // chapter number ke roop me aaye — badi line kabhi khaali na rahe.
@@ -567,11 +575,11 @@ async function buildOnce(args: {
         `width:${PAGE_W}px;${longPage ? `min-height:${PAGE_H}px;` : `height:${PAGE_H}px;overflow:hidden;`}` +
         `padding:${PAD_TOP}px ${PAD}px ${PAD_BOTTOM}px;box-sizing:border-box;background:#fff;`;
       // Watermark me institute NAAM ka text (logo nahi — Manish 20 Dec),
-      // ekdum halka: footer jitna halka, jitna halka possible par dikhe.
+      // minimum halka + patla (21 Dec): dikhe par ink sabse kam lage.
       const wmText = watermarkText(args);
       // Answer Key plain paper: watermark bilkul nahi.
       const wm = answerKey ? "" : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;z-index:0;">
-             <div style="transform:rotate(-30deg);font-size:52px;font-weight:900;letter-spacing:2px;color:#dde6f2;white-space:nowrap;">${esc(wmText)}</div></div>`;
+             <div style="transform:rotate(-30deg);font-size:${WATERMARK_STYLE.fontSize}px;font-weight:${WATERMARK_STYLE.fontWeight};letter-spacing:${WATERMARK_STYLE.letterSpacing}px;color:${WATERMARK_STYLE.color};white-space:nowrap;">${esc(wmText)}</div></div>`;
       page.style.position = "relative";
       const akBody = answerKey && akLayout
         ? (akScale < 1

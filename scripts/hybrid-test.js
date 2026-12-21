@@ -80,4 +80,22 @@ assert.strictEqual(H.resolveSubTopic(undefined, teacherSubs), '');
 // cleanDraft subTopic bachaye rakhe
 const withSub = H.cleanDraft({ ...good, subTopic: 'Divisibility' });
 assert.strictEqual(withSub.subTopic, 'Divisibility');
+// AI command naya (Manish 21 Dec): Basic=exercise, Moderate=example
+// (lambai same, concept+angle halka change), Advance=exercise+example
+// se behtar, Olympiad=teeno se behtar; MCQ har sawal tricky; lambai
+// balance (40 sawal 2 page target, pakki shart nahi).
+const fs = require('fs');
+const route = fs.readFileSync(path.join(__dirname, '..', 'app', 'api', 'hybrid', 'route.ts'), 'utf8');
+for (const needle of [
+  'BASIC = exercise', 'MODERATE = example', 'लंबाई SAME',
+  'concept हल्का सा change', 'angle भी change',
+  'ADVANCE = exercise + example से बेहतर',
+  'OLYMPIAD = exercise + example + Advance से बेहतर',
+  'हर MCQ सवाल TRICKY', 'सीधा कुछ भी नहीं पूछना',
+  '40 सवाल 2 page', 'पक्की शर्त नहीं',
+  'subjective और MCQ दोनों पर एक जैसी',
+  'पूरी exercise धीरे-धीरे एक बार cover',
+]) assert.ok(route.includes(needle), `AI command me kami: ${needle}`);
+assert.ok(!route.includes('BASIC और MODERATE level में पहले वही exercise'),
+  'purana exercise Basic+Moderate command reh gaya');
 console.log('hybrid-test: PASS');

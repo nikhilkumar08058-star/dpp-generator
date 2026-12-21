@@ -32,8 +32,15 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'pdf.ts'), 'utf8')
 assert.ok(src.includes('const PAD_TOP = 28'), 'header upar wala kinara nahi');
 assert.ok(src.includes('image/png'), 'PDF PNG nahi — JPEG background aayega');
 assert.ok(!src.includes('image/jpeg'), 'JPEG reh gaya');
-assert.ok(src.includes('#dde6f2') && src.includes('#8fa5c4'),
-  'watermark/footer pakka halka rang nahi');
+assert.ok(src.includes('#8fa5c4'), 'footer pakka halka rang nahi');
+// Watermark minimum halka + patla (Manish 21 Dec): weight 900 mota
+// nahi, 400 patla; rang ekdum halka rgba, par dikhe.
+assert.ok(src.includes('rgba(96,128,175,0.14)'), 'watermark minimum halka rang nahi');
+assert.ok(src.includes('fontWeight: 400'), 'watermark thickness kam nahi');
+assert.ok(!src.includes('font-weight:900') && !src.includes('#dde6f2'),
+  'mota/bhaari watermark reh gaya');
+const pp = fs.readFileSync(path.join(__dirname, '..', 'components', 'PrintPaper.tsx'), 'utf8');
+assert.ok(pp.includes('WATERMARK_STYLE'), 'preview watermark wahi halka roop nahi');
 assert.ok(!src.includes('rgba(30,64,120,0.055)'), 'ghis wala watermark rang reh gaya');
 
 console.log('print-fix-test: sab pass');

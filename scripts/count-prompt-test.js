@@ -44,18 +44,21 @@ for (const shart of ['स्थायी (permanent) primary शर्त', 'प
   'किताब (RD Sharma) की तरह साफ', 'छोटी सी trick छिपी',
   'student-friendly', 'अजीबोगरीब', 'धीरे-धीरे बढ़े',
   'Level का नाम सवाल के text में कभी मत लिखो', 'उसी class के level में',
-  // Exercise shart (Manish 20 Dec): Basic/Moderate me exercise sawal
-  // halka modify, kam se kam ek baar, repeat nahi, poori cover;
-  // Advance/Olympiad alag soch-buildup; seedha copy nahi.
-  'Exercise वाली शर्त', 'BASIC और MODERATE level में पहले वही exercise के सवाल हल्का सा modify',
-  'कम से कम एक बार DPP bank में आ जाए', 'सीधा copy बिल्कुल नहीं, हल्का बदलाव ज़रूर हो',
+  // Example/Exercise shart (Manish 21 Dec): Basic=exercise halka
+  // change poori cover ek baar; Moderate=example lambai same,
+  // concept+angle halka change; Advance=exercise+example se behtar;
+  // Olympiad=teeno se behtar; MCQ har sawal tricky; lambai balance.
+  'Example/Exercise वाली शर्त', 'BASIC = exercise के सवाल',
+  'MODERATE = example के सवाल', 'लंबाई SAME रहे',
+  'concept हल्का सा change रहे और angle भी change रहे',
+  'ADVANCE = exercise + example से बेहतर',
+  'OLYMPIAD = exercise + example + Advance से बेहतर',
   'पूरी exercise धीरे-धीरे एक बार cover', 'वे सब के सब एक बार हो जाने चाहिए',
-  'कोई exercise सवाल छूटे नहीं', 'उसी topic से धीरे-धीरे नए angle वाले सवाल बनते रहें',
-  'Exercise के सवाल सिर्फ BASIC और MODERATE में ही आएँगे',
-  'exercise के सवाल खत्म हो जाएँ, तो AI खुद नए सवाल बनाए',
-  'ADVANCE और OLYMPIAD में AI अच्छे tricky सोच-buildup सवाल generate करे',
-  'हमेशा ध्यान रहे कि paper किस class के लिए तैयार हो रहा है',
-  'tricky सोच-buildup सवाल'])
+  'कोई exercise सवाल छूटे नहीं', 'सीधा copy बिल्कुल नहीं',
+  'exercise के सवाल खत्म हो जाएँ, तो Basic में AI खुद',
+  'हर MCQ सवाल TRICKY हो', 'सीधा कुछ भी नहीं पूछना है',
+  '40 सवाल 2 page में fit', 'पक्की शर्त नहीं है',
+  'subjective और MCQ दोनों पर एक जैसी'])
   assert(hybridRoute.includes(shart), `AI prompt shart: ${shart}`);
 
 console.log('count-prompt-test: PASS (50 ka hisaab 50, level tag hata, AI shartein pakki)');

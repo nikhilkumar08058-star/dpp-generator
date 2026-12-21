@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { mathSegments } from "@/lib/mathText";
-import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, type PaperOptions } from "@/lib/pdf";
+import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, WATERMARK_STYLE, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
@@ -70,7 +70,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
     <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6">
       {/* Watermark: institute naam ka text, ekdum halka (logo nahi). */}
       <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
-        <div style={{ transform: "rotate(-30deg)", fontSize: 52, fontWeight: 900, letterSpacing: 2, color: "#dde6f2", whiteSpace: "nowrap" }}>
+        <div style={{ transform: "rotate(-30deg)", fontSize: WATERMARK_STYLE.fontSize, fontWeight: WATERMARK_STYLE.fontWeight, letterSpacing: WATERMARK_STYLE.letterSpacing, color: WATERMARK_STYLE.color, whiteSpace: "nowrap" }}>
           {watermarkText(options)}
         </div>
       </div>
