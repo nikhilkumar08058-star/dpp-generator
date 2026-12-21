@@ -24,13 +24,13 @@ update public.profiles p
 set role = 'teacher', status = 'approved'
 from auth.users u
 where p.id = u.id
-  and lower(u.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com');
+  and lower(u.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com', 'studypointakbarnagar2023@gmail.com');
 
 update public.profiles p
 set role = 'student'
 from auth.users u
 where p.id = u.id
-  and lower(u.email) not in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com')
+  and lower(u.email) not in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com', 'studypointakbarnagar2023@gmail.com')
   and p.role = 'teacher';
 
 -- 2) Join code setting (teacher hi dekhe/badle) ----------------------------
@@ -71,7 +71,7 @@ declare
   v_status text := 'pending';
   v_name text := coalesce(new.raw_user_meta_data->>'display_name', '');
 begin
-  if lower(new.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com') then
+  if lower(new.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com', 'studypointakbarnagar2023@gmail.com') then
     v_role := 'teacher'; v_status := 'approved';
   end if;
   insert into public.profiles (id, role, display_name, status)

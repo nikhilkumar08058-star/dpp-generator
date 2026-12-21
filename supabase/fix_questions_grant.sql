@@ -85,4 +85,4 @@ create policy "teacher usage" on public.question_usage
 update public.profiles p set role = 'teacher'
 from auth.users u
 where p.id = u.id
-  and lower(u.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com');
+  and lower(u.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com', 'studypointakbarnagar2023@gmail.com');

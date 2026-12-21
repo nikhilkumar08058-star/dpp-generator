@@ -180,7 +180,7 @@ declare
   v_name text := coalesce(new.raw_user_meta_data->>'display_name', '');
 begin
   -- Founder allow-list: only these emails become teacher automatically.
-  if lower(new.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com') then
+  if lower(new.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com', 'studypointakbarnagar2023@gmail.com') then
     v_role := 'teacher';
   end if;
   insert into public.profiles (id, role, display_name)
@@ -205,7 +205,7 @@ create trigger on_auth_user_created
 -- Backfill profiles/students for users who signed up before this patch.
 insert into public.profiles (id, role, display_name)
 select u.id,
-       case when lower(u.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com')
+       case when lower(u.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com', 'studypointakbarnagar2023@gmail.com')
             then 'teacher'::public.user_role else 'student'::public.user_role end,
        coalesce(u.raw_user_meta_data->>'display_name', '')
 from auth.users u
