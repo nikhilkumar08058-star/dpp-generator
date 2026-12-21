@@ -41,4 +41,13 @@ for (const src of [route, chat]) {
   assert(src.includes('"gemini-3.6-flash"'), '3.6-flash fallback ho');
 }
 
+// Saaf sawal wali shart + aakhri fallback + client timeout.
+// 21 Dec: 3.6-flash ke sawal saaf-jaanch me gir gaye (made 0), aur
+// server 130s leta tha jabki client 90s par kaat deta tha.
+assert(route.includes('.questions.some((q) => cleanDraft(q))'),
+  'kam se kam ek saaf sawal ho tabhi jawab maano');
+assert(route.includes('"gemini-4-hydrogen"'), 'aakhri fallback model ho');
+assert(page.includes('ctrl.abort(), 240000'),
+  'client AI ko 240s de, 90s par na kaate');
+
 console.log('hybrid-refill-test: sab pass');

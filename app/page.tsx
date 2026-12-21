@@ -735,7 +735,7 @@ export default function Home() {
   };
   const callHybrid = async (body: Record<string, unknown>) => {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 90000);
+    const timer = setTimeout(() => ctrl.abort(), 240000); // AI banana+check 2min+ le sakta hai
     try {
       const res = await fetch("/api/hybrid", { method: "POST", signal: ctrl.signal,
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

@@ -45,6 +45,7 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-3.6-flash", // 2.5-flash band hai (404), ye chalta fallback hai
+    "gemini-4-hydrogen",
   ].filter(Boolean) as string[])];
   const parts: Record<string, unknown>[] = [{ text: prompt }];
   for (const im of Array.isArray(image) ? image : image ? [image] : [])
@@ -203,7 +204,7 @@ export async function POST(req: Request) {
 
   const made = await geminiJson(makePrompt(body, want), body.mode === "pdf" ? images : image,
     9000, (p) => Array.isArray((p as { questions?: unknown[] })?.questions)
-      && ((p as { questions: unknown[] }).questions.length > 0)) as
+      && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q))) as
     { pattern?: string; questions?: unknown[] } | null;
   if (!made?.questions?.length)
     return NextResponse.json({ ok: false, reason: "ai_unavailable" });
