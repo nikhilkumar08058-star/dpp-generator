@@ -25,7 +25,9 @@ import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
 import { questionOptionsOk } from "@/lib/mcqOptions";
 import { mathPlain } from "@/lib/mathText";
 import dynamic from "next/dynamic";
-import type { SessionInfo } from "@/lib/db";
+import type { TeacherSession } from "@/lib/db";
+import { applySnapshot, collectSnapshot, deletionsFromChange,
+  mergeSnapshots, snapshotHash, type SyncDeletions, type TeacherSnapshot } from "@/lib/teacherSync";
 import type { FeedbackRow } from "@/lib/feedback";
 // Talk Me chat is heavy and not needed for first paint / DPP download:
 // load it as a separate chunk after the page is interactive.
@@ -357,97 +359,325 @@ export default function Home() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [revealed, setRevealed] = useState<Record<string, { answer: string; solutionHi: string }>>({});
-  // PERMISSION SYSTEM (Manish order 20 Dec 2026):
-  //  guest   = sirf demo/home, Answer Key/record/DPP banana nahi.
-  //  pending = account bana, teacher ki permission baki (join code/approve).
-  //  student = approved student: published DPP practice + apna result.
-  //  teacher = sirf founder account: DPP banana, Answer Key, record, sab.
-  // Supabase configured na ho (local demo) tabhi purana local teacher mode.
-  const remote = false; // Manish order: login/student system khatm — website sirf teacher ke liye, pura free khula.
-  const [session, setSession] = useState<SessionInfo | null>(null);
+  // TEACHER LOGIN + SYNC (Manish order 21 Dec 2026):
+  // Sirf ek teacher account, student option bilkul nahi. Login DPP ko
+  // kabhi nahi rokega — bina login bhi pura system chalega. Login ho to
+  // phone ka purana record server par chadh jayega aur laptop par wahi
+  // record milega, taaki saalo ka PDF bank phone badalne par na ude.
+  const remote = false; // purana student/permission flow band hi rahega
+  const [teacherSession, setTeacherSession] = useState<TeacherSession | null>(null);
+  const session = teacherSession
+    ? { user: { id: teacherSession.userId }, accessToken: teacherSession.accessToken }
+    : null;
   const [showAuth, setShowAuth] = useState(false);
-  const guest = !session;
-  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
+  const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot" | "recovery">("login");
   const [authEmail, setAuthEmail] = useState("");
   const [authPass, setAuthPass] = useState("");
-  const [authName, setAuthName] = useState("");
-  const [authJoinCode, setAuthJoinCode] = useState("");
-  const [joinCodeInput, setJoinCodeInput] = useState("");
-  const [studentProfiles, setStudentProfiles] = useState<{ id: string; displayName: string; status: string; createdAt: string }[]>([]);
-  const [teacherJoinCode, setTeacherJoinCode] = useState("");
-  const [newJoinCode, setNewJoinCode] = useState("");
-  // Feedback: anyone can send via Website Assistant; only logged-in teacher reads.
-  const [feedbackList, setFeedbackList] = useState<FeedbackRow[]>([]);
-  const [feedbackError, setFeedbackError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncStatus, setSyncStatus] = useState("");
+  const teacherRef = useRef<TeacherSession | null>(null);
+  const syncingRef = useRef(false);
+  const syncQueuedRef = useRef(false);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastHashRef = useRef("");
+  const prevSnapshotRef = useRef<TeacherSnapshot | null>(null);
+  const localUpdatedRef = useRef(0);
+  const deletionsRef = useRef<Partial<SyncDeletions>>({});
+  const suppressUntilRef = useRef(0);
+
+  const saveSyncMeta = () => {
+    try {
+      localStorage.setItem("dpp-sync-meta-v1", JSON.stringify({
+        updatedAt: localUpdatedRef.current,
+        deletions: deletionsRef.current,
+        lastHash: lastHashRef.current,
+      }));
+    } catch { /* sync meta na bache to bhi DPP chalega */ }
+  };
+  const collectLocalSnapshot = () =>
+    collectSnapshot(localStorage, localUpdatedRef.current, deletionsRef.current);
+
+  const applySettingsFromStorage = () => {
+    const loadedCustom = loadCustomClasses();
+    setCustomClasses(loadedCustom);
+    try {
+      const raw = localStorage.getItem("dpp-teacher-settings");
+      if (!raw) return;
+      const x = JSON.parse(raw);
+      if (x.qLang) setQLang(x.qLang);
+      setLogoDataUrl(typeof x.logoDataUrl === "string" ? x.logoDataUrl : "");
+      setWatermark(typeof x.watermark === "string" ? x.watermark : "");
+      setInstituteName(typeof x.instituteName === "string" ? x.instituteName : "");
+      if (x.customTopics) setCustomTopics(x.customTopics);
+      if (x.sessionStart) setSessionStart(x.sessionStart);
+      if (x.sessionEnd) setSessionEnd(x.sessionEnd);
+      if (typeof x.homeCount === "number")
+        setTeacherCount(x.homeCount === 0 ? 0 : Math.min(100, Math.max(5, x.homeCount)));
+      if ((x.builderClass >= 3 && x.builderClass <= 10)
+        || loadedCustom.some((c) => c.id === x.builderClass))
+        setTeacherClass(x.builderClass);
+    } catch { /* kharab settings par purani screen chalti rahegi */ }
+  };
+
+  const applySyncedSnapshot = (snapshot: TeacherSnapshot) => {
+    suppressUntilRef.current = Date.now() + 2000;
+    applySnapshot(localStorage, snapshot);
+    deletionsRef.current = snapshot.deletions ?? {};
+    localUpdatedRef.current = snapshot.updatedAt;
+    lastHashRef.current = snapshotHash(snapshot);
+    prevSnapshotRef.current = snapshot;
+    saveSyncMeta();
+    setState(loadState());
+    setSessionInfo(loadSession());
+    applySettingsFromStorage();
+    setSessionEpoch((n) => n + 1); // Teaching/Get server wala record padhein
+  };
+
+  const syncNow = async (): Promise<boolean> => {
+    if (!teacherRef.current) return false;
+    if (syncingRef.current) { syncQueuedRef.current = true; return false; }
+    syncingRef.current = true;
+    setSyncBusy(true);
+    try {
+      const db = await loadDb();
+      const local = collectLocalSnapshot();
+      const remoteSnapshot = await db.fetchTeacherSnapshot();
+      let merged = remoteSnapshot ? mergeSnapshots(local, remoteSnapshot) : local;
+      const localHash = snapshotHash(local);
+      const remoteHash = remoteSnapshot ? snapshotHash(remoteSnapshot) : "";
+      let mergedHash = snapshotHash(merged);
+      if (!remoteSnapshot || mergedHash !== remoteHash) {
+        // Union/merge wala naya record server par chadh raha hai.
+        merged = { ...merged, updatedAt: Math.max(Date.now(), merged.updatedAt) };
+        mergedHash = snapshotHash(merged);
+        await db.pushTeacherSnapshot(merged);
+      }
+      if (mergedHash !== localHash) applySyncedSnapshot(merged);
+      else {
+        deletionsRef.current = merged.deletions ?? deletionsRef.current;
+        localUpdatedRef.current = Math.max(localUpdatedRef.current, merged.updatedAt);
+        lastHashRef.current = mergedHash;
+        prevSnapshotRef.current = merged;
+        saveSyncMeta();
+      }
+      const time = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+      setSyncStatus(L(`☁ Record synced (${time}). Phone and laptop will show the same record.`,
+        `☁ Record sync ho gaya (${time}). Phone aur laptop par wahi record milega.`));
+      return true;
+    } catch (e) {
+      console.warn("Teacher sync failed, DPP continues", e);
+      setSyncStatus(L("☁ Sync did not happen right now. DPP will still work; record is safe on this device. Tap Sync again when internet is fine.",
+        "☁ Sync abhi nahi hua. DPP phir bhi chalega; record is device par surakshit hai. Internet theek ho to Sync dobara dabao."));
+      return false;
+    } finally {
+      syncingRef.current = false;
+      setSyncBusy(false);
+      if (syncQueuedRef.current) {
+        syncQueuedRef.current = false;
+        void syncNow();
+      }
+    }
+  };
+
+  const scheduleSync = () => {
+    if (!teacherRef.current) return;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => { void syncNow(); }, 1200);
+  };
 
   useEffect(() => {
-    // Guest ko record nahi dikhega: remote mode me state khaali shuru hoga,
-    // login ke baad hi usi ka data aayega. Local demo (no Supabase) purana.
-    setState(remote ? emptyState : loadState()); setReady(true);
-    if (!remote) return;
+    setState(loadState());
+    setReady(true);
+    try {
+      const meta = JSON.parse(localStorage.getItem("dpp-sync-meta-v1") ?? "null");
+      if (meta && typeof meta === "object") {
+        localUpdatedRef.current = Number(meta.updatedAt) || 0;
+        deletionsRef.current = meta.deletions ?? {};
+      }
+    } catch { /* purana record bina meta ke bhi sync hoga */ }
+    const first = collectLocalSnapshot();
+    lastHashRef.current = snapshotHash(first);
+    prevSnapshotRef.current = first;
+    suppressUntilRef.current = Date.now() + 2000;
+
     let alive = true;
-    let lastUserId: string | null | undefined = undefined;
     let off = () => {};
-    const refresh = async () => {
+    const acceptTeacher = async (teacher: TeacherSession | null) => {
+      if (!alive) return;
+      teacherRef.current = teacher;
+      setTeacherSession(teacher);
+      if (teacher) {
+        setShowAuth(false);
+        await syncNow();
+      }
+    };
+    (async () => {
       try {
         const db = await loadDb();
-        const sess = await db.currentSession();
+        await acceptTeacher(await db.currentTeacherSession());
         if (!alive) return;
-        // Skip repeat auth events (token refresh etc.) for the same user so
-        // guest work / current tab is never reset under the user's feet.
-        const uidNow = sess?.user.id ?? null;
-        if (uidNow === lastUserId) return;
-        const wasLoggedIn = lastUserId !== undefined && lastUserId !== null;
-        lastUserId = uidNow;
-        setSession(sess);
-        if (sess) {
-          setShowAuth(false);
-          setTab("home");
-          setState(await db.loadRemoteState(sess));
-          if (sess.role === "student" && sess.status !== "approved")
-            setMsg(L("Your account is ready. Teacher permission is still pending — enter the join code your teacher gave you, or wait for approval.",
-                     "Account ban gaya hai. Teacher ki permission abhi baki hai — teacher ka diya join code daalo, ya approval ka intezaar karo."));
-        } else if (wasLoggedIn) {
-          // Logout: wapas guest demo, record saaf.
-          setTab("home"); setState(emptyState); setLastMade(null);
-        }
-      } catch (e) { if (alive) setMsg(L("Record could not be loaded — the website still works, DPP download will work.","Record load nahi ho paya — website chalegi, DPP download hoga.")); }
-    };
-    refresh();
-    loadDb().then((db) => { if (alive) off = db.onAuthChange(refresh); }).catch(() => {});
+        off = db.onTeacherAuthChange((event) => {
+          if (event === "PASSWORD_RECOVERY") {
+            setAuthMode("recovery");
+            setShowAuth(true);
+            setMsg(L("Write a new password below.", "Neeche naya password likho."));
+            return;
+          }
+          if (event === "SIGNED_OUT") {
+            teacherRef.current = null;
+            setTeacherSession(null);
+            return;
+          }
+          if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+            void (async () => {
+              const teacher = await db.currentTeacherSession();
+              if (teacher && teacher.userId !== teacherRef.current?.userId)
+                await acceptTeacher(teacher);
+              else if (teacher) {
+                teacherRef.current = teacher;
+                setTeacherSession(teacher);
+              }
+            })();
+          }
+        });
+      } catch {
+        // Login check fail ho to bhi website/DPP khula chalega.
+        if (alive) setSyncStatus(L("Login check did not happen. DPP will still work without login.",
+          "Login check nahi hua. Bina login bhi DPP chalega."));
+      }
+    })();
     return () => { alive = false; off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { if (ready && !remote) saveState(state); }, [state, ready, remote]);
+
+  // Record badle to peeche sync. Teaching/Get/settings sab localStorage
+  // me likhte hain, isliye yahi ek jagah badlav pakadti hai.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = collectLocalSnapshot();
+      const hash = snapshotHash(current);
+      if (Date.now() < suppressUntilRef.current) {
+        lastHashRef.current = hash;
+        prevSnapshotRef.current = current;
+        return;
+      }
+      if (!lastHashRef.current) {
+        lastHashRef.current = hash;
+        prevSnapshotRef.current = current;
+        return;
+      }
+      if (hash === lastHashRef.current) return;
+      if (prevSnapshotRef.current)
+        deletionsRef.current = deletionsFromChange(prevSnapshotRef.current, current);
+      prevSnapshotRef.current = current;
+      lastHashRef.current = hash;
+      localUpdatedRef.current = Date.now();
+      saveSyncMeta();
+      scheduleSync();
+    }, 2500);
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") void syncNow();
+      else void syncNow();
+    };
+    const onOnline = () => { void syncNow(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onOnline);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onOnline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { if (ready) saveState(state); }, [state, ready]);
 
   async function doAuth() {
-    setBusy(true); setMsg("");
+    const email = authEmail.trim().toLowerCase();
+    if (authMode !== "recovery" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      setMsg(L("Write the teacher email correctly.", "Teacher ka email sahi likho."));
+      return;
+    }
+    if (authMode !== "forgot" && authPass.length < 6) {
+      setMsg(L("Password must be at least 6 letters.", "Password kam se kam 6 akshar ka rakho."));
+      return;
+    }
+    setAuthBusy(true); setMsg("");
     try {
-      if (authMode === "signup") {
-        const r = await (await loadDb()).signUp(authEmail.trim(), authPass, authName.trim(), authJoinCode);
-        setMsg(r.needsEmailConfirm
-          ? L("Account created — open the confirm link sent to your email, then login.","Account ban gaya — email par confirm link gaya hai, use kholkar phir login karo.")
-          : r.approved
-            ? L("Account created and join code accepted — welcome!","Account ban gaya aur join code chal gaya — swagat hai!")
-            : L("Account created. Teacher permission is pending — enter the join code or wait for approval.","Account ban gaya. Teacher ki permission baki hai — join code daalo ya approval ka intezaar karo."));
-      } else await (await loadDb()).signIn(authEmail.trim(), authPass);
-    } catch (e) { setMsg(L(`Login failed: ${e instanceof Error ? e.message : String(e)}`,`Login nahi hua: ${e instanceof Error ? e.message : String(e)}`)); }
-    setBusy(false);
+      const db = await loadDb();
+      if (authMode === "forgot") {
+        await db.sendTeacherPasswordReset(email);
+        setMsg(L("Password reset link sent to email. Open it and write a new password.",
+          "Password badalne ka link email par bhej diya hai. Use kholkar naya password likho."));
+        setAuthMode("login");
+      } else if (authMode === "recovery") {
+        const teacher = await db.updateTeacherPassword(authPass);
+        teacherRef.current = teacher;
+        setTeacherSession(teacher);
+        setAuthPass("");
+        setShowAuth(false);
+        setMsg(L("New password saved. Record is syncing.", "Naya password save ho gaya. Record sync ho raha hai."));
+        await syncNow();
+      } else if (authMode === "signup") {
+        const r = await db.signUpTeacher(email, authPass);
+        setAuthPass("");
+        if (r.needsEmailConfirm || !r.teacher) {
+          setMsg(L("Account made. Open the confirm link sent to email, then login here. This device record will upload after login.",
+            "Account ban gaya. Email par aaya confirm link kholo, phir yahan login karo. Is device ka record login ke baad server par chadh jayega."));
+          setAuthMode("login");
+        } else {
+          teacherRef.current = r.teacher;
+          setTeacherSession(r.teacher);
+          setShowAuth(false);
+          setMsg(L("Teacher account ready. This device record is uploading to the server.",
+            "Teacher account taiyaar hai. Is device ka record server par chadh raha hai."));
+          await syncNow();
+        }
+      } else {
+        const teacher = await db.signInTeacher(email, authPass);
+        teacherRef.current = teacher;
+        setTeacherSession(teacher);
+        setAuthPass("");
+        setShowAuth(false);
+        setMsg(L("Login done. Record is syncing — phone and laptop will show the same record.",
+          "Login ho gaya. Record sync ho raha hai — phone aur laptop par wahi record milega."));
+        await syncNow();
+      }
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : String(e);
+      setMsg(/invalid login|invalid credentials/i.test(raw)
+        ? L("Email or password is wrong. Check and try again, or tap Forgot password.",
+            "Email ya password galat hai. Dekhkar phir try karo, ya Password bhool gaya dabao.")
+        : /already registered|already exists|user already/i.test(raw)
+          ? L("This account already exists. Login with its password, or tap Forgot password.",
+              "Ye account pehle se hai. Uske password se login karo, ya Password bhool gaya dabao.")
+          : raw);
+    }
+    setAuthBusy(false);
   }
+
+  async function doLogout() {
+    setAuthBusy(true);
+    await syncNow();
+    try { await (await loadDb()).signOutTeacher(); } catch { /* local DPP chalega */ }
+    teacherRef.current = null;
+    setTeacherSession(null);
+    setSyncStatus(L("Logged out. DPP will still work on this device; login again to sync.",
+      "Logout ho gaya. Is device par DPP phir bhi chalega; sync ke liye dobara login karo."));
+    setAuthBusy(false);
+  }
+
   const update = (fn: (s: AppState) => AppState) => setState((s) => fn(structuredClone(s)));
 
-  const access: "guest" | "pending" | "student" | "teacher" = !remote ? "teacher"
-    : !session ? "guest"
-    : session.role === "teacher" ? "teacher"
-    : session.status === "approved" ? "student" : "pending";
+  const access: "guest" | "pending" | "student" | "teacher" = "teacher";
   const isTeacher = access === "teacher";
   const isTeacherSession = isTeacher;
   const requireLogin = () => {
     setShowAuth(true); setTab("home");
-    setMsg(access === "pending"
-      ? L("Teacher permission is pending — enter the join code below.","Teacher ki permission baki hai — neeche join code daalo.")
-      : L("Please login first. DPP banana sirf teacher ke liye hai; student ko teacher ki permission chahiye.",
-          "Pehle login karo. DPP banana sirf teacher ke liye hai; student ko teacher ki permission chahiye."));
+    setMsg(L("Login is only for record sync. DPP works without login too.",
+      "Login sirf record sync ke liye hai. Bina login bhi DPP chalega."));
     window.scrollTo({ top: 0 });
   };
   const completedChapters = useMemo(() => DPP_CHAPTERS.filter((c) =>
@@ -1627,7 +1857,6 @@ export default function Home() {
       setChecked(results); setRevealed(rev);
       const score = Object.values(results).filter(Boolean).length;
       setMsg(L(`Result: ${score} / ${dpp.questionIds.length} correct. Correct answer and solution for every question are shown below.`,`Result: ${score} / ${dpp.questionIds.length} sahi. Neeche har sawal ka sahi jawab aur hal dikh raha hai.`));
-      try { setState(await (await loadDb()).loadRemoteState(session)); } catch { /* results already shown */ }
       return;
     }
     if (remote) { requireLogin(); return; }
@@ -1709,6 +1938,21 @@ export default function Home() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="badge bg-white/20 text-white">{tr(lang, "teacher")} · Aniket Sir</span>
             <button className="btn-ghost" onClick={() => setLang(lang === "en" ? "wa" : "en")}>{lang === "en" ? "WhatsApp Hindi" : "English"}</button>
+            {teacherSession ? (
+              <>
+                <button className="btn-ghost" disabled={syncBusy || authBusy}
+                  onClick={() => { void syncNow(); }}>
+                  {syncBusy ? L("☁ Syncing…", "☁ Sync ho raha hai…") : L("☁ Sync now", "☁ Sync karo")}
+                </button>
+                <button className="btn-ghost" disabled={authBusy} onClick={() => { void doLogout(); }}>
+                  {L("Logout", "Logout")}
+                </button>
+              </>
+            ) : (
+              <button className="btn-ghost" onClick={() => { setShowAuth((v) => !v); window.scrollTo({ top: 0 }); }}>
+                {L("Teacher login", "Teacher login")}
+              </button>
+            )}
             <InstallApp variant="header" />
           </div>
         </div>
@@ -1716,6 +1960,71 @@ export default function Home() {
       {!ready && <p role="status" className="mb-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-3 font-bold text-brand">⏳ {L("Website is loading… buttons will work in a moment.","Website khul rahi hai… ek pal me button kaam karenge.")}</p>}
       {genBusy && !flow && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L("Building your DPP… please wait, download button is coming.","Tumhara DPP ban raha hai… thoda ruko, download button aa raha hai.")}{genProgress ? ` ${genProgress}` : ""}</p>}
       {msg && tab !== "download" && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
+      {syncStatus && (
+        <p role="status" aria-live="polite" className="mb-3 rounded-lg border border-green-300 bg-green-50 px-3 py-2 font-semibold text-green-900">
+          {syncStatus}
+        </p>
+      )}
+      {showAuth && !teacherSession && (
+        <section className="card mb-4 border-2" style={{ borderColor: "#FFD93D" }}>
+          <h2 className="text-xl font-black text-brand">
+            {authMode === "signup" ? L("Make teacher account", "Teacher account banao")
+              : authMode === "forgot" ? L("Forgot password", "Password bhool gaya")
+              : authMode === "recovery" ? L("Write new password", "Naya password likho")
+              : L("Teacher login", "Teacher login")}
+          </h2>
+          <p className="mt-1 font-semibold text-slate-700">
+            {L("Login is only to keep the same record on phone and laptop. DPP works without login too. Only the one teacher account will sync; there is no student option.",
+              "Login sirf isliye hai ki phone aur laptop par wahi record mile. Bina login bhi DPP chalega. Sirf ek teacher account sync hoga; student option bilkul nahi hai.")}
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {authMode !== "recovery" && (
+              <label className="font-bold">{L("Teacher email", "Teacher email")}
+                <input className="input mt-1 w-full" type="email" autoComplete="email"
+                  value={authEmail} onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="teacher@email.com" />
+              </label>
+            )}
+            {authMode !== "forgot" && (
+              <label className="font-bold">
+                {authMode === "recovery" ? L("New password", "Naya password") : L("Password", "Password")}
+                <input className="input mt-1 w-full" type="password"
+                  autoComplete={authMode === "login" ? "current-password" : "new-password"}
+                  value={authPass} onChange={(e) => setAuthPass(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") void doAuth(); }} />
+              </label>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button className="btn-primary px-5 py-3 text-lg font-black" disabled={authBusy}
+              onClick={() => { void doAuth(); }}>
+              {authBusy ? L("Please wait…", "Thoda ruko…")
+                : authMode === "signup" ? L("Make account", "Account banao")
+                : authMode === "forgot" ? L("Send reset link", "Reset link bhejo")
+                : authMode === "recovery" ? L("Save new password", "Naya password save karo")
+                : L("Login", "Login karo")}
+            </button>
+            {authMode !== "login" && (
+              <button className="btn-ghost px-4 py-3 font-bold" disabled={authBusy}
+                onClick={() => setAuthMode("login")}>{L("Login", "Login")}</button>
+            )}
+            {authMode !== "signup" && authMode !== "recovery" && (
+              <button className="btn-ghost px-4 py-3 font-bold" disabled={authBusy}
+                onClick={() => setAuthMode("signup")}>{L("Make account first time", "Pehli baar account banao")}</button>
+            )}
+            {authMode === "login" && (
+              <button className="btn-ghost px-4 py-3 font-bold" disabled={authBusy}
+                onClick={() => setAuthMode("forgot")}>{L("Forgot password", "Password bhool gaya")}</button>
+            )}
+            <button className="btn-ghost px-4 py-3 font-bold" disabled={authBusy}
+              onClick={() => setShowAuth(false)}>{L("Close — use without login", "Band karo — bina login chalao")}</button>
+          </div>
+          <p className="mt-2 text-sm font-semibold text-slate-600">
+            {L("First time: make the account with the already-fixed teacher email. After login, this device record will upload by itself. On laptop, login with the same email and password.",
+              "Pehli baar: pehle se tay teacher email se account banao. Login ke baad is device ka record apne aap server par chadh jayega. Laptop par wahi email aur password se login karo.")}
+          </p>
+        </section>
+      )}
       {tab === "home" && (
         <section className="space-y-4">
           {/* HERO: the main job — DPP PDF, whenever the teacher asks. */}

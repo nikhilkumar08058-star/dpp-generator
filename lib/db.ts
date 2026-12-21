@@ -339,3 +339,131 @@ export async function submitAttempt(
   const row = Array.isArray(data) ? data[0] : data;
   return { correct: Boolean(row?.correct), answer: row?.answer ?? "", solutionHi: row?.solution_hi ?? "" };
 }
+
+// --- Teacher login + data sync (Manish order 21 Dec 2026) -------------------
+// Sirf ek teacher account. Database trigger sirf pehle se tay teacher
+// email ko teacher banata hai; dusra account sync nahi kar payega aur
+// student option bilkul nahi hai. Login na ho to website/DPP pehle jaisa
+// khula chalega — sync sirf record ko phone/laptop par ek rakhta hai.
+import { parseSnapshot, type TeacherSnapshot } from "./teacherSync";
+
+export interface TeacherSession {
+  userId: string;
+  email: string;
+  accessToken: string;
+}
+
+const TEACHER_SYNC_KEY = "teacher_sync_v1";
+
+async function teacherProfile(user: User): Promise<TeacherSession | null> {
+  const sb = db(); if (!sb) return null;
+  const { data: profile, error } = await sb
+    .from("profiles").select("role, status").eq("id", user.id).maybeSingle();
+  if (error) throw err(error);
+  if (!profile || profile.role !== "teacher") return null;
+  const { data: { session } } = await sb.auth.getSession();
+  return {
+    userId: user.id,
+    email: user.email ?? "",
+    accessToken: session?.access_token ?? "",
+  };
+}
+
+export async function currentTeacherSession(): Promise<TeacherSession | null> {
+  const sb = db(); if (!sb) return null;
+  const { data: { user }, error } = await sb.auth.getUser();
+  if (error || !user) return null;
+  return teacherProfile(user);
+}
+
+export async function signInTeacher(email: string, password: string): Promise<TeacherSession> {
+  const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw err(error);
+  const teacher = data.user ? await teacherProfile(data.user) : null;
+  if (!teacher) {
+    await sb.auth.signOut();
+    throw new Error("Ye teacher account nahi hai. Sirf tay teacher email se login karo.");
+  }
+  return teacher;
+}
+
+export async function signUpTeacher(
+  email: string,
+  password: string,
+): Promise<{ teacher: TeacherSession | null; needsEmailConfirm: boolean }> {
+  const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
+  const { data, error } = await sb.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { display_name: "Aniket Sir" },
+      emailRedirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+    },
+  });
+  if (error) throw err(error);
+  if (!data.session || !data.user)
+    return { teacher: null, needsEmailConfirm: true };
+  const teacher = await teacherProfile(data.user);
+  if (!teacher) {
+    await sb.auth.signOut();
+    throw new Error("Ye teacher account nahi bana. Sirf tay teacher email se account banao.");
+  }
+  return { teacher, needsEmailConfirm: false };
+}
+
+export async function signOutTeacher(): Promise<void> {
+  const sb = db();
+  if (sb) await sb.auth.signOut();
+}
+
+export async function sendTeacherPasswordReset(email: string): Promise<void> {
+  const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
+  const { error } = await sb.auth.resetPasswordForEmail(email, {
+    redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+  });
+  if (error) throw err(error);
+}
+
+export async function updateTeacherPassword(password: string): Promise<TeacherSession> {
+  const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
+  const { data, error } = await sb.auth.updateUser({ password });
+  if (error) throw err(error);
+  const teacher = data.user ? await teacherProfile(data.user) : null;
+  if (!teacher) {
+    await sb.auth.signOut();
+    throw new Error("Ye teacher account nahi hai.");
+  }
+  return teacher;
+}
+
+export function onTeacherAuthChange(
+  cb: (event: string) => void,
+): () => void {
+  const sb = db(); if (!sb) return () => {};
+  const { data } = sb.auth.onAuthStateChange((event) => cb(event));
+  return () => data.subscription.unsubscribe();
+}
+
+/** Server par rakha teacher record padho. app_settings teacher-only hai
+ *  (RLS), isliye dusra account ise padh/badal nahi sakta. */
+export async function fetchTeacherSnapshot(): Promise<TeacherSnapshot | null> {
+  const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
+  const { data, error } = await sb.from("app_settings")
+    .select("value, updated_at").eq("key", TEACHER_SYNC_KEY).maybeSingle();
+  if (error) throw err(error);
+  if (!data?.value) return null;
+  const snapshot = parseSnapshot(data.value);
+  if (!snapshot) throw new Error("Server record padha nahi gaya");
+  return snapshot;
+}
+
+export async function pushTeacherSnapshot(snapshot: TeacherSnapshot): Promise<void> {
+  const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
+  const { error } = await sb.from("app_settings").upsert({
+    key: TEACHER_SYNC_KEY,
+    value: JSON.stringify(snapshot),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "key" });
+  if (error) throw err(error);
+}
