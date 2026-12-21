@@ -50,4 +50,27 @@ assert(route.includes('"gemini-4-hydrogen"'), 'aakhri fallback model ho');
 assert(page.includes('ctrl.abort(), 240000'),
   'client AI ko 240s de, 90s par na kaate');
 
+// Bank me sawal kam pad jayein to DPP rukega nahi (Manish 21 Dec):
+// generate ke andar hi AI refill kami bharega, PDF/bank pattern
+// reference ke saath, MCQ/subjective hisaab bilkul utna hi.
+assert(page.includes('AI PDF pattern se naye sawal bana raha hai'),
+  'kami par AI refill DPP ke andar chale');
+assert(page.includes('needMcq: wantMcq, needSubjective: wantSubj'),
+  'AI ko MCQ/subjective kami bilkul utni hi mile');
+assert(page.includes('referenceTexts: chapterBank.slice(-20)'),
+  'PDF/bank pattern reference AI ko jaye');
+assert(route.includes('needMcq?: number') && route.includes('referenceTexts?: string[]'),
+  'route type-kami aur pattern reference le');
+assert(route.includes('आधा-आधा वाला हिसाब इस batch पर नहीं चलेगा'),
+  'prompt me type hisaab pakka ho');
+// Get me bank-khaali chapter/sub-topic par rukawat nahi — AI bana lega.
+const getSection = fs.readFileSync(
+  path.join(__dirname, '..', 'components', 'GetPercentageSection.tsx'), 'utf8');
+assert(!getSection.includes('so no DPP was made from another chapter'),
+  'bank-khaali chapter par Get DPP na roke');
+assert(!getSection.includes('so no DPP was made from another sub-topic'),
+  'bank-khaali sub-topic par Get DPP na roke');
+assert(getSection.includes('AI PDF pattern se naye sawal bana lega'),
+  'teacher ko saaf dikhe AI sawal bana lega');
+
 console.log('hybrid-refill-test: sab pass');

@@ -170,8 +170,20 @@ export function GetPercentageSection(props: {
   // chup-chaap nahi banega. Teacher 50 chune to 50 hi chalega.
   const safeCount = props.count > 0
     ? Math.min(100, Math.max(5, Math.round(props.count))) : 0;
+  // Chhota slice 0 par atak kar DPP na roke (Manish 21 Dec, Basic 10%):
+  // bhara hua har chapter/sub-topic/level kam se kam 1 sawal payega.
+  // Chapter/sub-topic ko uske andar ke bhare level jitne sawal pakke,
+  // taaki andar ka chhota level slice bhi 0 na pade. Hisaab bade hisse
+  // se adjust hoga, total exact rahega.
+  const levelMinCount = (levelPct: Record<LevelKey, number>) =>
+    LEVEL_KEYS.filter((k) => levelPct[k] > 0).length;
+  const subMin = (r: typeof rows[number], s: typeof rows[number]["subs"][number]) =>
+    s.pct > 0 ? Math.max(1, levelMinCount(s.levelTotal > 0 ? s.levelPct : r.levelPct)) : 0;
+  const rowMin = (r: typeof rows[number]) => r.pct <= 0 ? 0
+    : r.subMode ? Math.max(1, r.subs.reduce((a, s) => a + subMin(r, s), 0))
+    : Math.max(1, levelMinCount(r.levelPct));
   const topicCounts = totalPct === 100
-    ? allocate(safeCount, rows.map((r) => r.pct)) : rows.map(() => 0);
+    ? allocate(safeCount, rows.map((r) => r.pct), rows.map(rowMin)) : rows.map(() => 0);
 
   const generate = () => {
     if (safeCount < 5 || safeCount > 100)
@@ -211,9 +223,9 @@ export function GetPercentageSection(props: {
         totalMarks: split.mcq * 1 + two * 2 + three * 3 + five * 5 };
     }
     for (const r of chosen) {
-      if (!r.match && !hasPhotoChapter(r.topic.name))
-        return setError(L(`Questions for "${r.topic.name}" are not in the bank yet, so no DPP was made from another chapter. Send its class photo from Teaching — questions will be made from the photo.`,
-          `"${r.topic.name}" ke sawal abhi bank me nahi hain, isliye dusre chapter ke sawal nahi diye gaye. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.`));
+      // Bank me sawal na hon to DPP roko mat (Manish 21 Dec): AI khud
+      // PDF/bank pattern reference dekh kar sawal bana lega. Dusre
+      // chapter ke sawal tab bhi nahi aayenge — topic-bandish pakki hai.
       const chapterLevelTotal = LEVEL_KEYS.reduce((a, k) => a + r.levelPct[k], 0);
       if (r.subMode) {
         // Sub-topic hisaab: bhare hue sub-topic ka kul 100% ho.
@@ -231,9 +243,8 @@ export function GetPercentageSection(props: {
           // Sub-topic ka seedha template na mile par chapter pakka mile to
           // DPP roko mat — pehle usi sub-topic ke photo sawal, baaki usi
           // chapter ke sawal se hissa pura hoga (generatePercentage).
-          if ((!s.match || !s.match.hasQuestions) && !hasPhotoSub(r.topic.name, s.sub.name) && !r.match)
-            return setError(L(`Questions for sub-topic "${s.sub.name}" are not in the bank yet, so no DPP was made from another sub-topic. Send its class photo from Teaching — questions will be made from the photo.`,
-              `Sub-topic "${s.sub.name}" ke sawal abhi bank me nahi hain, isliye dusre sub-topic ke sawal nahi diye gaye. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.`));
+          // Sub-topic ke sawal bank me na hon to bhi DPP chalega —
+          // AI usi sub-topic ke naye sawal bana lega (Manish 21 Dec).
           if (s.levelTotal > 0 && s.levelTotal !== 100)
             return setError(L(`"${s.sub.name}" level total is ${s.levelTotal}%, it must be 100% (Basic + Moderate + Advance + Olympiad) — or leave its level boxes empty, then the chapter level will apply. No DPP was made.`,
               `"${s.sub.name}" ke level ka kul ${s.levelTotal}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad) — ya uske level box khaali chhod do, tab chapter wala level chalega. DPP nahi bana.`));
@@ -264,7 +275,7 @@ export function GetPercentageSection(props: {
         mix: r.mix || undefined,
       };
       if (r.subMode) {
-        const subCounts = allocate(count, r.subs.map((s) => s.pct));
+        const subCounts = allocate(count, r.subs.map((s) => s.pct), r.subs.map((s) => subMin(r, s)));
         seg.subs = [];
         for (let j = 0; j < r.subs.length; j++) {
           const s = r.subs[j];
@@ -273,7 +284,7 @@ export function GetPercentageSection(props: {
             return setError(L(`"${s.sub.name}" (${s.pct}% of "${r.topic.name}") gets no question. Increase questions or its percentage.`,
               `"${s.sub.name}" ("${r.topic.name}" ka ${s.pct}%) ko ek bhi sawal nahi mil raha. Sawal badhao ya iska percentage badhao.`));
           const usePct = s.levelTotal > 0 ? s.levelPct : r.levelPct;
-          const levelCounts = allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k]));
+          const levelCounts = allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k]), true);
           seg.subs.push({
             subName: s.sub.name, status: s.sub.status,
             topicId: s.match?.hasQuestions ? s.match.topicId
@@ -285,7 +296,7 @@ export function GetPercentageSection(props: {
           });
         }
       } else {
-        const levelCounts = allocate(count, LEVEL_KEYS.map((k) => r.levelPct[k]));
+        const levelCounts = allocate(count, LEVEL_KEYS.map((k) => r.levelPct[k]), true);
         seg.levels = LEVEL_KEYS.map((k, j) => ({ key: k, pct: r.levelPct[k], count: levelCounts[j] }));
       }
       segments.push(seg);
@@ -357,9 +368,9 @@ export function GetPercentageSection(props: {
       {rows.map((r, i) => {
         const levelTotal = LEVEL_KEYS.reduce((a, k) => a + r.levelPct[k], 0);
         const levelCounts = totalPct === 100 && topicCounts[i] > 0
-          ? allocate(topicCounts[i], LEVEL_KEYS.map((k) => r.levelPct[k])) : LEVEL_KEYS.map(() => 0);
+          ? allocate(topicCounts[i], LEVEL_KEYS.map((k) => r.levelPct[k]), true) : LEVEL_KEYS.map(() => 0);
         const subCounts = totalPct === 100 && topicCounts[i] > 0 && r.subTotal === 100
-          ? allocate(topicCounts[i], r.subs.map((x) => x.pct)) : r.subs.map(() => 0);
+          ? allocate(topicCounts[i], r.subs.map((x) => x.pct), r.subs.map((x) => subMin(r, x))) : r.subs.map(() => 0);
         const chapterLevelNeeded = !r.subMode || r.subs.some((x) => x.pct > 0 && x.levelTotal === 0);
         const open = openIds.has(r.topic.id);
         return (
@@ -393,9 +404,9 @@ export function GetPercentageSection(props: {
                   {r.match ? <>{L("Questions from", "Sawal isse banenge")}: {r.match.matchedName}</>
                     : L("Photo questions are in the bank for this chapter", "Is chapter ke photo wale sawal bank me hain")}
                   {totalPct === 100 && r.pct > 0 && <> · ≈ {topicCounts[i]} {L("questions", "sawal")}</>}</p>
-              : <p className="mt-1 text-sm font-bold text-red-700">{L(
-                  "Questions for this chapter are not in the bank yet. Send its class photo from Teaching — questions will be made from the photo.",
-                  "Is chapter ke sawal abhi bank me nahi hain. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.")}</p>}
+              : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
+                  "Questions for this chapter are not in the bank yet — AI will make new questions from the PDF pattern. DPP will be made.",
+                  "Is chapter ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}
             <div className="mt-3 border-t pt-3">
                 <p className="font-bold text-brand">{L(
                   `Inside "${r.topic.name}" — level percentage (your command)`,
@@ -441,7 +452,7 @@ export function GetPercentageSection(props: {
                     {r.subs.map((x, j) => {
                       const usePct = x.levelTotal > 0 ? x.levelPct : r.levelPct;
                       const xLevelCounts = subCounts[j] > 0
-                        ? allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k])) : LEVEL_KEYS.map(() => 0);
+                        ? allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k]), true) : LEVEL_KEYS.map(() => 0);
                       const badge = x.sub.status === "completed" ? "bg-green-200"
                         : x.sub.status === "ongoing" ? "bg-amber-200" : "bg-slate-200";
                       const badgeText = x.sub.status === "completed" ? L("Completed", "Completed (padha diya)")
@@ -467,9 +478,9 @@ export function GetPercentageSection(props: {
                               ? <p className="mt-1 text-sm font-semibold text-slate-600">{L(
                                   `Questions will come from the whole chapter (${r.match.matchedName}) — DPP will be made.`,
                                   `Sawal poore chapter (${r.match.matchedName}) se aayenge — DPP ban jayega.`)}</p>
-                              : <p className="mt-1 text-sm font-bold text-red-700">{L(
-                                  "Questions for this sub-topic are not in the bank yet. Send its class photo from Teaching — questions will be made from the photo.",
-                                  "Is sub-topic ke sawal abhi bank me nahi hain. Teaching se iski class photo bhejo — photo dekhkar sawal banenge.")}</p>}
+                              : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
+                                  "Questions for this sub-topic are not in the bank yet — AI will make new questions from the PDF pattern. DPP will be made.",
+                                  "Is sub-topic ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}
                           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                             {LEVEL_KEYS.map((k, m) => (
                               <label key={k} className="rounded-xl bg-slate-50 p-2 text-center font-bold shadow-sm">

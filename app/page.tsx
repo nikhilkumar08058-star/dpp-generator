@@ -1435,10 +1435,66 @@ export default function Home() {
           got = [...fromBank,
             ...(data.questions ?? []).filter((q: Question) => q.status === "approved")];
         }
+        // Bank/template me sawal kam pad jayein to DPP roko mat
+        // (Manish 21 Dec): AI khud PDF/bank pattern reference dekh kar
+        // naye sawal bana kar kami bharega, check pass sawal bank me
+        // bhi judenge. Rukawat ki jagah AI refill, DPP kabhi na ruke.
+        if (got.length < lv.count) {
+          const aiAddedAll: Question[] = [];
+          for (let attempt = 0; attempt < 3 && got.length < lv.count; attempt++) {
+            const missing = lv.count - got.length;
+            const missingMcq = Math.max(0, Math.min(missing,
+              mcqWant - got.filter((q) => q.type === "mcq").length));
+            const missingSubj = missing - missingMcq;
+            // Check me kuch sawal ruk sakte hain — thoda zyada mangao,
+            // bache hue bank me rahenge, agle DPP me kaam aayenge.
+            const wantTotal = Math.min(8, missing + 2);
+            const wantMcq = missingMcq === 0 ? 0
+              : missingSubj === 0 ? wantTotal
+              : Math.min(wantTotal - missingSubj, missingMcq + 1);
+            const wantSubj = wantTotal - wantMcq;
+            setGenProgress(L(
+              `Bank me sawal kam hain — AI PDF pattern se naye sawal bana raha hai (${partName})…`,
+              `Bank me sawal kam hain — AI PDF pattern se naye sawal bana raha hai (${partName})…`));
+            const recs = loadPhotoRecords().filter((r) => r.classNo === builderClass
+              && normName(r.chapterName) === normName(seg.chapterName));
+            const rec = recs.find((r) => sub
+              && normName(r.subTopicName) === normName(sub.subName)) ?? recs[0];
+            const chapterBank = state.bank.filter((q) => q.source === "gemini"
+              && q.hybridClassNo === builderClass
+              && normName(q.hybridChapterName ?? "") === normName(seg.chapterName)
+              && (!sub || normName(q.hybridSubTopicName ?? "") === normName(sub.subName)
+                || !q.hybridSubTopicName));
+            const data = await callHybrid({ mode: "refill", classNo: builderClass,
+              className: isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined,
+              chapterName: seg.chapterName, subTopicName: sub?.subName ?? "",
+              note: rec?.note, levels: { [lv.key]: wantTotal },
+              needMcq: wantMcq, needSubjective: wantSubj,
+              referenceTexts: chapterBank.slice(-20).map((q) => q.textHi),
+              avoidTexts: [...chapterBank.slice(-30).map((q) => q.textHi),
+                ...[...fresh, ...got, ...aiAddedAll].map((q) => q.textHi)].slice(-40) })
+              .catch(() => null);
+            const drafts = (Array.isArray(data?.questions) ? data.questions : [])
+              .map(cleanDraft).filter(Boolean) as AiDraft[];
+            const added = data?.ok ? addHybridDrafts(
+              drafts.filter((d) => d.level === lv.key),
+              hybridMetaFor(builderClass, seg.chapterName, sub?.subName ?? ""),
+              builderClass, seg.chapterName, sub?.subName ?? "",
+              [...fresh, ...got, ...aiAddedAll]) : [];
+            aiAddedAll.push(...added);
+            const usable = added.filter((q) => questionOptionsOk(q)
+              && questionFitsChapter(q.textHi,
+                `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
+            const takeMcq = usable.filter((q) => q.type === "mcq").slice(0, missingMcq);
+            const takeSubj = usable.filter((q) => q.type !== "mcq").slice(0, missingSubj);
+            got = [...got, ...takeMcq, ...takeSubj];
+            if (!added.length && attempt >= 1) break; // AI do baar fail — imaandaar message neeche
+          }
+        }
         if (got.length < lv.count) {
           const possibleTotal = Math.max(0, total - (lv.count - got.length));
-          setMsg(L(`Only ${got.length} of ${lv.count} new ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} questions could be made for "${partName}" — no DPP was created and old questions were not repeated. Right now a DPP of about ${possibleTotal} questions can be made: keep total questions ${possibleTotal} or less, or change the percentage.`,
-            `"${partName}" ke ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} level ke sirf ${got.length}/${lv.count} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Abhi lagbhag ${possibleTotal} sawal ka DPP ban sakta hai: kul sawal ${possibleTotal} ya usse kam rakho, ya percentage badlo.`));
+          setMsg(L(`Only ${got.length} of ${lv.count} new ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} questions could be made for "${partName}", even after AI tried to make new ones from the PDF pattern — no DPP was created and old questions were not repeated. Try Generate once more in a little while, or keep total questions ${possibleTotal} or less.`,
+            `"${partName}" ke ${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv.key]} level ke sirf ${got.length}/${lv.count} naye sawal ban paye, AI ne PDF pattern se naye sawal banane ki koshish bhi ki — DPP nahi bana, purana sawal repeat nahi kiya gaya. Thodi der me ek baar phir Generate dabao, ya kul sawal ${possibleTotal} ya usse kam rakho.`));
           window.scrollTo({ top: 0 });
           setBusy(false); setGenBusy(false); setGenProgress(""); return;
         }

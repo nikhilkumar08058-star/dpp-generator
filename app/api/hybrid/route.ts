@@ -27,6 +27,9 @@ interface HybridBody {
   image?: { mimeType?: string; data?: string };
   images?: { mimeType?: string; data?: string }[]; // PDF ke page photo (batch)
   levels?: Partial<Record<LevelKey, number>>; // refill: kis level kitne
+  needMcq?: number; // DPP ki kami bharna: bilkul itne MCQ chahiye
+  needSubjective?: number; // DPP ki kami bharna: bilkul itne subjective
+  referenceTexts?: string[]; // PDF/bank ke pattern reference sawal
   avoidTexts?: string[]; // bank ke maujooda sawal (rata/duplicate se bacho)
   subTopicNames?: string[]; // teacher ke sub-topic (poora chapter PDF)
 }
@@ -104,6 +107,11 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>): string {
   const total = Object.values(want).reduce((a, b) => a + b, 0);
   const avoid = (body.avoidTexts ?? []).slice(0, 40)
     .map((t, i) => `${i + 1}. ${String(t).slice(0, 160)}`).join("\n");
+  const reference = (body.referenceTexts ?? []).slice(0, 20)
+    .map((t, i) => `${i + 1}. ${String(t).slice(0, 200)}`).join("\n");
+  const typeNeed = body.needMcq != null || body.needSubjective != null
+    ? `\nइस batch में बिल्कुल ${Math.max(0, body.needMcq ?? 0)} MCQ और ${Math.max(0, body.needSubjective ?? 0)} subjective सवाल बनाओ — DPP की कमी भरनी है, आधा-आधा वाला हिसाब इस batch पर नहीं चलेगा।`
+    : "";
   // Prompt Devanagari me hai taaki sawal bhi Devanagari me banein
   // (Roman prompt par model Roman Hindi sawal de raha tha — live test).
   const classLabel = body.className?.trim() || `Class ${body.classNo ?? 10}`;
@@ -124,7 +132,8 @@ ${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
 - moderate: ${want.moderate} सवाल (example के सवाल — लंबाई example जैसी ही, concept हल्का change + angle change — नियम 12)
 - advance: ${want.advance} सवाल (exercise + example को ध्यान में रख कर उनसे बेहतर सवाल, पर उसी class के level में — नियम 12)
 - olympiad: ${want.olympiad} सवाल (exercise + example + Advance तीनों को ध्यान में रख कर उनसे बेहतर, different Olympiad/IIT level सवाल, concept उसी class/chapter का ही — नियम 12)
-हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो। ये सारी शर्तें subjective और MCQ दोनों पर एक जैसी लागू हैं।
+हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो। ये सारी शर्तें subjective और MCQ दोनों पर एक जैसी लागू हैं।${typeNeed}
+${reference ? `\nPDF/bank pattern reference — अध्यापक के दिए PDF से बने ये सवाल pattern की दिशा हैं। इनका type/pattern/level देखकर उसी दिशा में real different सवाल बनाओ (नियम 16-17), copy या सिर्फ digit बदला बिल्कुल नहीं:\n${reference}` : ""}
 
 सख्त नियम:
 1. किताब/photo के सवाल COPY बिल्कुल नहीं। Concept वही, सवाल तुम्हारा अपना नया।

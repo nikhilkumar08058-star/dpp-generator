@@ -148,8 +148,19 @@ export function matchTeachingSubTopic(chapter: Chapter, name: string): SubTopicM
   return { topicId: best.topicId, matchedName: best.matchedName, hasQuestions };
 }
 
-/** Percentage -> sawal ginti, largest remainder. Total bilkul utna hi. */
-export function allocate(total: number, percents: number[]): number[] {
+/**
+ * Percentage -> sawal ginti, largest remainder. Total bilkul utna hi.
+ * minOne=true (Get ka chapter/sub-topic/level hisaab): teacher ne jis
+ * hisse me percentage bhara hai use kam se kam 1 sawal milega — chhota
+ * slice (jaise Basic 10%) 0 par atak kar DPP nahi rokega, hisaab sabse
+ * bade hisse se 1 sawal lekar adjust hoga, total exact rahega.
+ * mins array diya jaye to har hisse ko kam se kam utne sawal milenge
+ * (chapter/sub-topic ko uske andar ke bhare level jitne, taaki andar
+ * ka chhota level slice bhi 0 na pade).
+ * Kul sawal kam-se-kam hisaab se kam hon to ye mumkin nahi, tab purana
+ * hisaab chalega aur screen imaandaar message degi.
+ */
+export function allocate(total: number, percents: number[], minOne: boolean | number[] = false): number[] {
   const exact = percents.map((p) => (Math.max(0, p) / 100) * total);
   const out = exact.map((x) => Math.floor(x));
   let left = total - out.reduce((a, b) => a + b, 0);
@@ -159,5 +170,27 @@ export function allocate(total: number, percents: number[]): number[] {
     .sort((a, b) => b.frac - a.frac || b.p - a.p);
   let k = 0;
   while (left > 0 && order.length) { out[order[k % order.length].i]++; left--; k++; }
+  if (minOne) {
+    const mins = percents.map((p, i) =>
+      p > 0 ? Math.max(1, Array.isArray(minOne) ? Math.floor(minOne[i] ?? 1) : 1) : 0);
+    if (total >= mins.reduce((a, b) => a + b, 0)) {
+      for (let i = 0; i < percents.length; i++) {
+        while (out[i] < mins[i]) {
+          // Donor: jis hisse ko uske exact hisse se sabse zyada mila hai
+          // aur jo apne kam-se-kam hisse se upar hai — wahan se 1 lo.
+          let donor = -1, bestSurplus = -Infinity;
+          for (let j = 0; j < percents.length; j++) {
+            if (out[j] <= mins[j]) continue;
+            const surplus = out[j] - exact[j];
+            if (surplus > bestSurplus || (surplus === bestSurplus && donor >= 0 && out[j] > out[donor])) {
+              donor = j; bestSurplus = surplus;
+            }
+          }
+          if (donor < 0) break;
+          out[donor]--; out[i]++;
+        }
+      }
+    }
+  }
   return out;
 }
