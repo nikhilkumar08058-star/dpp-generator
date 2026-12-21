@@ -47,13 +47,21 @@ export const formatPaperDate = (d?: string): string => {
 const PAGE_W = 794; // A4 at 96dpi
 const PAGE_H = 1123;
 const PAD = 52; // dayein-baayein kinara
-// Header upar (Manish 21 Dec printed photo): upar ka kinara pehle
-// 52px tha, header bahut neeche aata tha aur paper ki jagah kha
-// raha tha. Ab upar sirf 28px (~7.4mm) — printer kaate bhi nahi,
-// header upar bhi aa jaye. Neeche footer ke liye 44px.
-const PAD_TOP = 28;
-const PAD_BOTTOM = 44;
-const CONTENT_H = PAGE_H - PAD_TOP - PAD_BOTTOM;
+// Header/footer margin minimum (Manish 21 Dec): upar aur neeche
+// sirf 20px (~5.3mm) — aam printer ke kate hue kinare se bahar
+// safe, par page me zyada se zyada sawal fit hon. Footer neeche se
+// 20px par rahega; uske liye kul 40px jagah (20 kinara + ~14
+// footer + 6 saaf gap) chhod kar sawal wahi tak bhare jayenge.
+const PAD_TOP = 20;
+const PAD_BOTTOM = 20;
+const FOOTER_BOTTOM = 20;
+const FOOTER_SPACE = 40;
+const PAGE_CONTENT_LIMIT = PAGE_H - PAD_TOP - FOOTER_SPACE;
+export const PAPER_MARGINS = {
+  top: PAD_TOP, bottom: PAD_BOTTOM,
+  footerBottom: FOOTER_BOTTOM, footerSpace: FOOTER_SPACE,
+  contentLimit: PAGE_CONTENT_LIMIT,
+} as const;
 
 // Hindi medium me Roman/English shabd nahi (Manish 21 Dec printed
 // photo: "19 cm bhuja wale ghan ka kul prishth kshetraphal
@@ -170,11 +178,11 @@ export const footerName = (opts: PaperOptions = {}): string =>
 function footerHtml(pageNo: number, answerKey: boolean, opts: PaperOptions = {}): string {
   // Answer Key plain paper (Manish 20 Dec): koi branding/footer nahi,
   // sirf halka page number.
-  if (answerKey) return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:18px;text-align:right;font-size:11px;color:#888;">${pageNo}</div>`;
+  if (answerKey) return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:${FOOTER_BOTTOM}px;text-align:right;font-size:11px;color:#888;">${pageNo}</div>`;
   const label = esc(footerName(opts));
   // Halka par fresh/clear (Manish 21 Dec): rgba wala halka rang print
   // me ghis/chhitra lagta tha — ab pakka halka rang, safed par saaf.
-  return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:18px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:#8fa5c4;font-weight:400;">
+  return `<div style="position:absolute;left:${PAD}px;right:${PAD}px;bottom:${FOOTER_BOTTOM}px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:#8fa5c4;font-weight:400;">
     <span style="flex:1;"></span><span>${label}</span><span style="flex:1;text-align:right;">Page ${pageNo}</span></div>`;
 }
 // Header ki jaankari ek jagah tay (Manish 20 Dec 17:49): badi line me
@@ -231,7 +239,7 @@ export const answerText = (q: Question): string => {
   return q.type === "mcq" && idx >= 0 ? `(${"abcd"[idx]})` : q.answer;
 };
 const AK_CONTENT_W = PAGE_W - PAD * 2; // 690px
-const AK_AVAILABLE_H = CONTENT_H - 36 - 76; // footer + pehchan line ke baad
+const AK_AVAILABLE_H = PAGE_CONTENT_LIMIT - 52; // footer + pehchan line ke baad
 function estimateAnswerKeyHeight(questions: Question[], layout: AnswerKeyLayout): number {
   const colGap = 20;
   const colW = (AK_CONTENT_W - colGap * (layout.columns - 1)) / layout.columns;
@@ -424,7 +432,7 @@ async function buildOnce(args: {
 
     // 6px safety buffer: rounding/font ka chhota farak page ko A4 se
     // lamba na kare, warna aakhiri sawal kat/stretch hoga.
-    const limit = CONTENT_H - 6 - 36; // neeche halke footer ki jagah
+    const limit = PAGE_CONTENT_LIMIT; // footer ke liye minimum safe jagah
     // Teacher ne page ginti set ki hai to font/spacing ke kai hisaab
     // naap kar bilkul utne page wala chuno (padhne layak font 11px se
     // neeche kabhi nahi). Answer Key ki page ginti isse alag hai.
@@ -489,7 +497,7 @@ async function buildOnce(args: {
       pages.forEach((pg, p) => {
         const contentH = (p === 0 ? headerH : 0)
           + pg.reduce((sum, qi) => sum + (heights[qi + 1] ?? 60), 0);
-        effective += Math.max(1, Math.ceil((contentH + PAD * 2) / PAGE_H));
+        effective += Math.max(1, Math.ceil((contentH + PAD_TOP + FOOTER_SPACE) / PAGE_H));
       });
       return { layout, heights, headerH, pages, effective };
     };

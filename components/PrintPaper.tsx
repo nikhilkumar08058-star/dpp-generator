@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { mathSegments } from "@/lib/mathText";
-import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, watermarkText, WATERMARK_STYLE, type PaperOptions } from "@/lib/pdf";
+import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, PAPER_MARGINS, watermarkText, WATERMARK_STYLE, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
 // chapter ek baar bada, watermark me halka institute naam.
@@ -49,7 +49,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
     const layout = answerKeyLayout(questions);
     const rows = Math.ceil(questions.length / layout.columns);
     return (
-      <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6">
+      <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6" style={{ paddingTop: PAPER_MARGINS.top, paddingBottom: PAPER_MARGINS.bottom }}>
         <div style={{ fontSize: 16, fontWeight: 700, color: "#000" }}>{answerKeyHeading(title, options)}</div>
         <div style={{ height: 1, background: "#999", margin: "8px 0 14px" }} />
         <div style={{ display: "flex", gap: 20, fontSize: layout.font, lineHeight: 1.35 }}>
@@ -67,7 +67,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
     );
   }
   return (
-    <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6">
+    <div className="print-paper print-area relative mx-auto max-w-3xl rounded-xl border bg-white p-6" style={{ paddingTop: PAPER_MARGINS.top, paddingBottom: PAPER_MARGINS.bottom }}>
       {/* Watermark: institute naam ka text, ekdum halka (logo nahi). */}
       <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
         <div style={{ transform: "rotate(-30deg)", fontSize: WATERMARK_STYLE.fontSize, fontWeight: WATERMARK_STYLE.fontWeight, letterSpacing: WATERMARK_STYLE.letterSpacing, color: WATERMARK_STYLE.color, whiteSpace: "nowrap" }}>
@@ -120,7 +120,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
           )}
         </div>
       ))}
-      <div style={{ marginTop: 28, textAlign: "center", fontSize: 11, letterSpacing: 1.5,
+      <div style={{ marginTop: 12, textAlign: "center", fontSize: 11, letterSpacing: 1.5,
         color: "#8fa5c4", fontWeight: 400 }}>
         {footerName(options)} &nbsp;·&nbsp; Page 1
       </div>

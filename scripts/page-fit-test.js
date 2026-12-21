@@ -25,7 +25,7 @@ const longQ = (i) => i % 2 === 0
       answer: '12 second' };
 const questions = Array.from({ length: 30 }, (_, i) => longQ(i));
 
-const PAGE_H = 1123, PAD = 52, limit = PAGE_H - PAD * 2 - 6 - 36;
+const PAGE_H = 1123, PAD = 52, PAD_TOP = 20, FOOTER_SPACE = 40, limit = PAGE_H - PAD_TOP - FOOTER_SPACE;
 const headerH = (hs) => { const m = P.headerMetrics({ ...opts, headerScale: hs });
   return Math.max(m.logo, m.nameSize * m.nameLineHeight + m.namePadTop + m.namePadBottom) + m.prominentMargin + m.prominentSize * 1.25
     + m.smallMargin + m.smallSize * 1.2 + m.ruleMarginTop + 1 + m.ruleMarginBottom; };
@@ -55,7 +55,7 @@ const tryLayout = (font, lh, gap, hs) => {
   let effective = 0;
   pages.forEach((pg, p) => {
     const cH = (p === 0 ? headerH(hs) : 0) + pg.reduce((s, qi) => s + heights[qi], 0);
-    effective += Math.max(1, Math.ceil((cH + PAD * 2) / PAGE_H));
+    effective += Math.max(1, Math.ceil((cH + PAD_TOP + FOOTER_SPACE) / PAGE_H));
   });
   return { font, lh, gap, headerScale: hs, effective, pages: pages.length };
 };
@@ -81,8 +81,10 @@ const choose = (target) =>
 const three = choose(3);
 console.log(JSON.stringify({ candidates: cands.length, contentMeasures: contentCache.size,
   hisaabMs: ms, minPages, maxPages, three }, null, 1));
-// 30 lambe sawal: 2 page me nahi (min 3), 3 page exact banta hai.
-assert.strictEqual(minPages, 3, `minPages=${minPages}, 3 hona chahiye`);
+// Header/footer margin minimum hone se page me jagah badhi:
+// 30 lambe sawal ab hisaab me 2 page tak fit, 3 page bhi exact.
+assert.strictEqual(minPages, 2, `minPages=${minPages}, 2 hona chahiye`);
+assert.ok(choose(2), 'page 2 exact fit mila');
 assert.ok(three, 'page 3 exact fit mila');
 assert.strictEqual(three.effective, 3);
 assert.strictEqual(three.pages, 3);
@@ -104,4 +106,4 @@ assert.ok(pdfSrc.includes('noRetry'), 'page-fit error par dobara hisaab nahi');
 assert.ok(pdfSrc.includes('pageFitPages'), 'sahi page ginti error ke saath');
 assert.ok(pageSrc.includes('latestGetPages'), 'taaza Get page command lagega');
 assert.ok(pageSrc.includes('Yahi DPP ${'), 'sahi page wala button');
-console.log('page-fit-test: sab pass — 30 sawal page 3 exact, header sikuda, hisaab tez');
+console.log('page-fit-test: sab pass — margin minimum, 30 sawal page 2/3 exact, header sikuda, hisaab tez');

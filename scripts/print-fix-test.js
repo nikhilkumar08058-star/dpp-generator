@@ -29,7 +29,11 @@ assert.ok(html.includes('भुजा वाले घन'), 'Devanagari sawal g
 
 // Source jaanch: header upar + PNG + pakke halke rang.
 const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'pdf.ts'), 'utf8');
-assert.ok(src.includes('const PAD_TOP = 28'), 'header upar wala kinara nahi');
+assert.ok(src.includes('const PAD_TOP = 20'), 'header minimum upar kinara nahi');
+assert.ok(src.includes('const PAD_BOTTOM = 20'), 'footer minimum neeche kinara nahi');
+assert.ok(src.includes('const FOOTER_BOTTOM = 20'), 'footer printer-safe kinara nahi');
+assert.strictEqual(P.PAPER_MARGINS.contentLimit, 1063, 'page me sawal ki jagah kam hai');
+assert.ok(src.includes('const limit = PAGE_CONTENT_LIMIT'), 'sawal footer tak nahi bhare');
 assert.ok(src.includes('image/png'), 'PDF PNG nahi — JPEG background aayega');
 assert.ok(!src.includes('image/jpeg'), 'JPEG reh gaya');
 assert.ok(src.includes('#8fa5c4'), 'footer pakka halka rang nahi');
@@ -41,6 +45,8 @@ assert.ok(!src.includes('font-weight:900') && !src.includes('#dde6f2'),
   'mota/bhaari watermark reh gaya');
 const pp = fs.readFileSync(path.join(__dirname, '..', 'components', 'PrintPaper.tsx'), 'utf8');
 assert.ok(pp.includes('WATERMARK_STYLE'), 'preview watermark wahi halka roop nahi');
+assert.ok(pp.includes('PAPER_MARGINS.top') && pp.includes('PAPER_MARGINS.bottom'),
+  'preview margin PDF jaisa minimum nahi');
 assert.ok(!src.includes('rgba(30,64,120,0.055)'), 'ghis wala watermark rang reh gaya');
 
 console.log('print-fix-test: sab pass');

@@ -52,7 +52,7 @@ const longAvail = 690 - 2 * (longM.logo + longM.gap) - 12;
 assert.ok('Shri Ram Coaching Institute Akbarnagar Bhagalpur'.length
   * (longM.nameSize * 0.66 + 0.5) <= longAvail || longM.nameSize === 15);
 
-const PAGE_H = 1123, PAD = 52, limit = PAGE_H - PAD * 2 - 6 - 36;
+const PAGE_H = 1123, PAD = 52, PAD_TOP = 20, FOOTER_SPACE = 40, limit = PAGE_H - PAD_TOP - FOOTER_SPACE;
 const headerH = (hs) => { const m = P.headerMetrics({ ...opts, headerScale: hs });
   return Math.max(m.logo, m.nameSize * m.nameLineHeight + m.namePadTop + m.namePadBottom) + m.prominentMargin + m.prominentSize * 1.25
     + m.smallMargin + m.smallSize * 1.2 + m.ruleMarginTop + 1 + m.ruleMarginBottom; };
@@ -72,7 +72,7 @@ const tryLayout = (font, lh, gap, hs) => {
   let effective = 0;
   pages.forEach((pg, p) => {
     const contentH = (p === 0 ? headerH(hs) : 0) + pg.reduce((s, qi) => s + heights[qi], 0);
-    effective += Math.max(1, Math.ceil((contentH + PAD * 2) / PAGE_H));
+    effective += Math.max(1, Math.ceil((contentH + PAD_TOP + FOOTER_SPACE) / PAGE_H));
   });
   return { font, lh, gap, headerScale: hs, headerH: Math.round(headerH(hs)), effective, firstPageCount: pages[0].length };
 };
@@ -113,7 +113,7 @@ const py = `
 import json, sys
 from PIL import Image, ImageDraw, ImageFont
 d = json.load(open(sys.argv[1])); hm = d['hm']
-W,H,PAD = 794,1123,52
+W,H,PAD,PAD_TOP = 794,1123,52,20
 img = Image.new('RGB',(W,H),'white'); dr = ImageDraw.Draw(img,'RGBA')
 B='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'; R='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 def font(sz,bold=False): return ImageFont.truetype(B if bold else R, int(round(sz)))
@@ -124,7 +124,7 @@ img.paste(Image.alpha_composite(img.convert('RGBA'), Image.new('RGBA',(W,H),(0,0
 rot = wm.rotate(30,expand=True)
 img.paste(rot,((W-rot.width)//2,(H-rot.height)//2),rot)
 dr = ImageDraw.Draw(img,'RGBA')
-y = PAD
+y = PAD_TOP
 name='Study Point Akbarnagar'; nf=font(hm['nameSize'],True)
 nw = dr.textlength(name,font=nf); nx = (W-nw)/2  # naam BILKUL centre
 logo = Image.open('/home/hatch/workspace/coaching/study-point-logo-cropped.png').convert('RGBA')
@@ -148,8 +148,8 @@ for i,q in enumerate(d['questions']):
         dr.text((PAD+28,y),'   '.join(f"({chr(97+j)}) {o}" for j,o in enumerate(q['o'])),font=qf,fill=(0,0,0))
         y += d['font']*d['lh'] + 4
     y += d['gap']
-dr.text((W/2,H-36),'Study Point Akbarnagar',font=font(11),fill=(30,64,120,56),anchor='ma')
-dr.text((W-PAD,H-36),'Page 1',font=font(11),fill=(30,64,120,56),anchor='ra')
+dr.text((W/2,H-34),'Study Point Akbarnagar',font=font(11),fill=(30,64,120,56),anchor='ma')
+dr.text((W-PAD,H-34),'Page 1',font=font(11),fill=(30,64,120,56),anchor='ra')
 img.save(sys.argv[2])
 print('sample centre name x', nx, 'name width', nw, 'page centre', W/2)
 `;
