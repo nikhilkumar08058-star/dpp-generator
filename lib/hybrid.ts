@@ -200,10 +200,10 @@ export function savePhotoRecord(rec: PhotoRecord) {
     localStorage.setItem(RECORD_KEY, JSON.stringify(list.slice(-60)));
   } catch { /* quota — record na bache to bhi DPP chalega */ }
 }
-export function touchRefillTry(recId: string, level: LevelKey) {
+export function touchRefillTry(recId: string, level: LevelKey, at: number = Date.now()) {
   try {
     const list = loadPhotoRecords().map((r) => r.id === recId
-      ? { ...r, lastRefillTry: { ...(r.lastRefillTry ?? {}), [level]: Date.now() } } : r);
+      ? { ...r, lastRefillTry: { ...(r.lastRefillTry ?? {}), [level]: at } } : r);
     localStorage.setItem(RECORD_KEY, JSON.stringify(list));
   } catch { /* ignore */ }
 }

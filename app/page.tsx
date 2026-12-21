@@ -1088,6 +1088,10 @@ export default function Home() {
       const added = data?.ok ? addHybridDrafts(drafts, meta, rec.classNo,
         rec.chapterName, rec.subTopicName) : [];
       if (!added.length) {
+        // Fail par 6 ghante ka intezaar zyada hai (21 Dec: Google 503
+        // "high demand" par refill atka raha) — 1 ghante me dobara try.
+        for (const lv of Object.keys(want) as LevelKey[])
+          touchRefillTry(rec.id, lv, Date.now() - 5 * 3600 * 1000);
         // AI na kar paya — team tak khabar, user ko rukawat nahi.
         try {
           const fb = await import("@/lib/feedback");

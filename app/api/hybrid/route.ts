@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { cleanDraft, HYBRID_ANGLES, type AiDraft } from "@/lib/hybrid";
 import type { LevelKey } from "@/lib/getPlan";
 
+// AI banana + check + 503 par dobara try — 2 minute se zyada lag sakta hai.
+export const maxDuration = 300;
+
 // Hybrid model server hissa (Manish order 20 Dec 2026):
 // Teaching photo -> AI photo padhe -> sab level ke apne naye sawal banaye
 // (book copy nahi, digit-badla rata nahi, har sawal ka angle alag) ->
@@ -50,7 +53,12 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
   const parts: Record<string, unknown>[] = [{ text: prompt }];
   for (const im of Array.isArray(image) ? image : image ? [image] : [])
     parts.push({ inlineData: { mimeType: im.mimeType, data: im.data } });
-  for (const model of models) {
+  // 21 Dec 14:58 IST: chaaro model ek saath 503 "high demand" de rahe
+  // the aur refill fail ho gaya. 503/429 asthayi (temporary) hai — thoda
+  // ruk kar poori model list ek baar aur try karo, turant haar mat mano.
+  for (let round = 0; round < 2; round++) {
+    let transient = false;
+    for (const model of models) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -65,6 +73,7 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
             },
           }) });
       if (!res.ok) {
+        if (res.status === 503 || res.status === 429) transient = true;
         console.error(`[hybrid] Gemini ${model} HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
         continue;
       }
@@ -81,6 +90,10 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
     } catch (err) {
       console.error(`[hybrid] Gemini ${model} fail:`, err instanceof Error ? err.message : String(err));
     }
+    }
+    if (!transient || round === 1) break;
+    console.error("[hybrid] sab model asthayi fail (503/429) — 20s ruk kar dobara try");
+    await new Promise((r) => setTimeout(r, 20000));
   }
   return null;
 }
