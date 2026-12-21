@@ -21,6 +21,7 @@ import { STANDARD_CLASSES, classDisplayName, createCustomClass,
   customClassNameError, deleteCustomClass, isCustomClassId,
   loadCustomClasses, type CustomClass } from "@/lib/customClasses";
 import { mcqFirst, rotateDirections } from "@/lib/direction";
+import { hasNearDuplicate } from "@/lib/duplicates";
 import { questionOptionsOk } from "@/lib/mcqOptions";
 import { mathPlain } from "@/lib/mathText";
 import dynamic from "next/dynamic";
@@ -547,7 +548,7 @@ export default function Home() {
       : useRevisionMix ? Math.round(safeCount * 0.2) : 0; // 6 of 30
     const mainCount = safeCount - revisionCount;
     try {
-      const fetchGen = async (chIds: string[], count: number, bank: Question[], tIds?: string[]) => {
+      const fetchGen = async (chIds: string[], count: number, bank: Question[], tIds?: string[], sameDpp: Question[] = []) => {
         // Timeout + ek auto-retry: phone network atke to DPP chupchaap
         // fail na ho, ya to bane ya saaf error mile.
         let lastErr: unknown = null;
@@ -563,7 +564,10 @@ export default function Home() {
                   mcqCount: Math.min(count, Math.round((effConfig.mcqCount ?? 0) * count / Math.max(1, safeCount))) },
               // Slim bank: duplicate check needs only these fields. Sending the
               // whole year bank (answers/solutions) made Generate slow on phone.
-              bank: bank.map((q) => ({ id: q.id, textHi: q.textHi, topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) }) });
+              bank: bank.map((q) => ({ id: q.id, textHi: q.textHi, topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })),
+              // Isi DPP ke pehle hisse ke sawal: copy-paste pattern
+              // dusre hisse me kabhi nahi aayega.
+              sameDppQuestions: sameDpp.map((q) => ({ textHi: q.textHi })) }) });
             clearTimeout(timer);
             if (!res.ok) throw new Error(`Server jawab nahi de raha (${res.status})`);
             return await res.json();
@@ -578,7 +582,8 @@ export default function Home() {
       let message: string = data.message ?? "";
       if (revisionCount > 0) {
         // Revision mix: previous chapters, new numbers, never repeat.
-        const rev = await fetchGen(use5050 ? completedOthers : previousChapters, revisionCount, [...sessionBank(), ...fresh]);
+        const rev = await fetchGen(use5050 ? completedOthers : previousChapters, revisionCount, [...sessionBank(), ...fresh], undefined,
+          fresh.filter((q) => q.status === "approved"));
         fresh = [...fresh, ...(rev.questions ?? [])];
         message += use5050
           ? L(` 50-50 mix: ${safeCount - revisionCount} current + ${revisionCount} completed-topic questions.`,
@@ -990,6 +995,27 @@ export default function Home() {
       // session me use nahi hue, wahi pehle aayein. Baaki template se.
       const usedThisSession = new Set(sessionBank().map((q) => q.id));
       const pickedIds = new Set<string>();
+      // Bank/AI sawal chunte samay bhi pakka niyam: ek pattern ek DPP
+      // me ek hi baar. Sirf jagah/number badla copy-paste joda (sawal
+      // 39-40 jaisa) bank me pehle se pada ho tab bhi saath nahi aayega.
+      const pickFromBank = (pool: Question[], mcqWant: number, count: number,
+        already: Question[]): Question[] => {
+        const chosen: Question[] = [];
+        const take = (wantMcq: boolean, n: number) => {
+          for (const q of pool) {
+            if (chosen.filter((c) => (c.type === "mcq") === wantMcq).length >= n) break;
+            if ((q.type === "mcq") !== wantMcq) continue;
+            if (chosen.some((c) => c.id === q.id)) continue;
+            if (hasNearDuplicate(q.textHi, [...fresh, ...already, ...chosen])) continue;
+            chosen.push(q);
+          }
+        };
+        take(true, Math.min(count, mcqWant));
+        // Subjective hisaab se zyada mat lo — MCQ kam pade to baaki
+        // template se MCQ banege, kul hisaab teacher ka command hai.
+        take(false, count - Math.min(count, mcqWant));
+        return chosen.slice(0, count);
+      };
       for (let i = 0; i < flat.length; i++) {
         const { seg, sub, lv } = flat[i];
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
@@ -1017,10 +1043,7 @@ export default function Home() {
         }
         // MCQ hisaab pehle bank se, phir subjective — kul hisaab pakka.
         const mcqWant = Math.min(lv.count, mcqAlloc[i]);
-        let fromBank = [
-          ...bankPool.filter((q) => q.type === "mcq").slice(0, mcqWant),
-          ...bankPool.filter((q) => q.type !== "mcq").slice(0, lv.count - mcqWant),
-        ].slice(0, lv.count);
+        let fromBank = pickFromBank(bankPool, mcqWant, lv.count, []);
         // Sub-topic ka seedha template na mile to pehle usi sub-topic ke
         // photo sawal (upar), phir usi chapter ke bank sawal — DPP atke nahi.
         if (fromBank.length < lv.count && sub?.topicId.startsWith("chapter-fallback:")) {
@@ -1033,9 +1056,8 @@ export default function Home() {
               || normName(q.hybridChapterName ?? "") === normName(seg.chapterName)));
           const mcqHave = fromBank.filter((q) => q.type === "mcq").length;
           fromBank = [...fromBank,
-            ...chapterPool.filter((q) => q.type === "mcq").slice(0, Math.max(0, mcqWant - mcqHave)),
-            ...chapterPool.filter((q) => q.type !== "mcq")
-              .slice(0, lv.count - fromBank.length - Math.max(0, mcqWant - mcqHave)),
+            ...pickFromBank(chapterPool, Math.max(0, mcqWant - mcqHave),
+              lv.count - fromBank.length, fromBank),
           ].slice(0, lv.count);
         }
         // Bank me ek prakar kam ho to dusra prakar zyada mat lo —
@@ -1058,7 +1080,10 @@ export default function Home() {
             config: { ...effConfig, count: need, mcqCount: Math.min(need, Math.max(0, needMcq)),
               distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
             bank: [...sessionBank(), ...fresh, ...fromBank].map((q) => ({ id: q.id, textHi: q.textHi,
-              topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })) });
+              topicId: q.topicId, fingerprint: q.fingerprint, structuralKey: q.structuralKey })),
+            // Isi DPP ke pehle hisso + bank sawal: template hisse me
+            // inka copy-paste pattern kabhi nahi aayega.
+            sameDppQuestions: [...fresh, ...fromBank].map((q) => ({ textHi: q.textHi })) });
           let data: { questions?: Question[] } | null = null;
           let lastErr: unknown = null;
           for (let attempt = 0; attempt < 2 && !data; attempt++) {
@@ -1220,7 +1245,9 @@ export default function Home() {
           || q.topicId === old.topicId
           || (old.hybridSubTopicName && q.hybridSubTopicName === old.hybridSubTopicName))
         && (q.chapterId === old.chapterId
-          || (old.hybridChapterName && q.hybridChapterName === old.hybridChapterName)))
+          || (old.hybridChapterName && q.hybridChapterName === old.hybridChapterName))
+        // Badla sawal DPP ke baaki sawalo ka copy-paste na ho.
+        && !hasNearDuplicate(q.textHi, questions.filter((_, i) => i !== idx)))
         .sort((a, b) => Math.abs(a.difficulty - old.difficulty)
           - Math.abs(b.difficulty - old.difficulty));
       let fresh: Question | undefined = pool[0];
@@ -1235,7 +1262,9 @@ export default function Home() {
                 ? { distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[old.hybridLevel]] } : {}) },
             bank: [...sessionBank(), ...questions].map((q) => ({ id: q.id,
               textHi: q.textHi, topicId: q.topicId, fingerprint: q.fingerprint,
-              structuralKey: q.structuralKey })) }) });
+              structuralKey: q.structuralKey })),
+            sameDppQuestions: questions.filter((_, i) => i !== idx)
+              .map((q) => ({ textHi: q.textHi })) }) });
         const data = res.ok ? await res.json() : null;
         fresh = (data?.questions ?? []).find((q: Question) =>
           q.status === "approved" && q.type === old.type && !inDpp.has(q.id));

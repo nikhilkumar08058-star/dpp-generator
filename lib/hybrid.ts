@@ -4,7 +4,7 @@
 // concept wahi, har sawal ka angle alag), alag check pass ho tabhi bank
 // me jude. AI fail/limit ho to photo feedback se team tak jaati hi hai,
 // DPP bank se banta rehta hai — user kabhi ruke nahi.
-import { fingerprint, semanticSimilarity, structuralKey } from "./duplicates";
+import { fingerprint, hasNearDuplicate, patternKey, semanticSimilarity, structuralKey } from "./duplicates";
 import { DIRECTIONS, type Direction } from "./direction";
 import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
@@ -123,12 +123,19 @@ export function isRataOrDuplicate(
 ): boolean {
   const fp = fingerprint(d.textHi);
   const sk = structuralKey(d.textHi, topicId);
+  const pk = patternKey(d.textHi);
   for (const q of pool) {
     if (q.fingerprint === fp) return true;
     // Same shape = wahi sawal, sirf digit/naam badla — rata, reject.
     if (q.structuralKey === sk) return true;
+    // Jagah/naam/number/hidayat badla copy-paste bhi rata hai, sub-topic
+    // alag ho tab bhi (Manish 21 Dec, sawal 39-40). Purane bank ke
+    // stored key par bharosa nahi — text se pattern dobara ginna hai.
+    if (patternKey(q.textHi) === pk) return true;
     if (q.topicId === topicId && semanticSimilarity(d.textHi, q.textHi) >= 0.88) return true;
   }
+  // Chhota shabd-badlav wala copy-paste bhi bank me nahi ghusega.
+  if (hasNearDuplicate(d.textHi, pool)) return true;
   return false;
 }
 

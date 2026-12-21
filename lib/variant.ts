@@ -106,9 +106,29 @@ const estimateFirst: Transform = (d) => ({
 });
 
 const unitChange: Transform = (d) => {
-  const m = d.answer.trim().match(/^(-?\d+(?:\.\d+)?)\s*(.+)$/);
+  const m = d.answer.trim().match(/^(-?\d+(?:\.\d+)?)\s*(.*)$/);
   if (!m) return null;
-  const conv = UNIT_CONVERT.find((u) => u.re.test(m[2]));
+  let conv = m[2] ? UNIT_CONVERT.find((u) => u.re.test(m[2])) : undefined;
+  if (!conv && !m[2]) {
+    // Jawab sirf sankhya hai par sawal me ikayi hai (jaise ghana ka
+    // kshetraphal): aayam pehchan kar ikayi badlo — kshetraphal
+    // varg-ikayi, aayatan ghan-ikayi, baaki lambai.
+    const q = d.textHi;
+    const isCm = /सेमी|cm/.test(q), isM = /मीटर|metre|meter/.test(q);
+    if (!isCm && !isM) return null;
+    if (/क्षेत्रफल|area/i.test(q))
+      conv = isCm
+        ? { re: /सेमी/, hi: "वर्ग सेमी", en: "cm²", factor: 1 / 10000, labelHi: "वर्ग मीटर", labelEn: "m²" }
+        : { re: /मीटर/, hi: "वर्ग मीटर", en: "m²", factor: 10000, labelHi: "वर्ग सेमी", labelEn: "cm²" };
+    else if (/आयतन|volume/i.test(q))
+      conv = isCm
+        ? { re: /सेमी/, hi: "घन सेमी", en: "cm³", factor: 1 / 1000, labelHi: "लीटर", labelEn: "litres" }
+        : { re: /मीटर/, hi: "घन मीटर", en: "m³", factor: 1000, labelHi: "लीटर", labelEn: "litres" };
+    else
+      conv = isCm
+        ? { re: /सेमी/, hi: "सेमी", en: "cm", factor: 1 / 100, labelHi: "मीटर", labelEn: "metres" }
+        : { re: /मीटर/, hi: "मीटर", en: "metres", factor: 100, labelHi: "सेमी", labelEn: "cm" };
+  }
   if (!conv) return null;
   const converted = fmtN(Number(m[1]) * conv.factor);
   return {
@@ -142,7 +162,7 @@ const whyPart: Transform = (d) => {
 
 const tableCard: Transform = (d) => {
   const nums = [...new Set(d.textHi.match(/-?\d+(?:\.\d+)?/g) ?? [])].slice(0, 6);
-  if (nums.length < 2) return null;
+  if (nums.length < 1) return null;
   const rowsHi = nums.map((n, i) => `दी गई संख्या ${i + 1} | ${n}`).join("\n");
   const rowsEn = nums.map((n, i) => `Given number ${i + 1} | ${n}`).join("\n");
   return {
@@ -165,10 +185,63 @@ const conditionAdd: Transform = (d) => {
   };
 };
 
+// Chhote chapter (Class 3-9, 2-3 template) me 40 sawal bhi copy-paste
+// bina banein, isliye aur soch-wale angle: har ek me sochne ka kaam
+// alag hai, jawab wahi pakka rehta hai (Manish 21 Dec: ek pattern ek
+// DPP me ek baar, dusra sawal alag angle ka).
+const infoSort: Transform = (d) => ({
+  ...d, direction: "two-concept",
+  textHi: `पहले जानकारी छाँटिए: सवाल में क्या-क्या दिया है और क्या निकालना है — दोनों अलग-अलग लिखिए। फिर सवाल हल कीजिए।\nसवाल: ${d.textHi}`,
+  textEn: `First sort the information: write separately what is given and what is to be found. Then solve the question.\nQuestion: ${d.textEn}`,
+  solutionHi: `दी गई जानकारी और निकालने वाली चीज़ अलग करने से तरीका साफ़ दिखता है। ${d.solutionHi}`,
+  solutionEn: `Separating the given information from what is to be found makes the method clear. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
+});
+
+const methodChoice: Transform = (d) => ({
+  ...d, direction: "statement",
+  textHi: `सही तरीका चुनिए: (क) पहले शर्त पहचानकर सही नियम लगाना (ख) बिना सोचे सारी संख्याएँ जोड़ देना (ग) सिर्फ़ अंदाज़ा लिख देना। सही तरीका चुनकर कारण सहित सवाल हल कीजिए।\nसवाल: ${d.textHi}`,
+  textEn: `Choose the right method: (a) identify the condition and apply the correct rule (b) add all the numbers without thinking (c) write only a guess. Choose with a reason and solve.\nQuestion: ${d.textEn}`,
+  solutionHi: `सही तरीका (क) है — पहले शर्त, फिर नियम। ${d.solutionHi}`,
+  solutionEn: `The right method is (a) — condition first, then the rule. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
+});
+
+const ownExample: Transform = (d) => ({
+  ...d, direction: "pattern",
+  textHi: `${d.textHi}\nइसके बाद इसी नियम से अपना एक नया उदाहरण बनाइए (संख्या बदलकर नहीं, स्थिति बदलकर) और उसे भी हल करके दिखाइए कि नियम वही रहता है।`,
+  textEn: `${d.textEn}\nAfter this, make your own new example using the same rule (change the situation, not just the number) and solve it to show the rule stays the same.`,
+  solutionHi: `${d.solutionHi} अपना उदाहरण बनाते समय स्थिति बदलिए, नियम वही रखिए — तभी पता चलेगा कि नियम सच में समझ आया।`,
+  solutionEn: `${d.solutionEn ?? `The answer is ${d.answer}.`} In your own example change the situation and keep the rule — that shows the rule is truly understood.`,
+});
+
+const unitReason: Transform = (d) => ({
+  ...d, direction: "two-concept",
+  textHi: `${d.textHi}\nसाथ में यह भी लिखिए: उत्तर किस इकाई में आएगा (या बिना इकाई के सिर्फ़ संख्या होगा) और क्यों — इकाई गलत लिखने से उत्तर क्यों गलत माना जाएगा?`,
+  textEn: `${d.textEn}\nAlso write: in which unit will the answer come (or is it a plain number), and why — why would a wrong unit make the answer wrong?`,
+  solutionHi: `${d.solutionHi} इकाई सवाल की माँग से तय होती है — लंबाई, क्षेत्रफल, आयतन और गिनती की इकाई अलग-अलग होती है।`,
+  solutionEn: `${d.solutionEn ?? `The answer is ${d.answer}.`} The unit is decided by what the question asks — length, area, volume and count have different units.`,
+});
+
+const planFirst: Transform = (d) => ({
+  ...d, direction: "direct",
+  textHi: `पहले दो कदम की योजना लिखिए: पहला कदम क्या होगा, दूसरा कदम क्या होगा। फिर उसी योजना से सवाल हल कीजिए।\nसवाल: ${d.textHi}`,
+  textEn: `First write a two-step plan: what will the first step be, what will the second step be. Then solve using that plan.\nQuestion: ${d.textEn}`,
+  solutionHi: `योजना पहले बनाने से हिसाब बीच में नहीं भटकता। ${d.solutionHi}`,
+  solutionEn: `Making the plan first keeps the calculation on track. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
+});
+
+const wrongMethod: Transform = (d) => ({
+  ...d, direction: "mistake",
+  textHi: `गलती पकड़िए: एक विद्यार्थी ने शर्त पढ़े बिना सीधा हिसाब शुरू कर दिया। ऐसी गलती से उत्तर कहाँ बिगड़ सकता है — बताइए, फिर सही तरीके से सवाल हल कीजिए।\nसवाल: ${d.textHi}`,
+  textEn: `Spot the mistake: a student started calculating directly without reading the condition. Where can such a mistake spoil the answer — explain, then solve correctly.\nQuestion: ${d.textEn}`,
+  solutionHi: `शर्त पढ़े बिना हिसाब करने से गलत नियम लग सकता है। ${d.solutionHi}`,
+  solutionEn: `Calculating without reading the condition can apply the wrong rule. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
+});
+
 // Rotation order: har baar agli direction, taaki lagatar variant bhi alag lage.
 const TRANSFORMS: Transform[] = [
   statementVerify, estimateFirst, mistakeClaim, reverseCheck,
   unitChange, tableCard, whyPart, conditionAdd,
+  infoSort, methodChoice, ownExample, unitReason, planFirst, wrongMethod,
 ];
 
 /**

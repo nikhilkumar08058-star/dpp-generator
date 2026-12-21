@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { generateQuestions } from "@/lib/generator";
 import { generateWithGemini, geminiPrompt } from "@/lib/gemini";
 import { validateQuestion } from "@/lib/validation";
-import { fingerprint, structuralKey } from "@/lib/duplicates";
+import { fingerprint, hasNearDuplicate, structuralKey } from "@/lib/duplicates";
 import { chapterById, topicById } from "@/lib/syllabus";
 import { DEFAULT_CONFIG, type Question } from "@/lib/types";
 
@@ -13,9 +13,15 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const config = { ...DEFAULT_CONFIG, ...(body.config ?? {}) };
   const bank: Question[] = Array.isArray(body.bank) ? body.bank : [];
+  // Isi DPP me pehle se chune sawal — inke saath copy-paste pattern
+  // kabhi nahi aayega (ek pattern ek DPP me ek hi baar).
+  const sameDppQuestions = (Array.isArray(body.sameDppQuestions) ? body.sameDppQuestions : [])
+    .filter((q: { textHi?: unknown }) => typeof q?.textHi === "string")
+    .map((q: { textHi: string }) => ({ textHi: q.textHi }));
   const result = generateQuestions({
     chapterIds: body.chapterIds ?? [], topicIds: body.topicIds, config, bank,
     allowNonCommonCore: Boolean(body.allowNonCommonCore),
+    sameDppQuestions,
   });
   const extra: Question[] = [];
   if (body.useGemini && process.env.GEMINI_API_KEY) {
@@ -34,6 +40,13 @@ export async function POST(req: NextRequest) {
             createdAt: new Date().toISOString(), usedInDppIds: [],
           };
           const validation = validateQuestion(base, [...bank, ...result.questions, ...extra]);
+          // AI sawal bhi isi DPP ke sawalo ka copy-paste na ho.
+          if (validation.passed && hasNearDuplicate(base.textHi,
+            [...sameDppQuestions, ...result.questions.filter((q) => q.status === "approved"), ...extra])) {
+            validation.passed = false;
+            validation.checks.push({ name: "same_dpp_pattern", passed: false,
+              detail: "Isi DPP ke sawal ka copy-paste pattern — quarantine" });
+          }
           extra.push({ ...base, validation, status: validation.passed ? "approved" : "quarantined" });
         }
       }

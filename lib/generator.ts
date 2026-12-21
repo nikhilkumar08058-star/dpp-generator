@@ -1,6 +1,6 @@
 import type { Difficulty, DppConfig, Question } from "./types";
 import { CHAPTERS, DPP_CHAPTERS, chapterById } from "./syllabus";
-import { fingerprint, structuralKey } from "./duplicates";
+import { fingerprint, hasNearDuplicate, patternKey, structuralKey } from "./duplicates";
 import { validateQuestion } from "./validation";
 import { THINKING_EXTRA_A } from "./thinking-extra-a";
 import { THINKING_EXTRA_B } from "./thinking-extra-b";
@@ -1698,6 +1698,10 @@ let counter = 0;
 export function generateQuestions(args: {
   chapterIds: string[]; topicIds?: string[]; config: DppConfig;
   bank: Question[]; seed?: number; allowNonCommonCore?: boolean;
+  // Isi DPP me pehle se chune gaye sawal (Get ke bank/AI sawal, Home
+  // revision hisse ke pehle sawal). Inke saath near-duplicate kabhi
+  // nahi aayega — ek pattern ek DPP me ek hi baar (Manish 21 Dec).
+  sameDppQuestions?: { textHi: string }[];
 }): GenerateResult {
   const bank = Array.isArray(args.bank) ? args.bank : [];
   const r = rng(args.seed ?? Date.now() % 2147483647);
@@ -1809,8 +1813,24 @@ export function generateQuestions(args: {
   // pattern pehle aa chuka hai woh variant-transform ke saath alag roop me
   // aata hai (sirf number badal kar nahi) — isiliye dusri baar bhi 50/100
   // sawal bante hain, pool khatm hone par refuse nahi hota.
+  // Pattern pehchan jagah/naam/number/hidayat hata kar (patternKey) —
+  // purane bank ke stored structuralKey par bharosa nahi, text se
+  // dobara ginna hai taaki "पुस्तकालय में — 24 सेमी…" aur "मंदिर के
+  // पास — 25 सेमी…" ek hi pattern gine jayein.
   const bankPatternCounts = new Map<string, number>();
-  for (const q of bank) bankPatternCounts.set(q.structuralKey, (bankPatternCounts.get(q.structuralKey) ?? 0) + 1);
+  for (const q of bank) {
+    const k = patternKey(q.textHi);
+    bankPatternCounts.set(k, (bankPatternCounts.get(k) ?? 0) + 1);
+  }
+  const sameDpp = args.sameDppQuestions ?? [];
+  const sameDppPatternCounts = new Map<string, number>();
+  for (const q of sameDpp) {
+    const k = patternKey(q.textHi);
+    sameDppPatternCounts.set(k, (sameDppPatternCounts.get(k) ?? 0) + 1);
+  }
+  // Asli (bina variant) pattern is DPP me kitni baar aa chuka — dusri
+  // baar wahi template/copy aaye to variant-transform se alag angle.
+  const basePatternUse = new Map<string, number>();
   const bankFresh = (tpls: Template[]) => {
     const fresh = tpls.filter((t) => !bankPatternCounts.has(templatePatternKey(t)));
     return fresh.length ? fresh : tpls;
@@ -1829,19 +1849,33 @@ export function generateQuestions(args: {
     const slotFails = new Map<Template, number>();
     while (!placed && slotAttempts < 2500 && usableChapters.length) {
       attempts++; slotAttempts++;
-      // Chapter with fresh (unused) templates first — pattern repeat tabhi
-      // jab poora bank khatm ho jaye, usse pehle bilkul nahi.
+      // Chapter jisme naya pattern bacha ho woh pehle. Sirf template
+      // unused hona kaafi nahi: ek hi skill ki dusri copy (dusra
+      // sub-topic) ka pattern DPP me aa chuka ho to woh fresh nahi
+      // hai — use variant-angle se reuse hona chahiye, aakhiri fresh
+      // template bankar slot atkana nahi chahiye.
+      const isNewPattern = (t: Template) => {
+        const k = templatePatternKey(t);
+        return !basePatternUse.has(k) && !sameDppPatternCounts.has(k);
+      };
       const freshChapters = usableChapters.filter((c) => {
         const pp = pools.get(c.id)!;
-        return [...pp.base, ...pp.think].some((t) => !usedTemplates.has(t)); });
+        return [...pp.base, ...pp.think].some((t) => isNewPattern(t) && !slotDead.has(t)); });
       const chapter = pick(r, freshChapters.length ? freshChapters : usableChapters);
       const { base: basePool, think: thinkPool } = pools.get(chapter.id)!;
       // Thinking share scales with level: Basic mostly direct, Advance/
       // Olympiad mostly thinking-angle (user complaint: digit-change only).
       const thinkShare = difficulty >= 5 ? 0.85 : difficulty === 4 ? 0.75
         : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.12;
-      const freshThink = bankFresh(thinkPool.filter((t) => !usedTemplates.has(t) && !slotDead.has(t)));
-      const freshBase = bankFresh(basePool.filter((t) => !usedTemplates.has(t) && !slotDead.has(t)));
+      const candidates = (pool: Template[]) => {
+        const alive = pool.filter((t) => !slotDead.has(t));
+        const fresh = alive.filter((t) => !usedTemplates.has(t) && isNewPattern(t));
+        // Naya pattern bacha ho to wahi pehle; warna saare template
+        // variant-angle ke liye reuse ke liye khule hain.
+        return fresh.length ? bankFresh(fresh) : alive;
+      };
+      const freshThink = candidates(thinkPool);
+      const freshBase = candidates(basePool);
       let tpl: Template;
       if (freshThink.length && freshBase.length)
         tpl = pick(r, r() < thinkShare ? freshThink : freshBase);
@@ -1859,12 +1893,29 @@ export function generateQuestions(args: {
       // Variant-transform: pattern pehle aa chuka ho (is DPP me template
       // reuse, ya purane session bank me wahi pattern) to chhote sachche
       // badlav se alag karo — puchha gaya hissa, roop, unit, variable/naam.
-      const origPatKey = structuralKey(draft.textHi, draft.topicId);
-      const priorPattern = (templateUse.get(tpl) ?? 0)
+      const origPatKey = patternKey(draft.textHi);
+      const priorPattern = (basePatternUse.get(origPatKey) ?? 0)
+        + (sameDppPatternCounts.get(origPatKey) ?? 0)
         + (bankPatternCounts.get(origPatKey) ?? 0);
       if (priorPattern > 0) {
         let h = 0; for (let i = 0; i < origPatKey.length; i++) h = (h * 31 + origPatKey.charCodeAt(i)) >>> 0;
-        draft = applyVariantTransform(draft, priorPattern, h);
+        // Ek angle pehle aa chuka ho ya pichle sawal jaisa direction
+        // ho, to agla angle try karo — wahi roop dobara ghusane ki
+        // koshish me slot atka na rahe.
+        let chosen: typeof draft | null = null;
+        let fallback: typeof draft | null = null;
+        for (let k = 0; k < 14; k++) {
+          const cand = applyVariantTransform(draft, priorPattern + k, h);
+          const candKey = patternKey(cand.textHi);
+          if ((patternUse.get(candKey) ?? 0) > 0
+            || (sameDppPatternCounts.get(candKey) ?? 0) > 0) continue;
+          if (hasNearDuplicate(cand.textHi, [...sameDpp,
+            ...out.filter((q) => q.status === "approved")])) continue;
+          if (!fallback) fallback = cand;
+          const dir = classifyDirection(cand.textHi, cand.textEn, cand.direction);
+          if (dir !== prevDirection) { chosen = cand; break; }
+        }
+        draft = chosen ?? fallback ?? applyVariantTransform(draft, priorPattern, h);
       }
       // RD sub-topic par relabel: sawal usi sub-topic ke naam record ho.
       const mappedDraftTopic = chapter.topicMap?.[draft.topicId];
@@ -1874,13 +1925,25 @@ export function generateQuestions(args: {
       if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
       if (!topic) continue;
-      // Family cap: same structural pattern (number/name badla hua wahi
-      // sawal) is DPP me dobara nahi — jab tak bank khatm na ho. Bahut
-      // koshish ke baad bhi fresh na mile (purana bank rok raha ho) to
-      // hi repeat allow, aur quality report me dikhega.
-      const patKey = structuralKey(draft.textHi, draft.topicId);
-      const bankExhausted = usedTemplates.size >= allPoolTemplates.size;
-      if ((patternUse.get(patKey) ?? 0) > 0 && slotAttempts < (bankExhausted ? 500 : 700)) continue;
+      // Family cap PAKKA (Manish 21 Dec, sawal 39-40 copy-paste):
+      // ek pattern ek DPP me ek hi baar. Sirf number/naam/jagah/
+      // hidayat badla sawal kabhi saath nahi aayega — koshish kitni
+      // bhi ho jaye, repeat allow nahi. Pattern khatm ho jayein to
+      // imaandaar "sawal kam pade" message aayega, copy-paste nahi.
+      const patKey = patternKey(draft.textHi);
+      if ((patternUse.get(patKey) ?? 0) > 0
+        || (sameDppPatternCounts.get(patKey) ?? 0) > 0
+        // Chhota shabd-badlav wala copy-paste bhi ruke (shape milan).
+        || hasNearDuplicate(draft.textHi, [...sameDpp,
+          ...out.filter((q) => q.status === "approved")])) {
+        // Wahi template is slot me baar-baar copy-paste de raha hai
+        // (variant angle khatm) — use chhod kar dusra template lo,
+        // slot 2500 koshish tak atka na rahe.
+        const fails = (slotFails.get(tpl) ?? 0) + 1;
+        slotFails.set(tpl, fails);
+        if (fails >= 10) slotDead.add(tpl);
+        continue;
+      }
       // Direction rotation: lagatar do sawal same direction ke nahi, aur
       // koi ek direction poore DPP par haavi nahi (balance cap).
       const direction = classifyDirection(draft.textHi, draft.textEn, draft.direction);
@@ -1927,7 +1990,7 @@ export function generateQuestions(args: {
         allowNonCommonCore: Boolean(args.allowNonCommonCore || explicitTopic || noCoreChapter),
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
-      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; placed = true; }
+      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; placed = true; }
       else {
         // Wahi template baar-baar quarantine ho to is slot me chhod do,
         // warna fresh-template wala deadlock yahan bhi slot khaali rakhega.
@@ -1940,7 +2003,7 @@ export function generateQuestions(args: {
   }
   const approvedQs = out.filter((q) => q.status === "approved");
   const approved = approvedQs.length;
-  const uniquePatterns = new Set(approvedQs.map((q) => q.structuralKey)).size;
+  const uniquePatterns = new Set(approvedQs.map((q) => patternKey(q.textHi))).size;
   const patternRepeats = approved - uniquePatterns;
   // Final DPP order: easy->hard bands ke andar direction rotation —
   // lagatar do sawal same direction ke nahi.
@@ -1973,7 +2036,7 @@ function templateTopicId(tpl: Template): string {
 const templatePatternCache = new Map<Template, string>();
 function templatePatternKey(tpl: Template): string {
   let hit = templatePatternCache.get(tpl);
-  if (!hit) { const d = tpl(rng(999), 3); hit = structuralKey(d.textHi, d.topicId); templatePatternCache.set(tpl, hit); }
+  if (!hit) { const d = tpl(rng(999), 3); hit = patternKey(d.textHi); templatePatternCache.set(tpl, hit); }
   return hit;
 }
 function shuffle<T>(r: R, arr: T[]): T[] {
