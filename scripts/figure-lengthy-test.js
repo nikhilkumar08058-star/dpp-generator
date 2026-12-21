@@ -37,9 +37,16 @@ const meta = { classNo: 9, chapterId: 'x', topicId: 'y', chapterName: 'Circle',
   subTopicName: '', layer: 'bihar_board' };
 const qFig = H.draftToQuestion(draft, meta, 0);
 assert(qFig.figure && qFig.figure.kind === 'circle', 'bank sawal me figure bacha');
-// Paper HTML me figure chhape
+// Paper HTML me figure chhape — PDF me image ke roop me, kyunki
+// html2canvas inline SVG khaali chhod deta tha (Manish 21 Dec
+// photo: preview me figure, PDF me khaali jagah).
 const html = P.questionHtml(qFig, 0, false, {});
-assert(html.includes('<svg'), 'paper par figure SVG chhape');
+assert(html.includes('<img src="data:image/svg+xml'), 'paper par figure image chhape');
+assert(!html.includes('<svg'), 'paper par inline SVG nahi (PDF me gayab hota tha)');
+const figSrc = /src="data:image\/svg\+xml;charset=utf-8,([^"]+)"/.exec(html);
+assert(figSrc && decodeURIComponent(figSrc[1]).includes('<svg'),
+  'figure image ke andar wahi SVG aakriti hai');
+assert(html.includes('width:220px;height:150px'), 'figure naap pakka, page unchai sahi naape');
 
 // DPP generation: geometry chapter me figure + lengthy pakke aayein
 const cfg = (count, mcq) => ({ count, mcqCount: mcq, includeMcq: mcq > 0,

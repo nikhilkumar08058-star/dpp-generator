@@ -10,7 +10,7 @@ import { extractLogoColor, NAVY } from "./logoColor";
 import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 import { mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
-import { figureSvg } from "./figure";
+import { figureImg } from "./figure";
 export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
@@ -394,7 +394,10 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
   const marksTag = opts.paperType === "test" && q.marks
     ? `<span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
-  const fig = q.figure ? figureSvg(q.figure) : "";
+  // Figure image ke roop me (inline SVG nahi): html2canvas inline
+  // SVG khaali chhod deta tha, PDF me aakriti gayab ho jati thi
+  // (Manish 21 Dec photo). Preview jaisa hi figure chhapega.
+  const fig = q.figure ? figureImg(q.figure) : "";
   return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(q.textHi)) : cleanQuestionText(q.textEn || q.textHi))}</div>${marksTag}</div>${fig}${options}${key}</div>`;
 }
 
@@ -610,6 +613,19 @@ async function buildOnce(args: {
         akBody +
         footerHtml(p + 1, answerKey, args);
       stage.appendChild(page);
+      // Figure/logo image load hone tak ruko, warna canvas par
+      // khaali jagah chhapegi (figure gayab wala bug). Data-URI
+      // image turant load hoti hai; phir bhi pakka intezaar karo,
+      // atke to 5 second baad aage badho, PDF kabhi na atke.
+      await Promise.all(Array.from(page.querySelectorAll("img")).map((img) =>
+        img.complete && img.naturalWidth > 0 ? Promise.resolve()
+          : Promise.race([
+              new Promise<void>((res) => {
+                img.addEventListener("load", () => res(), { once: true });
+                img.addEventListener("error", () => res(), { once: true });
+              }),
+              new Promise<void>((res) => setTimeout(res, 5000)),
+            ])));
       // Scale 1.5 (pehle 2): phone memory par halka, print ke liye kaafi
       // saaf (~150dpi). Scale 2 par bada canvas phone ko maar deta tha.
       const canvas = await withTimeout(html2canvas(page, {

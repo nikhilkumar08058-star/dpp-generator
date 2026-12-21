@@ -106,7 +106,7 @@ export function figureSvg(fig: FigureSpec | undefined): string {
         <line x1="${x + w}" y1="${y}" x2="${x + w + dx}" y2="${y - dy}" ${S}/>
         <line x1="${x + w}" y1="${y + h}" x2="${x + w + dx}" y2="${y + h - dy}" ${S}/>
         <line x1="${x}" y1="${y + h}" x2="${x + dx}" y2="${y + h - dy}" ${SD}/>
-        ${txt(x + w / 2, y + h + 16, L[0] ?? "")}${txt(x + w + dx + 16, y + h / 2, L[1] ?? "")}
+        ${txt(x + w / 2, y + h + 16, L[0] ?? "")}${txt(Math.min(x + w + dx + 16, 202), y + h / 2, L[1] ?? "")}
         ${txt(x + w + dx / 2 + 8, y + h - dy / 2 + 14, L[2] ?? "")}`;
       break;
     }
@@ -187,6 +187,20 @@ export function figureSvg(fig: FigureSpec | undefined): string {
     }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150" width="220" height="150" role="img" aria-label="आकृति" style="display:block;margin:4px auto 2px;max-width:220px;height:auto;">${body}</svg>`;
+}
+
+/** PDF ke liye figure image ke roop me (Manish 21 Dec photo):
+ *  preview me inline SVG dikhta tha, par PDF banane wala
+ *  html2canvas inline SVG ko khaali chhod deta hai — sawal ke
+ *  neeche sirf khaali jagah chhapti thi, aakriti gayab. Wahi SVG
+ *  data-URI image bana kar do to canvas par pakka chhapega,
+ *  preview jaisa hi dikhega. Naap pakka (220x150) taaki image
+ *  load hone se pehle bhi page ki unchai sahi naapi jaye. */
+export function figureImg(fig: FigureSpec | undefined): string {
+  if (!fig) return "";
+  const svg = figureSvg(fig).replace(/ style="[^"]*"/, "");
+  const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return `<img src="${src}" width="220" height="150" alt="आकृति" style="display:block;margin:4px auto 2px;width:220px;height:150px;max-width:220px;" />`;
 }
 
 /** Sawal lengthy hai kya — example/case type lamba sawal (4-6 line). */
