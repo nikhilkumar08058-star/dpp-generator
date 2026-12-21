@@ -50,12 +50,12 @@ const PAD = 52; // dayein-baayein kinara
 // Header/footer margin minimum (Manish 21 Dec): upar aur neeche
 // sirf 20px (~5.3mm) — aam printer ke kate hue kinare se bahar
 // safe, par page me zyada se zyada sawal fit hon. Footer neeche se
-// 20px par rahega; uske liye kul 40px jagah (20 kinara + ~14
-// footer + 6 saaf gap) chhod kar sawal wahi tak bhare jayenge.
+// 20px par rahega; uske liye kul 36px jagah (20 kinara + ~14
+// footer + 2 saaf gap) chhod kar sawal wahi tak bhare jayenge.
 const PAD_TOP = 20;
 const PAD_BOTTOM = 20;
 const FOOTER_BOTTOM = 20;
-const FOOTER_SPACE = 40;
+const FOOTER_SPACE = 36;
 const PAGE_CONTENT_LIMIT = PAGE_H - PAD_TOP - FOOTER_SPACE;
 export const PAPER_MARGINS = {
   top: PAD_TOP, bottom: PAD_BOTTOM,
@@ -306,7 +306,9 @@ export function headerMetrics(opts: PaperOptions = {}): HeaderMetrics {
   const nameLen = headerInstituteName(opts).length;
   const nameBase = nameLen > 30 ? 20 : nameLen > 22 ? 23 : 27;
   const r = (v: number, min: number) => Math.max(min, Math.round(v * scale * 10) / 10);
-  const logo = r(54, 28), gap = r(14, 7);
+  // Logo chhota (Manish 21 Dec): header sikuda rahe, sawal ko jagah
+  // mile; naam ke bagal halka logo pehchan ke liye kaafi hai.
+  const logo = r(42, 24), gap = r(10, 5);
   // Naam KABHI kata nahi (Manish 20 Dec raat): A4 content 690px me
   // dono taraf logo+gap ka balanced hissa chhod kar naam ke liye
   // jagah naapo; lamba naam ho to font khud chhota ho jaye, par
@@ -321,11 +323,14 @@ export function headerMetrics(opts: PaperOptions = {}): HeaderMetrics {
     nameSize,
     // Descender (y, g) katne se bachao: line-height aur neeche
     // padding kaafi rakho, overflow hidden kabhi nahi.
-    nameLineHeight: 1.45, namePadTop: r(4, 2), namePadBottom: r(7, 4),
-    prominentSize: r(17, 12), prominentMargin: r(6, 2),
-    smallSize: r(14, 11), smallMargin: r(4, 1),
-    ruleMarginTop: r(10, 4), ruleMarginBottom: r(16, 7),
-    metaSize: r(14, 11), metaMargin: r(8, 3),
+    // Naam aur chapter line ke beech space minimum (Manish 21 Dec):
+    // header line aur upar, page me sawal zyada. Naam kata nahi —
+    // line-height aur neeche padding descender (y, g) ke liye kaafi.
+    nameLineHeight: 1.4, namePadTop: r(0, 0), namePadBottom: r(6, 3),
+    prominentSize: r(17, 12), prominentMargin: r(0, 0),
+    smallSize: r(14, 11), smallMargin: r(1, 0),
+    ruleMarginTop: r(4, 2), ruleMarginBottom: r(8, 4),
+    metaSize: r(14, 11), metaMargin: r(4, 2),
   };
 }
 export function headerHtml(title: string, answerKey: boolean, opts: PaperOptions = {}): string {

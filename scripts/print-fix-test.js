@@ -32,7 +32,15 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'pdf.ts'), 'utf8')
 assert.ok(src.includes('const PAD_TOP = 20'), 'header minimum upar kinara nahi');
 assert.ok(src.includes('const PAD_BOTTOM = 20'), 'footer minimum neeche kinara nahi');
 assert.ok(src.includes('const FOOTER_BOTTOM = 20'), 'footer printer-safe kinara nahi');
-assert.strictEqual(P.PAPER_MARGINS.contentLimit, 1063, 'page me sawal ki jagah kam hai');
+assert.strictEqual(P.PAPER_MARGINS.contentLimit, 1067, 'page me sawal ki jagah kam hai');
+// Header sikuda (Manish 21 Dec): naam-chapter beech space minimum,
+// header line upar, sawal zyada. Kul header unchai pehle ~129px thi.
+const hm = P.headerMetrics({});
+const headerH = Math.max(hm.logo, hm.nameSize * hm.nameLineHeight + hm.namePadTop + hm.namePadBottom)
+  + hm.prominentMargin + hm.prominentSize * 1.25 + hm.smallMargin
+  + hm.smallSize * 1.2 + hm.ruleMarginTop + 1 + hm.ruleMarginBottom;
+assert.ok(headerH <= 100, `header abhi bhi bada hai: ${headerH}px`);
+assert.ok(hm.prominentMargin === 0 && hm.namePadTop === 0, 'naam-chapter beech space kam nahi');
 assert.ok(src.includes('const limit = PAGE_CONTENT_LIMIT'), 'sawal footer tak nahi bhare');
 assert.ok(src.includes('image/png'), 'PDF PNG nahi — JPEG background aayega');
 assert.ok(!src.includes('image/jpeg'), 'JPEG reh gaya');
