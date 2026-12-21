@@ -32,4 +32,13 @@ assert(route.includes('Array.isArray((p as { verdicts?: unknown[] })?.verdicts)'
 assert(page.includes('| Wajah: ${data?.ok ?'),
   'refill fail message me wajah ho');
 
+// Band model fallback me na ho: gemini-2.5-flash naye users ke liye
+// 404 deta hai (21 Dec live log), uski jagah gemini-3.6-flash hai.
+const chat = fs.readFileSync(
+  path.join(__dirname, '..', 'app', 'api', 'chat', 'route.ts'), 'utf8');
+for (const src of [route, chat]) {
+  assert(!src.includes('"gemini-2.5-flash",'), 'band 2.5-flash model list me na ho');
+  assert(src.includes('"gemini-3.6-flash"'), '3.6-flash fallback ho');
+}
+
 console.log('hybrid-refill-test: sab pass');

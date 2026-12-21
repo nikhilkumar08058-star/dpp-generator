@@ -44,7 +44,7 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
     process.env.GEMINI_MODEL?.trim(),
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
-    "gemini-2.5-flash",
+    "gemini-3.6-flash", // 2.5-flash band hai (404), ye chalta fallback hai
   ].filter(Boolean) as string[])];
   const parts: Record<string, unknown>[] = [{ text: prompt }];
   for (const im of Array.isArray(image) ? image : image ? [image] : [])

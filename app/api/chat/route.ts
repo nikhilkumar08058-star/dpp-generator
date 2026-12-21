@@ -143,7 +143,7 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
     process.env.GEMINI_MODEL?.trim(),
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
-    "gemini-2.5-flash",
+    "gemini-3.6-flash", // 2.5-flash band hai (404), ye chalta fallback hai
   ].filter(Boolean) as string[])];
   const contents = messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
