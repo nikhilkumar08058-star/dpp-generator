@@ -1199,9 +1199,14 @@ export default function Home() {
   const onPdfHybrid = async (p: { chapterName: string; subTopicName: string;
     subTopicNames: string[];
     note: string; pageDataUrls: string[]; pdfName: string;
-    pageCount: number; truncated: boolean; firstPagePath: string }): Promise<string> => {
+    pageCount: number; truncated: boolean; firstPagePath: string;
+    kind?: "pdf" | "photos" }): Promise<string> => {
     const cls = progressClass;
-    if (!p.chapterName) return L(
+    const isPhotos = p.kind === "photos";
+    if (!p.chapterName) return isPhotos ? L(
+      "✓ Photos received and reached the team. Next time choose the topic/sub-topic too — then questions will be made from the photos and added to the bank. DPP will keep coming from the bank.",
+      "✓ Photo mil gayi aur team tak pahunch gayi. Agli baar topic/sub-topic bhi chuno — tab photo se sawal bankar bank me judenge. DPP bank se banta rahega.")
+      : L(
       "✓ PDF received and reached the team. Next time choose the topic/sub-topic too — then questions will be made from the PDF and added to the bank. DPP will keep coming from the bank.",
       "✓ PDF mil gaya aur team tak pahunch gaya. Agli baar topic/sub-topic bhi chuno — tab PDF se sawal bankar bank me judenge. DPP bank se banta rahega.");
     const rec: PhotoRecord = { id: uid("pdf"), classNo: cls,
@@ -1266,11 +1271,15 @@ export default function Home() {
       const trunc = p.truncated ? L(
         ` PDF has ${p.pageCount} pages — first 20 pages were read. Send the remaining pages as a separate PDF.`,
         ` PDF me ${p.pageCount} page hain — pehle 20 page padhe gaye. Baaki page alag PDF bana kar bhej do.`) : "";
-      return L(`✓ PDF received (${p.pageCount} pages). ${addedAll.length} new questions added to the bank (${per})${subLine ? ` — ${subLine}` : ""}. They will come in the next DPPs — no need to send this PDF again.${trunc}`,
+      return isPhotos ? L(`✓ ${p.pageCount} photos received. ${addedAll.length} new questions added to the bank (${per})${subLine ? ` — ${subLine}` : ""}. They will come in the next DPPs — no need to send these photos again.`,
+        `✓ ${p.pageCount} photo mil gayi. ${addedAll.length} naye sawal bank me jud gaye (${per})${subLine ? ` — ${subLine}` : ""}. Agle DPP me aayenge — ye photo dobara bhejne ki zaroorat nahi.`)
+        : L(`✓ PDF received (${p.pageCount} pages). ${addedAll.length} new questions added to the bank (${per})${subLine ? ` — ${subLine}` : ""}. They will come in the next DPPs — no need to send this PDF again.${trunc}`,
         `✓ PDF mil gaya (${p.pageCount} page). ${addedAll.length} naye sawal bank me jud gaye (${per})${subLine ? ` — ${subLine}` : ""}. Agle DPP me aayenge — ye PDF dobara bhejne ki zaroorat nahi.${trunc}`);
     }
     void anyOk;
-    return L("✓ PDF received and reached the team. Questions could not be made from it right now (AI limit may be over) — DPP will keep coming from the bank, and the team will add questions from your PDF.",
+    return isPhotos ? L("✓ Photos received and reached the team. Questions could not be made from them right now (AI limit may be over) — DPP will keep coming from the bank, and the team will add questions from your photos.",
+      "✓ Photo mil gayi aur team tak pahunch gayi. Abhi inse sawal nahi ban paye (AI ki seema khatam ho sakti hai) — DPP bank se banta rahega, aur team tumhari photo se sawal jod degi.")
+      : L("✓ PDF received and reached the team. Questions could not be made from it right now (AI limit may be over) — DPP will keep coming from the bank, and the team will add questions from your PDF.",
       "✓ PDF mil gaya aur team tak pahunch gaya. Abhi isse sawal nahi ban paye (AI ki seema khatam ho sakti hai) — DPP bank se banta rahega, aur team tumhare PDF se sawal jod degi.");
   };
   // Get ko batao kin chapter/sub-topic ke photo-sawal bank me hain.

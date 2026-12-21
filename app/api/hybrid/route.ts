@@ -103,7 +103,7 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
 
 const ANGLE_LIST = HYBRID_ANGLES.map((a) => `${a.key} (${a.hi})`).join(", ");
 
-function makePrompt(body: HybridBody, want: Record<LevelKey, number>): string {
+function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote = ""): string {
   const total = Object.values(want).reduce((a, b) => a + b, 0);
   const avoid = (body.avoidTexts ?? []).slice(0, 40)
     .map((t, i) => `${i + 1}. ${String(t).slice(0, 160)}`).join("\n");
@@ -162,6 +162,7 @@ ${reference ? `\nPDF/bank pattern reference — अध्यापक के द
 14. लंबाई का balance (Manish 21 Dec): सारे सवाल लंबे नहीं हो जाने चाहिए — कुछ लंबे, कुछ छोटे, ऐसा balance रखो कि paper बेकार न बढ़े। Target ऐसा समझो जैसे 40 सवाल 2 page में fit हो जाएँ, पर ये पक्की शर्त नहीं है — कभी 20 सवाल भी बन सकते हैं, कभी 100 MCQ भी। बस हर बार लंबाई का balance ध्यान में रहे: Moderate के example-जैसे लंबे सवाल अपनी जगह, बाकी सवाल उतने ही लंबे जितने ज़रूरी हों।
 ${avoid ? `\nये सवाल bank में पहले से हैं — इन जैसा (digit बदला भी) बिल्कुल मत बनाओ:\n${avoid}` : ""}
 
+${extraNote}
 जवाब सिर्फ इस JSON में दो, बाहर कुछ नहीं:
 {"pattern":"photo/topic से समझा pattern एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"answer":"...","solutionHi":"देवनागरी हल","subTopic":"sub-topic का नाम या खाली","figure":{"kind":"circle","labels":["O","7 सेमी"]}}]}
 Subjective में options मत दो। Figure based सवाल में ही "figure" खाना दो, बाकी सवालों में figure मत दो।`;
@@ -229,25 +230,45 @@ export async function POST(req: Request) {
   if (!Object.values(want).some((n) => n > 0))
     return NextResponse.json({ ok: false, reason: "nothing_wanted" });
 
-  const made = await geminiJson(makePrompt(body, want), body.mode === "pdf" ? images : image,
-    14000, (p) => Array.isArray((p as { questions?: unknown[] })?.questions)
-      && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q))) as
-    { pattern?: string; questions?: unknown[] } | null;
-  if (!made?.questions?.length)
-    return NextResponse.json({ ok: false, reason: "ai_unavailable" });
-
-  const drafts = made.questions.map(cleanDraft).filter(Boolean) as AiDraft[];
-  // Level ginti ka hisaab rakho — zyada aaye to kata, kam aaye to utne hi.
-  const capped: AiDraft[] = [];
-  const perLevel: Record<string, number> = {};
-  for (const d of drafts) {
-    perLevel[d.level] = (perLevel[d.level] ?? 0) + 1;
-    if (perLevel[d.level] <= want[d.level]) capped.push(d);
+  // 21 Dec 2026 shaam: Class 9 ke do chapter refill me ek bhi MCQ nahi
+  // bana aur poora refill fail ho gaya. Ek baar ka khaali/MCQ-bina jawab
+  // aakhri haar nahi — saaf reminder ke saath ek baar aur banana try
+  // karo, pehle batch ke pass sawal bhi saath rakho.
+  const totalWant = Object.values(want).reduce((a, b) => a + b, 0);
+  const mcqExpected = body.needMcq != null ? body.needMcq > 0 : totalWant >= 4;
+  let verified: AiDraft[] = [];
+  let madeCount = 0;
+  let pattern = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const extra = attempt === 0 ? "" :
+      "\nपिछली बार जवाब में MCQ सवाल नहीं आए / सवाल check में रुक गए। इस बार पक्का ध्यान दो: हर level में आधे MCQ (4 विकल्प, हर MCQ tricky, एक ही सही जवाब) और आधे subjective बनाओ, सवाल साफ और उसी class के level के रखो।";
+    const made = await geminiJson(makePrompt(body, want, extra), body.mode === "pdf" ? images : image,
+      14000, (p) => Array.isArray((p as { questions?: unknown[] })?.questions)
+        && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q))) as
+      { pattern?: string; questions?: unknown[] } | null;
+    if (!made?.questions?.length) {
+      if (attempt === 0 && !verified.length) continue;
+      break;
+    }
+    pattern = String(made.pattern ?? "").slice(0, 300);
+    const drafts = made.questions.map(cleanDraft).filter(Boolean) as AiDraft[];
+    // Level ginti ka hisaab rakho — zyada aaye to kata, kam aaye to utne hi.
+    const capped: AiDraft[] = [];
+    const perLevel: Record<string, number> = {};
+    for (const d of drafts) {
+      perLevel[d.level] = (perLevel[d.level] ?? 0) + 1;
+      if (perLevel[d.level] <= want[d.level]) capped.push(d);
+    }
+    madeCount += capped.length;
+    const fresh = await verifyDrafts(capped);
+    const seen = new Set(verified.map((q) => q.textHi));
+    verified = [...verified, ...fresh.filter((q) => !seen.has(q.textHi))];
+    const mcqGot = verified.filter((q) => q.type === "mcq").length;
+    if (verified.length && (!mcqExpected || mcqGot > 0)) break;
+    console.error(`[hybrid] attempt ${attempt + 1}: verified ${verified.length}, MCQ ${mcqGot} — ${attempt === 0 ? "ek baar aur try" : "haar"}`);
   }
-  const verified = await verifyDrafts(capped);
   if (!verified.length)
-    return NextResponse.json({ ok: false, reason: "check_failed",
-      made: capped.length, pattern: String(made.pattern ?? "").slice(0, 300) });
-  return NextResponse.json({ ok: true, pattern: String(made.pattern ?? "").slice(0, 300),
-    made: capped.length, questions: verified });
+    return NextResponse.json({ ok: false, reason: madeCount ? "check_failed" : "ai_unavailable",
+      made: madeCount, pattern });
+  return NextResponse.json({ ok: true, pattern, made: madeCount, questions: verified });
 }

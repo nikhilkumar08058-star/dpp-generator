@@ -83,7 +83,8 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
   onPdfHybrid?: (p: { chapterName: string; subTopicName: string;
     subTopicNames: string[];
     note: string; pageDataUrls: string[]; pdfName: string;
-    pageCount: number; truncated: boolean; firstPagePath: string }) => Promise<string>;
+    pageCount: number; truncated: boolean; firstPagePath: string;
+    kind?: "pdf" | "photos" }) => Promise<string>;
 }) {
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
   const clsLabel = className?.trim() || `Class ${cls}`;
@@ -111,7 +112,8 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
   // PDF (poora chapter ek baar me)
   const pdfRef = useRef<HTMLInputElement | null>(null);
   const [pdf, setPdf] = useState<{ name: string; pageCount: number;
-    dataUrls: string[]; blobs: Blob[]; truncated: boolean } | null>(null);
+    dataUrls: string[]; blobs: Blob[]; truncated: boolean;
+    kind?: "pdf" | "photos" } | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
 
   useEffect(() => {
@@ -208,18 +210,48 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
     setSubDraft((d) => ({ ...d, [topicId]: { name: "", status: "not_started" } }));
   };
 
-  async function pickPhoto(file: File | undefined) {
-    if (!file) return;
+  // Ek photo = purana single-photo rasta. Kai photo ek saath chunein to
+  // sab ek batch me jayengi (PDF page batch jaisa hi rasta) — teacher ko
+  // ek-ek karke bhejna na pade (Talk Me problem, 21 Dec 2026).
+  async function pickPhotos(files: FileList | null) {
+    const chosen = Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (!chosen.length) return;
     setPhotoMsg(null);
     uploadedPathRef.current = "";
+    if (chosen.length === 1) {
+      try {
+        setPdf(null);
+        setPhoto(await compressPhoto(chosen[0]));
+      } catch {
+        setPhoto(null);
+        setPhotoMsg({ ok: false, text: L("This photo could not be opened. Please choose another photo.",
+          "Ye photo khul nahi payi. Dusri photo chuno.") });
+      }
+      return;
+    }
+    const MAX_PHOTOS = 10;
+    setPdfBusy(true);
     try {
-      setPdf(null);
-      setPhoto(await compressPhoto(file));
-    } catch {
+      const taken = chosen.slice(0, MAX_PHOTOS);
+      const compressed = [];
+      for (const f of taken) {
+        try { compressed.push(await compressPhoto(f)); } catch { /* kharab photo chhod, baaki chalegi */ }
+      }
+      if (!compressed.length) throw new Error("koi photo nahi khuli");
       setPhoto(null);
-      setPhotoMsg({ ok: false, text: L("This photo could not be opened. Please choose another photo.",
+      setPdf({ name: `${compressed.length} photos`, pageCount: compressed.length,
+        dataUrls: compressed.map((c) => c.dataUrl),
+        blobs: compressed.map((c) => c.blob), truncated: false, kind: "photos" });
+      if (chosen.length > MAX_PHOTOS)
+        setPhotoMsg({ ok: true, text: L(
+          `First ${MAX_PHOTOS} photos taken — send these, then send the rest the same way.`,
+          `Pehli ${MAX_PHOTOS} photo li gayi hain — ye bhej do, baaki phir isi tarah bhej dena.`) });
+    } catch {
+      setPdf(null);
+      setPhotoMsg({ ok: false, text: L("These photos could not be opened. Please choose other photos.",
         "Ye photo khul nahi payi. Dusri photo chuno.") });
     }
+    setPdfBusy(false);
   }
 
   async function sendPhoto() {
@@ -325,27 +357,32 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
       }
       const today = new Date().toLocaleDateString("en-IN",
         { day: "numeric", month: "short", year: "numeric" });
+      const isPhotos = pdf.kind === "photos";
       await fb.submitFeedback({
-        name: "Teacher (Teaching PDF)",
+        name: isPhotos ? "Teacher (Teaching photos)" : "Teacher (Teaching PDF)",
         type: "change",
         message: [
-          `Teaching PDF — ${clsLabel}`,
+          isPhotos ? `Teaching photos (${pdf.pageCount}) — ${clsLabel}` : `Teaching PDF — ${clsLabel}`,
           photoFor ? `Topic/Sub-topic: ${photoFor}` : "Topic/Sub-topic: (chuna nahi)",
-          `PDF: ${pdf.name} (${pdf.pageCount} page${pdf.truncated ? ", pehle 20 padhe" : ""})`,
+          isPhotos ? `Photos: ${pdf.pageCount} ek saath` : `PDF: ${pdf.name} (${pdf.pageCount} page${pdf.truncated ? ", pehle 20 padhe" : ""})`,
           `Date: ${today}`,
           photoNote.trim() ? `Note: ${photoNote.trim()}` : null,
           paths.length ? `Page photo path: ${paths.map((x) => `feedback-images/${x}`).join(", ")}` : "Page photo upload nahi hua",
+          isPhotos ? "Note: Ek saath bheji gayi photos — inke questions ko hybrid pool me use karna hai." : null,
         ].filter(Boolean).join(" | "),
         page: "Teaching",
         chapter: photoFor || clsLabel,
-        level: "pdf",
+        level: isPhotos ? "photo" : "pdf",
       });
       const sent = { ...pdf };
       const sentFor = photoFor;
       const sentNote = photoNote.trim();
       setPdf(null);
       setPhotoNote("");
-      setPhotoMsg({ ok: true, text: L(
+      setPhotoMsg({ ok: true, text: isPhotos ? L(
+        `✓ ${sent.pageCount} photos received. Questions from these photos are being added to the bank… this can take a few minutes, DPP keeps working.`,
+        `✓ ${sent.pageCount} photo mil gayi. In photo se sawal bank me jud rahe hain… kuch minute lag sakte hain, DPP chalta rahega.`)
+        : L(
         "✓ PDF received. Questions from this PDF are being added to the bank… this can take a few minutes, DPP keeps working.",
         "✓ PDF mil gaya. Is PDF se sawal bank me jud rahe hain… kuch minute lag sakte hain, DPP chalta rahega.") });
       if (onPdfHybrid) {
@@ -355,14 +392,20 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
           subTopicNames: subsOfChosen(sentFor), note: sentNote,
           pageDataUrls: sent.dataUrls, pdfName: sent.name,
           pageCount: sent.pageCount, truncated: sent.truncated,
-          firstPagePath: paths[0] ?? "" })
+          firstPagePath: paths[0] ?? "", kind: sent.kind })
           .then((line) => setPhotoMsg({ ok: true, text: line }))
-          .catch(() => setPhotoMsg({ ok: true, text: L(
+          .catch(() => setPhotoMsg({ ok: true, text: sent.kind === "photos" ? L(
+            "✓ Photos received and reached the team. DPP will keep coming from the bank.",
+            "✓ Photo mil gayi aur team tak pahunch gayi. DPP bank se banta rahega.")
+          : L(
             "✓ PDF received and reached the team. DPP will keep coming from the bank.",
             "✓ PDF mil gaya aur team tak pahunch gaya. DPP bank se banta rahega.") }));
       }
     } catch {
-      setPhotoMsg({ ok: false, text: L(
+      setPhotoMsg({ ok: false, text: pdf.kind === "photos" ? L(
+        "Photos could not be sent. Check internet and tap Send again — your photos are still here.",
+        "Photo bhej nahi payi. Internet dekho aur dobara Bhejo dabao — tumhari photo yahi hai, gayab nahi hui.")
+        : L(
         "PDF could not be sent. Check internet and tap Send again — your PDF is still here.",
         "PDF bhej nahi paya. Internet dekho aur dobara Bhejo dabao — tumhara PDF yahi hai, gayab nahi hua.") });
     }
@@ -376,18 +419,18 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
         <h3 className="text-lg font-black text-brand">
           {L("Send today's class photo or chapter PDF", "Aaj ki class ki photo ya chapter ka PDF bhejo")}</h3>
         <p className="text-sm text-slate-600">{L(
-          "Send a photo of what you taught today, or the whole chapter PDF at once (up to 20 pages, 25 MB). For a whole chapter PDF just choose the chapter — questions will go into the right sub-topics by themselves. Choose a sub-topic only when the photo/PDF is of that one sub-topic.",
-          "Aaj jo padhaya uski photo bhejo, ya poore chapter ka PDF ek baar me bhejo (20 page tak, 25 MB tak). Poore chapter ke PDF ke liye sirf chapter chuno — sawal sahi sub-topic me khud jud jayenge. Sub-topic tabhi chuno jab photo/PDF sirf usi ek sub-topic ka ho.")}</p>
-        <input ref={fileRef} type="file" accept="image/*" className="hidden"
-          aria-label={L("Choose photo", "Photo chuno")}
-          onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+          "Send photos of what you taught today — you can choose up to 10 photos at once — or the whole chapter PDF at once (up to 20 pages, 25 MB). For a whole chapter PDF just choose the chapter — questions will go into the right sub-topics by themselves. Choose a sub-topic only when the photo/PDF is of that one sub-topic.",
+          "Aaj jo padhaya uski photo bhejo — ek saath 10 photo tak chun sakte ho — ya poore chapter ka PDF ek baar me bhejo (20 page tak, 25 MB tak). Poore chapter ke PDF ke liye sirf chapter chuno — sawal sahi sub-topic me khud jud jayenge. Sub-topic tabhi chuno jab photo/PDF sirf usi ek sub-topic ka ho.")}</p>
+        <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
+          aria-label={L("Choose photos", "Photo chuno")}
+          onChange={(e) => { pickPhotos(e.target.files); e.target.value = ""; }} />
         <input ref={pdfRef} type="file" accept="application/pdf,.pdf" className="hidden"
           aria-label={L("Choose PDF", "PDF chuno")}
           onChange={(e) => { pickPdf(e.target.files?.[0]); e.target.value = ""; }} />
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-gold min-w-0 flex-1 py-5 text-xl font-black"
             onClick={() => fileRef.current?.click()}>
-            📷 {L("Send photo", "Photo bhejo")}
+            📷 {pdfBusy ? L("Opening photos…", "Photo khul rahi hai…") : L("Send photos", "Photo bhejo")}
           </button>
           <button type="button" className="btn-primary min-w-0 flex-1 py-5 text-xl font-black"
             disabled={pdfBusy} onClick={() => pdfRef.current?.click()}>
@@ -401,7 +444,19 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo.dataUrl} alt={L("Chosen photo", "Chuni hui photo")}
               className="max-h-72 w-full rounded-2xl border object-contain" /></>)}
-            {pdf && (
+            {pdf && pdf.kind === "photos" && (
+              <div className="rounded-2xl border p-3">
+                <p className="font-bold">📷 {L(`${pdf.pageCount} photos chosen`, `${pdf.pageCount} photo chuni gayi`)}</p>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {pdf.dataUrls.map((u, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={i} src={u} alt={L(`Chosen photo ${i + 1}`, `Chuni hui photo ${i + 1}`)}
+                      className="h-24 w-full rounded-xl border object-cover" />
+                  ))}
+                </div>
+              </div>
+            )}
+            {pdf && pdf.kind !== "photos" && (
               <div className="rounded-2xl border p-3">
                 <p className="font-bold">📄 {pdf.name}</p>
                 <p className="text-sm text-slate-600">{L(
@@ -413,7 +468,7 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
               </div>
             )}
             <label className="block font-semibold">
-              {photo ? L("This photo is of which chapter / sub-topic?", "Ye photo kis chapter / sub-topic ki hai?") : L("This PDF is of which chapter? (whole chapter = choose only the chapter)", "Ye PDF kis chapter ka hai? (poora chapter hai to sirf chapter chuno)")}
+              {photo || pdf?.kind === "photos" ? L("These photos are of which chapter / sub-topic?", "Ye photo kis chapter / sub-topic ki hai?") : L("This PDF is of which chapter? (whole chapter = choose only the chapter)", "Ye PDF kis chapter ka hai? (poora chapter hai to sirf chapter chuno)")}
               <select className="input mt-1" value={photoFor}
                 onChange={(e) => setPhotoFor(e.target.value)}>
                 <option value="">{L("— Choose —", "— Chuno —")}</option>
@@ -459,11 +514,11 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
               <button type="button" className="btn-primary flex-1 py-4 text-lg font-black"
                 disabled={photoBusy} onClick={photo ? sendPhoto : sendPdf}>
                 {photoBusy ? L("Sending…", "Bhej raha hai…")
-                  : photo ? L("Send photo", "Photo bhejo") : L("Send PDF", "PDF bhejo")}
+                  : photo || pdf?.kind === "photos" ? L("Send photos", "Photo bhejo") : L("Send PDF", "PDF bhejo")}
               </button>
               <button type="button" className="btn-ghost py-4" disabled={photoBusy}
                 onClick={() => { setPhoto(null); setPdf(null); uploadedPathRef.current = ""; }}>
-                {photo ? L("Remove photo", "Photo hatao") : L("Remove PDF", "PDF hatao")}
+                {photo || pdf?.kind === "photos" ? L("Remove photos", "Photo hatao") : L("Remove PDF", "PDF hatao")}
               </button>
             </div>
           </div>
