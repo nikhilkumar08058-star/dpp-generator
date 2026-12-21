@@ -5,18 +5,46 @@
 // patli kaali rekha, koi bhara rang nahi.
 // Chapter ke hisaab se aam type: circle (radius/diameter/chord),
 // tribhuj, samkon tribhuj, aayat/varg, ghan, ghanabh, belan, shanku,
-// gola, graph, samantar rekha, samlamb, sankhya rekha, bar graph.
+// gola, graph, samantar rekha, samlamb, sankhya rekha, bar graph,
+// chanda (protractor — Manish 21 Dec raat: user ke diye Angles page
+// wali wahi figure DPP ke andar generate ho).
 
 export type FigureKind =
   | "circle" | "triangle" | "right-triangle" | "rectangle" | "square"
   | "cube" | "cuboid" | "cylinder" | "cone" | "sphere"
-  | "graph" | "parallel-lines" | "trapezium" | "number-line" | "bar-graph";
+  | "graph" | "parallel-lines" | "trapezium" | "number-line" | "bar-graph"
+  | "protractor" | "angle" | "semicircle" | "clock" | "ruler"
+  | "set-square" | "compass" | "fraction-bar" | "grid";
 
 export const FIGURE_KINDS: FigureKind[] = [
   "circle", "triangle", "right-triangle", "rectangle", "square",
   "cube", "cuboid", "cylinder", "cone", "sphere",
   "graph", "parallel-lines", "trapezium", "number-line", "bar-graph",
+  "protractor", "angle", "semicircle", "clock", "ruler",
+  "set-square", "compass", "fraction-bar", "grid",
 ];
+
+/** Source photo/PDF me figure ka type jaisa rahe, DPP me waisa hi
+ *  bane (Manish 21 Dec raat). AI type ka naam alag-alag roop me de
+ *  sakta hai (chanda, kon, ghadi...) — sab yahi asli kind ban jayein.
+ *  Naya type jodna ho to: yahan kind + alias, neeche SVG case, aur
+ *  hybrid prompt ki list — bas, poora system use utha lega. */
+const FIGURE_ALIASES: Record<string, FigureKind> = {
+  chanda: "protractor", "चाँदा": "protractor", "चांदा": "protractor",
+  kon: "angle", "कोण": "angle",
+  ardhvritt: "semicircle", "अर्धवृत्त": "semicircle", "semi-circle": "semicircle",
+  ghadi: "clock", "घड़ी": "clock",
+  scale: "ruler", "स्केल": "ruler", "पैमाना": "ruler",
+  "set square": "set-square", setsquare: "set-square",
+  parkar: "compass", "परकार": "compass",
+  "fraction bar": "fraction-bar", bhinn: "fraction-bar",
+  jaali: "grid", "जाली": "grid",
+  vritt: "circle", "वृत्त": "circle", tribhuj: "triangle", "त्रिभुज": "triangle",
+  aayat: "rectangle", "आयत": "rectangle", varg: "square", "वर्ग": "square",
+  ghan: "cube", "घन": "cube", ghanabh: "cuboid", "घनाभ": "cuboid",
+  belan: "cylinder", "बेलन": "cylinder", shanku: "cone", "शंकु": "cone",
+  gola: "sphere", "गोला": "sphere", samlamb: "trapezium", "समलंब": "trapezium",
+};
 
 export interface FigureSpec {
   kind: FigureKind;
@@ -35,8 +63,9 @@ const esc = (s: string) =>
 export function sanitizeFigure(raw: unknown): FigureSpec | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const d = raw as Record<string, unknown>;
-  const kind = FIGURE_KINDS.includes(d.kind as FigureKind)
-    ? (d.kind as FigureKind) : null;
+  const rawKind = typeof d.kind === "string" ? d.kind.trim().toLowerCase() : "";
+  const kind = FIGURE_KINDS.includes(rawKind as FigureKind)
+    ? (rawKind as FigureKind) : FIGURE_ALIASES[rawKind] ?? null;
   if (!kind) return undefined;
   const labels = Array.isArray(d.labels)
     ? d.labels.filter((x): x is string => typeof x === "string")
@@ -183,6 +212,126 @@ export function figureSvg(fig: FigureSpec | undefined): string {
           return `<rect x="${x}" y="${128 - h}" width="${bw}" height="${h}" ${S}/>
             ${txt(x + bw / 2, 122 - h, String(v))}${txt(x + bw / 2, 142, L[i] ?? "")}`;
         }).join("")}`;
+      break;
+    }
+    case "protractor": {
+      // Chanda (Manish 21 Dec raat, user ke Angles page wali figure):
+      // aadha gola, degree ke nishan 0-180, beech me kon ki rekha.
+      // values[0] = kon degree me; labels[0] = naap ("50°"), [1] = O.
+      const deg = Math.min(175, Math.max(5,
+        V[0] ?? (parseFloat(L[0] ?? "") || 50)));
+      const cx = 110, cy = 122, R = 88;
+      const pt = (a: number, r: number): [number, number] =>
+        [cx + r * Math.cos(a * Math.PI / 180), cy - r * Math.sin(a * Math.PI / 180)];
+      const ticks: string[] = [];
+      for (let a = 0; a <= 180; a += 10) {
+        const long = a % 30 === 0;
+        const [x1, y1] = pt(a, R), [x2, y2] = pt(a, R - (long ? 12 : 7));
+        ticks.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" ${S}/>`);
+        if (long) {
+          const [nx, ny] = pt(a, R - 22);
+          ticks.push(`<text x="${nx.toFixed(1)}" y="${(ny + 3).toFixed(1)}" text-anchor="middle" font-size="9" fill="#111" font-family="'Noto Sans Devanagari',system-ui,sans-serif">${a}</text>`);
+        }
+      }
+      const [rx, ry] = pt(deg, R + 8);
+      const [ax, ay] = pt(deg, 34);
+      const label = L[0] && /\d/.test(L[0]) ? L[0] : `${deg}°`;
+      const [lx, ly] = pt(deg / 2, 52);
+      body = `<path d="M${cx - R} ${cy} A${R} ${R} 0 0 1 ${cx + R} ${cy}" ${S}/>
+        <path d="M${cx - 62} ${cy} A62 62 0 0 1 ${cx + 62} ${cy}" ${SD}/>
+        <line x1="${cx - R}" y1="${cy}" x2="${cx + R}" y2="${cy}" ${S}/>
+        ${ticks.join("")}
+        <line x1="${cx}" y1="${cy}" x2="${cx + R + 8}" y2="${cy}" ${S}/>
+        <line x1="${cx}" y1="${cy}" x2="${rx.toFixed(1)}" y2="${ry.toFixed(1)}" ${S}/>
+        <path d="M${cx + 34} ${cy} A34 34 0 0 0 ${ax.toFixed(1)} ${ay.toFixed(1)}" ${S}/>
+        ${dot(cx, cy)}${txt(cx, cy + 16, L[1] && !/\d/.test(L[1]) ? L[1] : "O")}
+        ${txt(lx, ly + 4, label)}`;
+      break;
+    }
+    case "angle": {
+      const deg = Math.min(175, Math.max(5,
+        V[0] ?? (parseFloat(L[0] ?? "") || 50)));
+      const vx = 62, vy = 122;
+      const rad = deg * Math.PI / 180;
+      const ex = vx + 118 * Math.cos(rad), ey = vy - 118 * Math.sin(rad);
+      const label = L[0] && /\d/.test(L[0]) ? L[0] : `${deg}°`;
+      body = `<line x1="${vx}" y1="${vy}" x2="196" y2="${vy}" ${S}/>
+        <line x1="${vx}" y1="${vy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" ${S}/>
+        <path d="M${vx + 36} ${vy} A36 36 0 0 0 ${(vx + 36 * Math.cos(rad)).toFixed(1)} ${(vy - 36 * Math.sin(rad)).toFixed(1)}" ${S}/>
+        ${dot(vx, vy)}${txt(vx - 8, vy + 14, L[1] && !/\d/.test(L[1]) ? L[1] : "O")}
+        ${txt(vx + 54 * Math.cos(rad / 2), vy - 54 * Math.sin(rad / 2) + 4, label)}`;
+      break;
+    }
+    case "semicircle": {
+      body = `<path d="M34 112 A76 76 0 0 1 186 112" ${S}/>
+        <line x1="34" y1="112" x2="186" y2="112" ${S}/>
+        <line x1="110" y1="112" x2="164" y2="58" ${S}/>${dot(110, 112)}
+        ${txt(102, 128, L[0] && !/\d/.test(L[0]) ? L[0] : "O")}
+        ${txt(146, 76, L.find((x) => /\d/.test(x)) ?? "")}`;
+      break;
+    }
+    case "clock": {
+      const hh = ((V[0] ?? 3) % 12 + 12) % 12, mm = Math.min(59, Math.max(0, V[1] ?? 0));
+      const hand = (a: number, r: number) =>
+        `${(110 + r * Math.sin(a * Math.PI / 180)).toFixed(1)},${(74 - r * Math.cos(a * Math.PI / 180)).toFixed(1)}`;
+      const ticks = Array.from({ length: 12 }, (_, i) => {
+        const a = i * 30, [x1, y1] = hand(a, 54).split(","), [x2, y2] = hand(a, 47).split(",");
+        return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${S}/>`;
+      }).join("");
+      body = `<circle cx="110" cy="74" r="56" ${S}/>${ticks}
+        <line x1="110" y1="74" x2="${hand(hh * 30 + mm / 2, 32).replace(",", '" y2="')}" ${S}/>
+        <line x1="110" y1="74" x2="${hand(mm * 6, 46).replace(",", '" y2="')}" ${S}/>
+        ${dot(110, 74)}
+        ${txt(110, 30, "12")}${txt(158, 78, "3")}${txt(110, 126, "6")}${txt(62, 78, "9")}
+        ${txt(110, 146, L[0] ?? "")}`;
+      break;
+    }
+    case "ruler": {
+      const cm = Math.min(15, Math.max(5, Math.round(V[0] ?? 10)));
+      const x0 = 20, w = 180, step = w / cm;
+      body = `<rect x="${x0}" y="56" width="${w}" height="38" ${S}/>
+        ${Array.from({ length: cm + 1 }, (_, i) =>
+          `<line x1="${x0 + i * step}" y1="56" x2="${x0 + i * step}" y2="${i % 5 === 0 ? 74 : 66}" ${S}/>
+           ${i % 5 === 0 || i === cm ? txt(x0 + i * step, 88, String(i)) : ""}`).join("")}
+        ${txt(110, 46, L[0] ?? "सेमी")}${txt(110, 122, L[1] ?? "")}`;
+      break;
+    }
+    case "set-square": {
+      body = `<polygon points="52,22 52,128 178,128" ${S}/>
+        <polygon points="76,62 76,112 140,112" ${S}/>
+        <polyline points="52,112 68,112 68,128" ${S}/>
+        ${txt(40, 128, L[0] ?? "90°")}${txt(186, 128, L[1] ?? "30°")}${txt(44, 22, L[2] ?? "60°")}`;
+      break;
+    }
+    case "compass": {
+      body = `<circle cx="110" cy="24" r="6" ${S}/>
+        <line x1="110" y1="30" x2="66" y2="126" ${S}/>
+        <line x1="110" y1="30" x2="154" y2="126" ${S}/>
+        <path d="M52 118 A76 76 0 0 0 168 118" ${SD}/>
+        ${dot(66, 126)}${dot(154, 126)}
+        ${txt(110, 144, L[0] ?? "")}${txt(178, 80, L[1] ?? "")}`;
+      break;
+    }
+    case "fraction-bar": {
+      const total = Math.min(12, Math.max(2, Math.round(V[1] ?? 4)));
+      const shaded = Math.min(total, Math.max(0, Math.round(V[0] ?? 1)));
+      const x0 = 30, w = 160 / total;
+      body = `${Array.from({ length: total }, (_, i) =>
+        `<rect x="${x0 + i * w}" y="52" width="${w}" height="42" ${S}/>
+         ${i < shaded ? `<line x1="${x0 + i * w}" y1="94" x2="${x0 + (i + 1) * w}" y2="52" ${SD}/>` : ""}`).join("")}
+        ${txt(110, 40, L[0] ?? "")}${txt(110, 118, L[1] ?? `${shaded}/${total}`)}`;
+      break;
+    }
+    case "grid": {
+      const cols = Math.min(10, Math.max(2, Math.round(V[0] ?? 5)));
+      const rows = Math.min(8, Math.max(2, Math.round(V[1] ?? 4)));
+      const cw = Math.min(28, 168 / cols), ch = Math.min(28, 104 / rows);
+      const x0 = 110 - (cols * cw) / 2, y0 = 74 - (rows * ch) / 2;
+      body = `${Array.from({ length: cols + 1 }, (_, i) =>
+          `<line x1="${x0 + i * cw}" y1="${y0}" x2="${x0 + i * cw}" y2="${y0 + rows * ch}" ${S}/>`).join("")}
+        ${Array.from({ length: rows + 1 }, (_, i) =>
+          `<line x1="${x0}" y1="${y0 + i * ch}" x2="${x0 + cols * cw}" y2="${y0 + i * ch}" ${S}/>`).join("")}
+        ${txt(110, y0 + rows * ch + 18, L[0] ?? "")}`;
       break;
     }
   }
