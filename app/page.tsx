@@ -21,7 +21,7 @@ import { STANDARD_CLASSES, classDisplayName, createCustomClass,
   customClassNameError, deleteCustomClass, isCustomClassId,
   loadCustomClasses, type CustomClass } from "@/lib/customClasses";
 import { mcqFirst, rotateDirections } from "@/lib/direction";
-import { hasNearDuplicate } from "@/lib/duplicates";
+import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
 import { questionOptionsOk } from "@/lib/mcqOptions";
 import { mathPlain } from "@/lib/mathText";
 import dynamic from "next/dynamic";
@@ -1007,6 +1007,11 @@ export default function Home() {
             if ((q.type === "mcq") !== wantMcq) continue;
             if (chosen.some((c) => c.id === q.id)) continue;
             if (hasNearDuplicate(q.textHi, [...fresh, ...already, ...chosen])) continue;
+            // Core concept seema: ek core concept is DPP me 3 se zyada
+            // baar nahi, wrapper badla ho tab bhi (Manish 21 Dec).
+            const coreCount = [...fresh, ...already, ...chosen]
+              .filter((c) => conceptKey(c.textHi) === conceptKey(q.textHi)).length;
+            if (coreCount >= 3) continue;
             chosen.push(q);
           }
         };

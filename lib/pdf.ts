@@ -9,6 +9,7 @@ import type { Question } from "./types";
 import { extractLogoColor, NAVY } from "./logoColor";
 import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 import { mathHtml } from "./mathText";
+import { stripFaltu } from "./duplicates";
 export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
@@ -24,7 +25,10 @@ const LEVEL_TAG =
 export const cleanQuestionText = (s: string): string => {
   let out = s ?? "";
   while (LEVEL_TAG.test(out)) out = out.replace(LEVEL_TAG, "");
-  return out.replace(/^\s*(?:उन्नत|enrichment)\s*[:\-–]\s*/i, "").trimStart();
+  out = out.replace(/^\s*(?:उन्नत|enrichment)\s*[:\-–]\s*/i, "").trimStart();
+  // Jagah/label/faltu hidayat paper par nahi (Manish 21 Dec sawal 20) —
+  // purane bank sawal bhi saaf book jaise dikhenge.
+  return stripFaltu(out);
 };
 // MCQ option ka saaf roop: letter hamesha (a) (b) (c) (d) alag se
 // lagega. Option ke andar pehle se "(a)", "a)" ya akela "(" chipka ho

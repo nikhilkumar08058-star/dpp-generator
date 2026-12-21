@@ -160,19 +160,6 @@ const whyPart: Transform = (d) => {
   };
 };
 
-const tableCard: Transform = (d) => {
-  const nums = [...new Set(d.textHi.match(/-?\d+(?:\.\d+)?/g) ?? [])].slice(0, 6);
-  if (nums.length < 1) return null;
-  const rowsHi = nums.map((n, i) => `दी गई संख्या ${i + 1} | ${n}`).join("\n");
-  const rowsEn = nums.map((n, i) => `Given number ${i + 1} | ${n}`).join("\n");
-  return {
-    ...d, direction: "table-graph",
-    textHi: `नीचे दिया गया प्रश्न-कार्ड पढ़िए। पहले तालिका से दी गई संख्याएँ पहचानिए, फिर सवाल हल कीजिए।\n${rowsHi}\nसवाल: ${d.textHi}`,
-    textEn: `Read the question card below. First identify the given numbers from the table, then solve the question.\n${rowsEn}\nQuestion: ${d.textEn}`,
-    solutionHi: `तालिका की संख्याएँ सवाल में ही दी गई हैं। ${d.solutionHi}`,
-    solutionEn: `The numbers in the table are the ones given in the question. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
-  };
-};
 
 const conditionAdd: Transform = (d) => {
   const base = swapNamesPlaces(d);
@@ -189,21 +176,7 @@ const conditionAdd: Transform = (d) => {
 // bina banein, isliye aur soch-wale angle: har ek me sochne ka kaam
 // alag hai, jawab wahi pakka rehta hai (Manish 21 Dec: ek pattern ek
 // DPP me ek baar, dusra sawal alag angle ka).
-const infoSort: Transform = (d) => ({
-  ...d, direction: "two-concept",
-  textHi: `पहले जानकारी छाँटिए: सवाल में क्या-क्या दिया है और क्या निकालना है — दोनों अलग-अलग लिखिए। फिर सवाल हल कीजिए।\nसवाल: ${d.textHi}`,
-  textEn: `First sort the information: write separately what is given and what is to be found. Then solve the question.\nQuestion: ${d.textEn}`,
-  solutionHi: `दी गई जानकारी और निकालने वाली चीज़ अलग करने से तरीका साफ़ दिखता है। ${d.solutionHi}`,
-  solutionEn: `Separating the given information from what is to be found makes the method clear. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
-});
 
-const methodChoice: Transform = (d) => ({
-  ...d, direction: "statement",
-  textHi: `सही तरीका चुनिए: (क) पहले शर्त पहचानकर सही नियम लगाना (ख) बिना सोचे सारी संख्याएँ जोड़ देना (ग) सिर्फ़ अंदाज़ा लिख देना। सही तरीका चुनकर कारण सहित सवाल हल कीजिए।\nसवाल: ${d.textHi}`,
-  textEn: `Choose the right method: (a) identify the condition and apply the correct rule (b) add all the numbers without thinking (c) write only a guess. Choose with a reason and solve.\nQuestion: ${d.textEn}`,
-  solutionHi: `सही तरीका (क) है — पहले शर्त, फिर नियम। ${d.solutionHi}`,
-  solutionEn: `The right method is (a) — condition first, then the rule. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
-});
 
 const ownExample: Transform = (d) => ({
   ...d, direction: "pattern",
@@ -213,35 +186,16 @@ const ownExample: Transform = (d) => ({
   solutionEn: `${d.solutionEn ?? `The answer is ${d.answer}.`} In your own example change the situation and keep the rule — that shows the rule is truly understood.`,
 });
 
-const unitReason: Transform = (d) => ({
-  ...d, direction: "two-concept",
-  textHi: `${d.textHi}\nसाथ में यह भी लिखिए: उत्तर किस इकाई में आएगा (या बिना इकाई के सिर्फ़ संख्या होगा) और क्यों — इकाई गलत लिखने से उत्तर क्यों गलत माना जाएगा?`,
-  textEn: `${d.textEn}\nAlso write: in which unit will the answer come (or is it a plain number), and why — why would a wrong unit make the answer wrong?`,
-  solutionHi: `${d.solutionHi} इकाई सवाल की माँग से तय होती है — लंबाई, क्षेत्रफल, आयतन और गिनती की इकाई अलग-अलग होती है।`,
-  solutionEn: `${d.solutionEn ?? `The answer is ${d.answer}.`} The unit is decided by what the question asks — length, area, volume and count have different units.`,
-});
 
-const planFirst: Transform = (d) => ({
-  ...d, direction: "direct",
-  textHi: `पहले दो कदम की योजना लिखिए: पहला कदम क्या होगा, दूसरा कदम क्या होगा। फिर उसी योजना से सवाल हल कीजिए।\nसवाल: ${d.textHi}`,
-  textEn: `First write a two-step plan: what will the first step be, what will the second step be. Then solve using that plan.\nQuestion: ${d.textEn}`,
-  solutionHi: `योजना पहले बनाने से हिसाब बीच में नहीं भटकता। ${d.solutionHi}`,
-  solutionEn: `Making the plan first keeps the calculation on track. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
-});
 
-const wrongMethod: Transform = (d) => ({
-  ...d, direction: "mistake",
-  textHi: `गलती पकड़िए: एक विद्यार्थी ने शर्त पढ़े बिना सीधा हिसाब शुरू कर दिया। ऐसी गलती से उत्तर कहाँ बिगड़ सकता है — बताइए, फिर सही तरीके से सवाल हल कीजिए।\nसवाल: ${d.textHi}`,
-  textEn: `Spot the mistake: a student started calculating directly without reading the condition. Where can such a mistake spoil the answer — explain, then solve correctly.\nQuestion: ${d.textEn}`,
-  solutionHi: `शर्त पढ़े बिना हिसाब करने से गलत नियम लग सकता है। ${d.solutionHi}`,
-  solutionEn: `Calculating without reading the condition can apply the wrong rule. ${d.solutionEn ?? `The answer is ${d.answer}.`}`,
-});
 
 // Rotation order: har baar agli direction, taaki lagatar variant bhi alag lage.
+// Sirf sach-much soch badalne wale angle (Manish 21 Dec): jaankari
+// chhantna / yojana / ikai-kyun / table-card jaise wrapper pattern
+// change nahi maane jayenge — woh band hain.
 const TRANSFORMS: Transform[] = [
   statementVerify, estimateFirst, mistakeClaim, reverseCheck,
-  unitChange, tableCard, whyPart, conditionAdd,
-  infoSort, methodChoice, ownExample, unitReason, planFirst, wrongMethod,
+  unitChange, whyPart, conditionAdd, ownExample,
 ];
 
 /**

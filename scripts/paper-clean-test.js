@@ -60,4 +60,13 @@ assert.strictEqual(P.cleanQuestionText('(x + 1)² का प्रसार क�
 assert.strictEqual(P.cleanOptionText('(x + 1)'), '(x + 1)');
 assert.strictEqual(P.cleanOptionText('a² + b²'), 'a² + b²');
 
+// Sawal 20 (Manish 21 Dec): jagah + label + faltu hidayat hate,
+// asli sawal saaf book jaisa bache.
+assert.strictEqual(
+  P.cleanQuestionText('मंदिर के पास — उल्टा सवाल: एक घन का कुल पृष्ठ क्षेत्रफल 150 वर्ग सेमी है। घन की भुजा कितनी लंबी है? सोचकर हल कीजिए। सोचकर उत्तर दीजिए, तरीका भी लिखिए।'),
+  'एक घन का कुल पृष्ठ क्षेत्रफल 150 वर्ग सेमी है। घन की भुजा कितनी लंबी है?');
+assert.strictEqual(
+  P.cleanQuestionText('दुकान पर — 3 सेमी भुजा वाले घन का कुल पृष्ठ क्षेत्रफल निकालिए। पूरा हल लिखिए।'),
+  '3 सेमी भुजा वाले घन का कुल पृष्ठ क्षेत्रफल निकालिए।');
+
 console.log('paper-clean-test: sab pass');

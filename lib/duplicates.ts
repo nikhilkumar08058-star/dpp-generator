@@ -5,7 +5,7 @@
 // matches are quarantined for teacher review instead of being auto-approved.
 export function normalize(text: string): string {
   return text.toLowerCase().replace(/[०-९]/g, (d) => String("०१२३४५६७८९".indexOf(d)))
-    .replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 }
 export function fingerprint(text: string): string {
   const n = normalize(text); let h1 = 0x811c9dc5, h2 = 0x01000193;
@@ -13,7 +13,7 @@ export function fingerprint(text: string): string {
   return `fp_${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}_${n.length}`;
 }
 /** Structural key: same template shape with numbers abstracted — catches "same sawal, number badla". */
-const NAME_WORDS = ["रमेश","सुनीता","अमित","पूजा","विकास","नेहा","सुरेश","काजल","रोहित","अंजली","मोहन","गीता","काजल","संजय","नेहा","अकबरनगर","चौक","हाट","बाज़ार","मैदान","मेड़","अड्डे","मेले","आँगन","दुकान","ramesh","sunita","amit","pooja","vikas","neha","suresh","kajal","rohit","anjali","mohan","geeta"];
+const NAME_WORDS = ["राम","श्याम","सीता","गीता","राधा","कृष्ण","अर्जुन","मीरा","रमेश","सुनीता","अमित","पूजा","विकास","नेहा","सुरेश","काजल","रोहित","अंजली","मोहन","गीता","काजल","संजय","नेहा","अकबरनगर","चौक","हाट","बाज़ार","मैदान","मेड़","अड्डे","मेले","आँगन","दुकान","ramesh","sunita","amit","pooja","vikas","neha","suresh","kajal","rohit","anjali","mohan","geeta"];
 // Kahani wali jagah jo sawal ke aage chipki hoti hai (classes.ts CTX aur
 // template wale roop). Jagah badal dena naya angle nahi hai — Manish
 // 21 Dec: "पुस्तकालय में — 24 सेमी भुजा वाले घन…" aur "मंदिर के पास —
@@ -33,6 +33,51 @@ const INSTRUCTION_PHRASES = [
   "कारण सहित बताइए", "कारण भी लिखिए", "तरीका भी लिखिए",
   "हल लिखिए", "जाँच भी कीजिए",
 ];
+// Faltu chipki baatein (Manish 21 Dec, sawal 20): jagah ("मंदिर के
+// पास —"), label ("उल्टा सवाल:") aur generic hidayat ("सोचकर हल
+// कीजिए", "तरीका भी लिखिए") pattern change nahi hai — ye sawal ko
+// bhatkati hain. Sawal saaf, book jaisa rahega. Asli soch wala hissa
+// (kyun, galti pakdo, kathan jaanch) nahi hat-ta.
+const FALTU_HIDAYAT = [
+  "सोचकर उत्तर दीजिए, तरीका भी लिखिए।",
+  "सोचकर उत्तर दीजिए।", "सोचकर हल कीजिए।",
+  "पूरा हल लिखिए।", "चरण-दर-चरण हल कीजिए।",
+  "उत्तर की जाँच भी कीजिए।", "तरीका भी लिखिए।",
+  "सूत्र भी लिखिए।",
+];
+export function stripFaltu(text: string): string {
+  let t = (text ?? "").trim();
+  for (const ctx of CONTEXT_PREFIXES) {
+    if (t.startsWith(ctx)) {
+      t = t.slice(ctx.length).replace(/^\s*[—–-]\s*/, "");
+      break;
+    }
+  }
+  t = t.replace(/^उल्टा सवाल:\s*/, "");
+  for (const h of FALTU_HIDAYAT) t = t.split(h).join(" ");
+  // Faltu hidayat wala vaakya/clause hatao (Manish 21 Dec: sirf
+  // question ki language aur kya nikaalna hai). Asli "kyun" wala
+  // sawal bachega — woh soch ka angle hai, hidayat nahi.
+  const faltu = /सोचकर|तरीका भी लिखिए|पूरा हल|चरण-दर-चरण|उत्तर की जाँच|कारण लिखिए|कारण सहित|समझाइए|एक पंक्ति में|सूत्र भी लिखिए|आकृति बनाकर|पढ़कर बताइए|भी लिखिए|भी बताइए|सिर्फ़ हिसाब नहीं/;
+  const parts = t.split(/(?<=[।?])\s+/);
+  const kept: string[] = [];
+  for (const part of parts) {
+    if (!faltu.test(part)) { kept.push(part); continue; }
+    const cut = part.split(/\s*[—–]\s*|\s*,\s*(?=[^,]*भी लिखिए)/)[0].trim();
+    if (cut && !faltu.test(cut) && /[।?]$/.test(cut)) kept.push(cut);
+    else if (cut && !faltu.test(cut) && cut.length > 12) kept.push(cut + "।");
+  }
+  if (kept.length) t = kept.join(" ");
+  return t.replace(/[ \t]+/g, " ").replace(/\n\s+/g, "\n").trim();
+}
+// Ganit ke nishan shabd me badlo, warna "# # # ka maan" jaise saare
+// expression ek pattern lagte hain (guna-bhaga-jod-ghata alag soch hai).
+function opWords(text: string): string {
+  return text.replace(/×/g, " गुणा ").replace(/÷/g, " भाग ")
+    .replace(/\+/g, " जोड़ ").replace(/[−-]/g, " घटा ")
+    .replace(/=/g, " बराबर ").replace(/²/g, " वर्ग ").replace(/³/g, " घन ")
+    .replace(/√/g, " मूल ").replace(/%/g, " प्रतिशत ").replace(/\//g, " बटा ");
+}
 const shapeCache = new Map<string, string>();
 /**
  * Pattern shape: jagah-kahani, aakhiri hidayat, number, naam — sab hata
@@ -49,7 +94,7 @@ export function patternShape(text: string): string {
       break;
     }
   }
-  let shape = normalize(t).replace(/\d+/g, "#");
+  let shape = normalize(opWords(t)).replace(/\d+/g, "#");
   for (const phrase of INSTRUCTION_PHRASES)
     shape = shape.split(normalize(phrase)).join(" ");
   for (const w of NAME_WORDS) shape = shape.split(w).join("नाम");
@@ -76,7 +121,14 @@ function tokenVector(text: string): Map<string, number> {
   const hit = tokenCache.get(text);
   if (hit) return hit;
   const m = new Map<string, number>();
-  for (const w of normalize(text).replace(/\d+/g, "#").split(" ")) if (w.length > 1) m.set(w, (m.get(w) ?? 0) + 1);
+  const words = normalize(opWords(text)).replace(/\d+/g, "#").split(" ").filter((w) => w.length > 1);
+  for (const w of words) m.set(w, (m.get(w) ?? 0) + 1);
+  // Shabd-kram bhi gino: "jod guna" aur "guna jod" alag soch hai,
+  // sirf shabd-thaila dono ko ek bana deta tha.
+  for (let i = 0; i + 1 < words.length; i++) {
+    const bg = words[i] + "|" + words[i + 1];
+    m.set(bg, (m.get(bg) ?? 0) + 1);
+  }
   if (tokenCache.size > 10000) tokenCache.clear();
   tokenCache.set(text, m);
   return m;
@@ -96,20 +148,72 @@ export function semanticSimilarity(a: string, b: string): number {
  * wala copy-paste) ho, to near-duplicate. Alag angle wala roop
  * (kathan-jaanch, galti-pakdo, ulta, kyun) isse nahi rukta.
  */
+// Variant wrapper (lib/variant.ts) sawal ke aage/peeche chipka hota hai.
+// Wrapper badal dena naya concept nahi hai: "घन का कुल पृष्ठ क्षेत्रफल"
+// + इकाई-wala wrapper do baar aaye (sawal 3 aur 8, Manish 21 Dec —
+// bas jagah/number/hidayat badli thi) to woh ek hi concept+angle hai.
+// Isliye pehchan do hisso me hai: core concept (wrapper hata kar asli
+// sawal) + angle (kaun-sa wrapper/soch). Ek DPP me ek concept+angle
+// ek hi baar; dusra sawal alag concept ya sach-much alag angle ka hoga.
+const WRAPPER_SUFFIX_MARKERS = [
+  "\nअतिरिक्त भाग:", "\nभाग (ख):", "\nसाथ में \"क्यों\"",
+  "\nएक शर्त और जोड़िए:", "\nइसके बाद इसी नियम से",
+  "\nसाथ में यह भी लिखिए:",
+];
+const ANGLE_MARKERS: [string, string][] = [
+  ["उत्तर किस इकाई में आएगा", "unit-reason"],
+  ["कथन की जाँच कीजिए", "statement"],
+  ["गलती पकड़िए: एक विद्यार्थी ने नीचे के सवाल का उत्तर", "mistake"],
+  ["गलती पकड़िए: एक विद्यार्थी ने शर्त पढ़े बिना", "wrong-method"],
+  ["पहले बिना पूरा हिसाब किए", "estimate"],
+  ["प्रश्न-कार्ड पढ़िए", "table"],
+  ["पहले जानकारी छाँटिए", "info-sort"],
+  ["सही तरीका चुनिए", "method-choice"],
+  ["पहले दो कदम की योजना", "plan"],
+  ["अपना उत्तर", "unit-change"],
+  ["उल्टा चलकर जाँच", "reverse"],
+  ["साथ में \"क्यों\"", "why"],
+  ["एक शर्त और जोड़िए", "condition"],
+  ["इसी नियम से अपना एक नया उदाहरण", "own-example"],
+];
+/** Wrapper hata kar asli (core) sawal ka shape — concept ki pehchan. */
+export function coreShape(text: string): string {
+  let t = text;
+  const sawalAt = t.lastIndexOf("\nसवाल: ");
+  if (sawalAt >= 0) t = t.slice(sawalAt + "\nसवाल: ".length);
+  for (const marker of WRAPPER_SUFFIX_MARKERS) {
+    const at = t.indexOf(marker);
+    if (at >= 0) t = t.slice(0, at);
+  }
+  return patternShape(t);
+}
+export function conceptKey(text: string): string {
+  return fingerprint(coreShape(text));
+}
+/** Soch ka angle: kaun-sa wrapper/soch laga hai, warna seedha sawal. */
+export function angleOf(text: string): string {
+  for (const [marker, angle] of ANGLE_MARKERS)
+    if (text.includes(marker)) return angle;
+  return "direct";
+}
+export function conceptAngleKey(text: string): string {
+  return `${conceptKey(text)}::${angleOf(text)}`;
+}
 export function isNearDuplicate(aText: string, bText: string): boolean {
   if (patternKey(aText) === patternKey(bText)) return true;
-  return semanticSimilarity(patternShape(aText), patternShape(bText)) >= 0.92;
+  // Ek concept + ek angle = ek hi sawal, chahe shabd/hidayat badle hon.
+  if (conceptAngleKey(aText) === conceptAngleKey(bText)) return true;
+  if (semanticSimilarity(patternShape(aText), patternShape(bText)) >= 0.92) return true;
+  // Core concept lagbhag ek jaisa aur angle bhi wahi (AI sawal ke
+  // shabd thode badle hon tab bhi) — copy-paste hi hai.
+  return angleOf(aText) === angleOf(bText)
+    && semanticSimilarity(coreShape(aText), coreShape(bText)) >= 0.94;
 }
 export function hasNearDuplicate(
   text: string,
   others: { textHi: string }[],
 ): boolean {
-  const key = patternKey(text);
-  const shape = patternShape(text);
-  for (const q of others) {
-    if (patternKey(q.textHi) === key) return true;
-    if (semanticSimilarity(shape, patternShape(q.textHi)) >= 0.92) return true;
-  }
+  for (const q of others) if (isNearDuplicate(text, q.textHi)) return true;
   return false;
 }
 export interface DuplicateVerdict { level: "none" | "exact" | "structural" | "semantic" | "borderline"; matchId?: string; score: number }

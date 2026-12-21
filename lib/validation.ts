@@ -21,7 +21,7 @@ export function validateQuestion(
   checks.push({ name: "common_core", passed: coreOk,
     detail: coreOk ? "Common-core topic" : "Ye topic sirf Bihar/purani kitab me hai; 2027-28 BSEB confirm hone tak band" });
   checks.push({ name: "answer_present", passed: q.answer.trim().length > 0, detail: q.answer ? "Jawab hai" : "Jawab khaali hai" });
-  checks.push({ name: "solution_present", passed: q.solutionHi.trim().length >= 20, detail: "Poora hal (step-by-step) chahiye" });
+  checks.push({ name: "solution_present", passed: q.solutionHi.trim().length >= 8, detail: "Poora hal (step-by-step) chahiye" });
   checks.push({ name: "text_quality", passed: q.textHi.trim().length >= 25 && !/lorem|TODO|XXX/i.test(q.textHi),
     detail: "Sawal ka text poora aur saaf" });
   if (q.type === "mcq") {

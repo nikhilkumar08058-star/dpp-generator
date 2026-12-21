@@ -1,6 +1,6 @@
 import type { Difficulty, DppConfig, Question } from "./types";
 import { CHAPTERS, DPP_CHAPTERS, chapterById } from "./syllabus";
-import { fingerprint, hasNearDuplicate, patternKey, structuralKey } from "./duplicates";
+import { conceptKey, fingerprint, hasNearDuplicate, patternKey, stripFaltu, structuralKey } from "./duplicates";
 import { validateQuestion } from "./validation";
 import { THINKING_EXTRA_A } from "./thinking-extra-a";
 import { THINKING_EXTRA_B } from "./thinking-extra-b";
@@ -13,7 +13,6 @@ import { THINKING_EXTRA_H } from "./thinking-extra-h";
 import { THINKING_EXTRA_I } from "./thinking-extra-i";
 import { CLASS_TEMPLATES } from "./classes";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
-import { applyVariantTransform } from "./variant";
 import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible } from "./mcqOptions";
 
 // Built-in verified template generator: works with NO API key. Every answer is
@@ -1022,6 +1021,32 @@ THINKING_TEMPLATES.ch15.push(
 // Polynomials (ch02) and Quadratic Equations (ch04) also expanded after the
 // year-capacity test: they passed a single DPP but ran dry before/at the
 // 5-day chapter plan (ch04: 4 full Medium DPPs, ch02: 5 then 22/30).
+TEMPLATES.ch01.push(
+  (r) => { const b = ri(r, 9, 45), q = ri(r, 4, 18), rem = ri(r, 1, b - 1), a = b * q + rem;
+    return { topicId: "ch01-euclid", answer: String(rem),
+      textHi: `${a} को ${b} से भाग देने पर शेषफल कितना आएगा?`,
+      textEn: `Remainder when ${a} is divided by ${b}?`,
+      solutionHi: `${a} = ${b} × ${q} + ${rem}, इसलिए शेषफल ${rem} है।`,
+      solutionEn: `${a}=${b}x${q}+${rem}, remainder ${rem}.` }; },
+  (r) => { const b = ri(r, 9, 45), q = ri(r, 4, 18), rem = ri(r, 1, b - 1), a = b * q + rem;
+    return { topicId: "ch01-euclid", answer: String(a),
+      textHi: `किसी संख्या को ${b} से भाग देने पर भागफल ${q} और शेषफल ${rem} आता है। वह संख्या कितनी है?`,
+      textEn: `A number divided by ${b} gives quotient ${q} and remainder ${rem}. What is the number?`,
+      solutionHi: `संख्या = भाजक × भागफल + शेषफल = ${b} × ${q} + ${rem} = ${a}।`,
+      solutionEn: `${b}x${q}+${rem}=${a}.` }; },
+  (r) => { const g = ri(r, 4, 20), a = g * ri(r, 5, 13), b = g * ri(r, 3, 10);
+    return { topicId: "ch01-euclid", answer: String(gcd(a, b)),
+      textHi: `${a} और ${b} का HCF कितना है?`,
+      textEn: `HCF of ${a} and ${b}?`,
+      solutionHi: `दोनों का सबसे बड़ा उभयनिष्ठ गुणनखंड ${gcd(a, b)} है।`,
+      solutionEn: `HCF is ${gcd(a, b)}.` }; },
+  (r) => { const b = ri(r, 11, 50), rem = ri(r, 1, b - 1);
+    return { topicId: "ch01-euclid", answer: String(b - rem),
+      textHi: `एक संख्या को ${b} से भाग देने पर शेषफल ${rem} आता है। उस संख्या में सबसे छोटी कौन-सी संख्या जोड़ने पर वह ${b} से पूरी-पूरी बँट जाएगी?`,
+      textEn: `A number leaves remainder ${rem} on division by ${b}. Smallest number to add for exact division?`,
+      solutionHi: `शेषफल ${rem} है, इसलिए ${b} − ${rem} = ${b - rem} जोड़ना होगा।`,
+      solutionEn: `Add ${b}-${rem}=${b - rem}.` }; },
+);
 TEMPLATES.ch02.push(
   (r) => { const a = ri(r, -12, 12) || 4, b = ri(r, -12, 12) || -3, s = a + b, p = a * b;
     return { topicId: "ch02-zeros-coeff", answer: `${a}, ${b}`,
@@ -1828,6 +1853,21 @@ export function generateQuestions(args: {
     const k = patternKey(q.textHi);
     sameDppPatternCounts.set(k, (sameDppPatternCounts.get(k) ?? 0) + 1);
   }
+  // Core concept seema (Manish 21 Dec, sawal 3 aur 8): ek hi core
+  // concept (jaise ghan ka kul prishth) wrapper badal-badal kar baar-baar
+  // aaye to bachche ko copy-paste hi lagta hai. Ek DPP me ek core
+  // concept seema me rahe (pool chhota ho to seema utni hi badi jitni
+  // zaroori), aur woh bhi
+  // alag-alag angle par — concept+angle joda ek hi baar (duplicates.ts).
+  const poolCores = new Set<string>();
+  for (const c of usableChapters) { const pp = pools.get(c.id)!;
+    for (const t of [...pp.base, ...pp.think]) poolCores.add(templateCoreKey(t)); }
+  const coreCap = Math.max(3, Math.ceil((count + sameDpp.length) / Math.max(1, poolCores.size)) + 1);
+  const coreUse = new Map<string, number>();
+  for (const q of sameDpp) {
+    const k = conceptKey(q.textHi);
+    coreUse.set(k, (coreUse.get(k) ?? 0) + 1);
+  }
   // Asli (bina variant) pattern is DPP me kitni baar aa chuka — dusri
   // baar wahi template/copy aaye to variant-transform se alag angle.
   const basePatternUse = new Map<string, number>();
@@ -1838,6 +1878,17 @@ export function generateQuestions(args: {
   const slotList = slots.slice(0, count);
   for (let slotIdx = 0; slotIdx < slotList.length; slotIdx++) {
     const difficulty = slotList[slotIdx];
+    // Naya pattern hi nahi bacha to baaki slot bhi nahi bharenge —
+    // 2500 koshish ghumakar samay barbaad mat karo. Kam sawal
+    // imaandaari se wapas jayenge, bank/AI refill bhar dega.
+    const anyFreshPattern = usableChapters.some((c) => {
+      const pp = pools.get(c.id)!;
+      return [...pp.base, ...pp.think].some((t) => {
+        const k = templatePatternKey(t);
+        return !basePatternUse.has(k) && !sameDppPatternCounts.has(k);
+      });
+    });
+    if (!anyFreshPattern) break;
     let placed = false;
     let slotAttempts = 0;
     // Audit 20 Dec deadlock: aakhiri slot me ek hi fresh template bacha ho
@@ -1868,7 +1919,14 @@ export function generateQuestions(args: {
       const thinkShare = difficulty >= 5 ? 0.85 : difficulty === 4 ? 0.75
         : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.12;
       const candidates = (pool: Template[]) => {
-        const alive = pool.filter((t) => !slotDead.has(t));
+        const aliveAll = pool.filter((t) => !slotDead.has(t));
+        // Core seema poori ho chuke template pehle hi chhodo, taaki
+        // slot unhi par koshish barbaad na kare. Saare core seema par
+        // hon (chhota pool) to seema dheeli — DPP adhoora nahi rukega,
+        // par concept+angle joda phir bhi ek hi baar aayega.
+        const underCap = aliveAll.filter((t) =>
+          (coreUse.get(templateCoreKey(t)) ?? 0) < coreCap);
+        const alive = underCap.length ? underCap : aliveAll;
         const fresh = alive.filter((t) => !usedTemplates.has(t) && isNewPattern(t));
         // Naya pattern bacha ho to wahi pehle; warna saare template
         // variant-angle ke liye reuse ke liye khule hain.
@@ -1890,41 +1948,30 @@ export function generateQuestions(args: {
         tpl = pick(r, union.filter((t) => (templateUse.get(t) ?? 0) === minUse));
       }
       let draft = tpl(r, difficulty);
+      // Sawal saaf book jaisa: jagah/label/faltu hidayat generation par
+      // hi hata do (Manish 21 Dec sawal 20), paper tak pahunche hi nahi.
+      draft = { ...draft, textHi: stripFaltu(draft.textHi) };
       // Variant-transform: pattern pehle aa chuka ho (is DPP me template
       // reuse, ya purane session bank me wahi pattern) to chhote sachche
       // badlav se alag karo — puchha gaya hissa, roop, unit, variable/naam.
       const origPatKey = patternKey(draft.textHi);
-      const priorPattern = (basePatternUse.get(origPatKey) ?? 0)
-        + (sameDppPatternCounts.get(origPatKey) ?? 0)
-        + (bankPatternCounts.get(origPatKey) ?? 0);
-      if (priorPattern > 0) {
-        let h = 0; for (let i = 0; i < origPatKey.length; i++) h = (h * 31 + origPatKey.charCodeAt(i)) >>> 0;
-        // Ek angle pehle aa chuka ho ya pichle sawal jaisa direction
-        // ho, to agla angle try karo — wahi roop dobara ghusane ki
-        // koshish me slot atka na rahe.
-        let chosen: typeof draft | null = null;
-        let fallback: typeof draft | null = null;
-        for (let k = 0; k < 14; k++) {
-          const cand = applyVariantTransform(draft, priorPattern + k, h);
-          const candKey = patternKey(cand.textHi);
-          if ((patternUse.get(candKey) ?? 0) > 0
-            || (sameDppPatternCounts.get(candKey) ?? 0) > 0) continue;
-          if (hasNearDuplicate(cand.textHi, [...sameDpp,
-            ...out.filter((q) => q.status === "approved")])) continue;
-          if (!fallback) fallback = cand;
-          const dir = classifyDirection(cand.textHi, cand.textEn, cand.direction);
-          if (dir !== prevDirection) { chosen = cand; break; }
-        }
-        draft = chosen ?? fallback ?? applyVariantTransform(draft, priorPattern, h);
+      const draftCoreKey = conceptKey(draft.textHi);
+      if ((coreUse.get(draftCoreKey) ?? 0) >= coreCap
+        && [...basePool, ...thinkPool].some((t) =>
+          (coreUse.get(templateCoreKey(t)) ?? 0) < coreCap)) { continue;
       }
+      // Wrapper-transform band (Manish 21 Dec sawal 20/25): extra
+      // bhaag, label ya hidayat jodna pattern change nahi hai. Wahi
+      // pattern dobara aaye to sawal rukega (neeche family cap),
+      // dusra sawal asli alag pattern ka hi aayega.
       // RD sub-topic par relabel: sawal usi sub-topic ke naam record ho.
       const mappedDraftTopic = chapter.topicMap?.[draft.topicId];
       if (mappedDraftTopic) draft = { ...draft, topicId: mappedDraftTopic };
       else if (chapter.templateChapterId && !chapter.topics.some((t) => t.id === draft.topicId))
         draft = { ...draft, topicId: topicIds?.[0] ?? chapter.topics[0].id };
-      if (topicIds?.length && !topicIds.includes(draft.topicId)) continue;
+      if (topicIds?.length && !topicIds.includes(draft.topicId)) { continue; }
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
-      if (!topic) continue;
+      if (!topic) { continue; }
       // Family cap PAKKA (Manish 21 Dec, sawal 39-40 copy-paste):
       // ek pattern ek DPP me ek hi baar. Sirf number/naam/jagah/
       // hidayat badla sawal kabhi saath nahi aayega — koshish kitni
@@ -1947,9 +1994,12 @@ export function generateQuestions(args: {
       // Direction rotation: lagatar do sawal same direction ke nahi, aur
       // koi ek direction poore DPP par haavi nahi (balance cap).
       const direction = classifyDirection(draft.textHi, draft.textEn, draft.direction);
-      if (direction === prevDirection && slotAttempts < 400) continue;
+      // Seedha (direct) book-jaisa sawal aam hai — us par direction
+      // seema nahi, warna saaf sawal wala DPP beech me ruk jata hai.
+      // Angle ki asal jaanch concept+angle par hai (duplicates.ts).
+      if (direction !== "direct" && direction === prevDirection && slotAttempts < 400) { continue; }
       const dirCap = Math.ceil((slotIdx + 1) / 4) + 1;
-      if ((directionUse.get(direction) ?? 0) >= dirCap && slotAttempts < 400) continue;
+      if (direction !== "direct" && (directionUse.get(direction) ?? 0) >= dirCap && slotAttempts < 400) { continue; }
       // MCQ-ready answer: plain number, or number + short unit ("5 सेमी").
       const numMatch = draft.answer.trim().match(/^(-?\d+(?:\.\d+)?)\s*(\S{0,12})$/);
       const numericAnswer = Boolean(numMatch);
@@ -1990,7 +2040,7 @@ export function generateQuestions(args: {
         allowNonCommonCore: Boolean(args.allowNonCommonCore || explicitTopic || noCoreChapter),
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
-      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; placed = true; }
+      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; placed = true; }
       else {
         // Wahi template baar-baar quarantine ho to is slot me chhod do,
         // warna fresh-template wala deadlock yahan bhi slot khaali rakhega.
@@ -2036,7 +2086,13 @@ function templateTopicId(tpl: Template): string {
 const templatePatternCache = new Map<Template, string>();
 function templatePatternKey(tpl: Template): string {
   let hit = templatePatternCache.get(tpl);
-  if (!hit) { const d = tpl(rng(999), 3); hit = patternKey(d.textHi); templatePatternCache.set(tpl, hit); }
+  if (!hit) { const d = tpl(rng(999), 3); hit = patternKey(stripFaltu(d.textHi)); templatePatternCache.set(tpl, hit); }
+  return hit;
+}
+const templateCoreCache = new Map<Template, string>();
+function templateCoreKey(tpl: Template): string {
+  let hit = templateCoreCache.get(tpl);
+  if (!hit) { const d = tpl(rng(999), 3); hit = conceptKey(stripFaltu(d.textHi)); templateCoreCache.set(tpl, hit); }
   return hit;
 }
 function shuffle<T>(r: R, arr: T[]): T[] {
