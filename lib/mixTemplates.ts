@@ -527,28 +527,6 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
           solutionHi: `कुल पृष्ठ = 6 × ${a}² = ${6 * a * a} सेमी²। घन के 6 फलक होते हैं।` }; },
     ],
     angle: [
-      // Chanda/protractor (Manish 21 Dec raat): user ke Angles page
-      // wali wahi figure — chanda par kon naapna. Ye template sirf
-      // angles/construction/tools chapter me chalega (neeche bandish).
-      (r) => { const a = pick(r, [30, 40, 50, 60, 70, 80, 110, 120, 130, 140, 150]);
-        const type = a < 90 ? "न्यून कोण" : a > 90 ? "अधिक कोण" : "समकोण";
-        return { topicId, answer: `${a}°, ${type}`,
-          figure: { kind: "protractor", labels: [`${a}°`, "O"], values: [a] },
-          textHi: `आकृति में चाँदे (protractor) से एक कोण नापा जा रहा है। चाँदे पर कोण की दूसरी भुजा जिस निशान पर है, उसे पढ़कर कोण का माप निकालिए। यह कोण न्यून कोण है, समकोण है या अधिक कोण — कारण के साथ बताइए। चाँदे का केंद्र कोण के शीर्ष पर ही क्यों रखा जाता है?`,
-          textEn: `Angle measured with a protractor in the figure. Read its measure and name its type.`,
-          solutionHi: `चाँदे पर दूसरी भुजा ${a}° के निशान पर है, इसलिए कोण = ${a}°। ${a < 90 ? "90° से छोटा है, इसलिए न्यून कोण है।" : "90° से बड़ा और 180° से छोटा है, इसलिए अधिक कोण है।"} केंद्र शीर्ष पर रखने से नाप सही पढ़ा जाता है।` }; },
-      (r) => { const a = pick(r, [35, 45, 55, 65, 75, 85]);
-        return { topicId, answer: `${90 - a}°`,
-          figure: { kind: "protractor", labels: [`${a}°`, "O"], values: [a] },
-          textHi: `आकृति में चाँदे से नापा गया कोण ${a}° है। इस कोण का पूरक कोण कितना होगा? पूरक कोण चाँदे पर बनाना हो तो दूसरी भुजा किस निशान पर रखनी होगी, यह भी निकालिए। पूरक कोणों का योग हमेशा 90° ही क्यों होता है?`,
-          textEn: `Angle measured ${a}° on protractor. Its complement, and where to mark it?`,
-          solutionHi: `पूरक कोण = 90 − ${a} = ${90 - a}°, चाँदे पर ${90 - a}° के निशान पर भुजा रखनी होगी।` }; },
-      (r) => { const a = pick(r, [100, 110, 120, 135, 145, 160]);
-        return { topicId, answer: `${180 - a}°`,
-          figure: { kind: "protractor", labels: [`${a}°`, "O"], values: [a] },
-          textHi: `आकृति में चाँदे से नापा गया कोण ${a}° है। इस कोण का संपूरक कोण कितना होगा? अगर यही कोण सीधी रेखा पर बना हो तो बचा हुआ कोण चाँदे पर किस निशान से पढ़ा जाएगा, निकालिए। संपूरक कोणों का योग 180° क्यों होता है?`,
-          textEn: `Angle measured ${a}° on protractor. Its supplement?`,
-          solutionHi: `संपूरक कोण = 180 − ${a} = ${180 - a}°। सीधी रेखा का कोण 180° होता है, इसलिए योग 180° रहता है।` }; },
       (r) => { const a = ri(r, 30, 80);
         return { topicId, answer: `${a}°`,
           figure: { kind: "parallel-lines", labels: [`${a}°`, "?", ""] },
@@ -597,14 +575,6 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
     ],
   };
   if (geo[skill]) {
-    // Topic-bandish: chanda/protractor sirf angles, construction ya
-    // geometrical tools chapter me — quadrilateral jaise dusre
-    // chapter me na ghuse, chahe skill "angle" hi kyun na ho.
-    const protractorAllowed =
-      /angle|protractor|construction|geometrical tools|कोण|चाँदा|चांदा|रचना/i
-        .test(chapterName) || /^protractor$/i.test(subName.trim());
-    const pool = protractorAllowed ? geo[skill]
-      : geo[skill].filter((t) => t(rngProbe, 3).figure?.kind !== "protractor");
     // Topic-bandish: solid pool chapter ki aakriti se bandha rahe.
     if (skill === "solid") {
       const allowed = allowedSolids(chapterName, subName);
@@ -613,7 +583,7 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
         return !!kind && allowed.includes(kind as SolidKind);
       });
     }
-    return pool;
+    return geo[skill];
   }
   const lengthy: Record<string, MixTemplate[]> = {
     frac: [(r) => { const den = pick(r, [4, 5, 8]), num = ri(r, 1, den - 1), whole = den * ri(r, 6, 15) * m;

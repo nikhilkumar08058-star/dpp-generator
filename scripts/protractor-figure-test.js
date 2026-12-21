@@ -54,13 +54,21 @@ function dpp(chapterId, seed) {
     bank: [], seed, allowNonCommonCore: true });
   return res.questions.filter((q) => q.status === 'approved');
 }
-let protractorSeen = 0;
+// Manish safai: sirf MJ 05 class me figure wala kaam, baaki class
+// me kuch nahi badalna — syllabus Angles DPP me chanda nahi aayega.
 for (const seed of [1, 7, 42, 99]) {
   const qs = dpp('c6-rd11', seed); // Class 6 Angles
-  protractorSeen += qs.filter((q) => q.figure?.kind === 'protractor').length;
-  console.log(`Class6 Angles seed ${seed}: ${qs.length} sawal, chanda ${qs.filter((q) => q.figure?.kind === 'protractor').length}`);
+  assert.strictEqual(qs.filter((q) => q.figure?.kind === 'protractor').length, 0,
+    'Class 6 Angles me chanda nahi (sirf MJ 05)');
+  console.log(`Class6 Angles seed ${seed}: ${qs.length} sawal, chanda 0 (sahi)`);
 }
-assert(protractorSeen >= 2, `Angles DPP me chanda figure aaye (${protractorSeen})`);
+// MJ 05 gate: MJ 05 me naya figure rahe, dusri class me hat jaye
+assert(H.isMj05Class('MJ 05') && H.isMj05Class('mj05') && !H.isMj05Class('Class 6'));
+const gated = H.gateMj05Figures([{ figure: { kind: 'protractor', values: [50] } },
+  { figure: { kind: 'circle', labels: ['O', '7 सेमी'] } }], 'Class 6');
+assert(!gated[0].figure && gated[1].figure, 'dusri class me chanda hata, purana figure raha');
+assert(H.gateMj05Figures([{ figure: { kind: 'protractor', values: [50] } }], 'MJ 05')[0].figure,
+  'MJ 05 me chanda raha');
 for (const seed of [1, 7, 42, 99]) {
   const qs = dpp('c6-rd13', seed); // Class 6 Quadrilaterals
   assert.strictEqual(qs.filter((q) => q.figure?.kind === 'protractor').length, 0,

@@ -47,6 +47,24 @@ export interface AiDraft {
 export const normName = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f ]+/g, " ").replace(/\s+/g, " ").trim();
 
+// Source-figure wala kaam sirf MJ 05 class me (Manish 21 Dec raat
+// safai): sirf isi me karna hai, baaki class/website me kuch nahi
+// badalna. Naye figure type (chanda, ghadi, scale...) sirf MJ 05 ke
+// sawal me rahenge; dusri class me AI galti se de bhi de to figure
+// hat jayega, sawal pehle jaisa chalega.
+export const isMj05Class = (className?: string) =>
+  normName(className ?? "").replace(/ /g, "") === "mj05";
+export const MJ05_FIGURE_KINDS = new Set([
+  "protractor", "angle", "semicircle", "clock", "ruler",
+  "set-square", "compass", "fraction-bar", "grid",
+]);
+export function gateMj05Figures<T extends { figure?: FigureSpec }>(
+  drafts: T[], className?: string): T[] {
+  if (isMj05Class(className)) return drafts;
+  return drafts.map((d) => d.figure && MJ05_FIGURE_KINDS.has(d.figure.kind)
+    ? { ...d, figure: undefined } : d);
+}
+
 // Bug/underline/ajeeb format wala sawal bank me kabhi nahi (Manish shikayat).
 const BAD_FORMAT = /(__|\*\*|```|\$\$|\\frac|\\sqrt|\\times|\\cdot|TODO|lorem|XXX|\[object|undefined|null\])/i;
 
