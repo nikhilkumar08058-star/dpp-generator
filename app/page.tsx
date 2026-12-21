@@ -13,8 +13,8 @@ import { GET_PLAN_KEY, TEACHING_KEY, currentSessionBank, isCurrentSessionDpp,
   loadSession, newSessionId, resetStateForNewSession, resetTeachingStatuses,
   saveSession, type SessionInfoLocal } from "@/lib/session";
 import { LEVEL_PRESET, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
-import { cleanDraft, draftToQuestion, isRataOrDuplicate, loadPhotoRecords,
-  markRefillFail, markRefillSuccess, normName, refillDue,
+import { cleanDraft, draftToQuestion, isMj05Class, isRataOrDuplicate, loadPhotoRecords,
+  markRefillFail, markRefillSuccess, normName, referenceTextsForRefill, refillDue,
   removePhotoRecordsForClass, resolveSubTopic, savePhotoRecord,
   touchRefillTry, HYBRID_LEVELS,
   type AiDraft, type PhotoRecord } from "@/lib/hybrid";
@@ -1087,6 +1087,16 @@ export default function Home() {
         className: fresh.className,
         chapterName: fresh.chapterName, subTopicName: fresh.subTopicName,
         note: fresh.note, levels: want,
+        // Sirf MJ 05: refill me bank sawal ke saath figure ka type bhi
+        // jaye, taaki peeche bane sawal me waisa hi figure bane.
+        // Dusri class me purana roop hu-ba-hu, reference nahi jata.
+        ...(isMj05Class(fresh.className) ? { referenceTexts:
+          referenceTextsForRefill(state.bank.filter((q) =>
+            q.hybridClassNo === fresh.classNo
+            && normName(q.hybridChapterName ?? "") === normName(fresh.chapterName)
+            && (!fresh.subTopicName
+              || normName(q.hybridSubTopicName ?? "") === normName(fresh.subTopicName)))
+            .slice(-20), fresh.className) } : {}),
         avoidTexts: avoidTextsFor(fresh.chapterName, fresh.subTopicName) });
       const drafts = (Array.isArray(data?.questions) ? data.questions : [])
         .map(cleanDraft).filter(Boolean) as AiDraft[];
@@ -1525,7 +1535,10 @@ export default function Home() {
               chapterName: seg.chapterName, subTopicName: sub?.subName ?? "",
               note: rec?.note, levels: { [lv.key]: wantTotal },
               needMcq: wantMcq, needSubjective: wantSubj,
-              referenceTexts: chapterBank.slice(-20).map((q) => q.textHi),
+              // MJ 05 me reference ke saath figure type bhi; dusri
+              // class me sirf text, purana roop hu-ba-hu.
+              referenceTexts: referenceTextsForRefill(chapterBank.slice(-20),
+                isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined),
               avoidTexts: [...chapterBank.slice(-30).map((q) => q.textHi),
                 ...[...fresh, ...got, ...aiAddedAll].map((q) => q.textHi)].slice(-40) })
               .catch(() => null);

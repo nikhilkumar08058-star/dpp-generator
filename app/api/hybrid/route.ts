@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { cleanDraft, gateMj05Figures, isMj05Class, HYBRID_ANGLES, type AiDraft } from "@/lib/hybrid";
+import { cleanDraft, gateMj05Figures, isMj05Class, MJ05_AI_RULE, HYBRID_ANGLES, type AiDraft } from "@/lib/hybrid";
 import type { LevelKey } from "@/lib/getPlan";
 
 // AI banana + check + 503 par dobara try — 2 minute se zyada lag sakta hai.
@@ -114,7 +114,11 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote 
     : "";
   // Prompt Devanagari me hai taaki sawal bhi Devanagari me banein
   // (Roman prompt par model Roman Hindi sawal de raha tha — live test).
-  const classLabel = body.className?.trim() || `Class ${body.classNo ?? 10}`;
+  // MJ 05 me AI ko saaf mile ki bachcha Class 5 ka hai (Manish 21 Dec
+  // raat) — dusri class ka naam pehle jaisa hu-ba-hu.
+  const classLabel = isMj05Class(body.className)
+    ? "MJ 05 (Class 5)"
+    : body.className?.trim() || `Class ${body.classNo ?? 10}`;
   // Source-figure wala kaam sirf MJ 05 class me (Manish 21 Dec raat
   // safai) — baaki class me purana figure niyam hu-ba-hu chalega.
   const figureRule = isMj05Class(body.className)
@@ -123,7 +127,7 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote 
   return `तुम एक गणित अध्यापक के लिए DPP (रोज़ का अभ्यास) के सवाल बनाने वाले हो।
 सबसे पहली और स्थायी (permanent) primary शर्त: पहले class समझो — ये paper ${classLabel} के बच्चे के लिए बन रहा है। हर सवाल उसी class के level पर बने: उसी class के concept पर IIT foundation / Olympiad / tricky सोच वाला सवाल, concept वही और हर सवाल का angle अलग। Class को देखते हुए सवाल student-friendly हो — बच्चे की सोच build up करनी है, डराना नहीं है। ऊपर की class का topic, भाषा या कठिनाई बिल्कुल नहीं, चाहे level advance/olympiad ही क्यों न हो।
 ${classLabel}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
-${body.mode === "photo" || body.mode === "pdf"
+${isMj05Class(body.className) ? `${MJ05_AI_RULE}\n` : ""}${body.mode === "photo" || body.mode === "pdf"
   ? "साथ में chapter के page/photo हैं — उन्हें ध्यान से पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है, page में chapter के example (हल किए हुए उदाहरण) कौन-कौन से हैं और exercise के सवाल कौन-कौन से हैं, हर example सवाल कितना लंबा है, और PDF में किस-किस TYPE के सवाल हैं — lengthy (लंबे case/कहानी वाले), figure based (आकृति वाले), tricky, या सीधे। Base/reference हमेशा यही PDF है: PDF में जिस-जिस type के सवाल हैं, उसी type के सवाल बनाओ (नियम 17)। उसी concept/pattern पर सवाल बनाओ, example/exercise वाली शर्त नीचे नियम 12 में है।"
   : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ (photo/PDF पहले आ चुका है, ये bank भरने के लिए है)। जो सवाल bank में पहले से हैं (नीचे avoid list) उन्हें दोबारा मत बनाओ। नियम 12 के हिसाब से बनाओ: Basic में exercise के बचे हुए सवाल हल्का modify करके ताकि पूरी exercise धीरे-धीरे एक बार cover हो जाए, Moderate में example जैसे सवाल (लंबाई example जैसी ही, concept हल्का change + angle change), Advance में exercise+example से बेहतर सवाल, Olympiad में exercise+example+Advance से बेहतर सवाल।"}
 ${body.note ? `अध्यापक का note: ${body.note}` : ""}

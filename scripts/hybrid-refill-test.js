@@ -57,8 +57,8 @@ assert(page.includes('AI PDF pattern se naye sawal bana raha hai'),
   'kami par AI refill DPP ke andar chale');
 assert(page.includes('needMcq: wantMcq, needSubjective: wantSubj'),
   'AI ko MCQ/subjective kami bilkul utni hi mile');
-assert(page.includes('referenceTexts: chapterBank.slice(-20)'),
-  'PDF/bank pattern reference AI ko jaye');
+assert(page.includes('referenceTexts: referenceTextsForRefill(chapterBank.slice(-20)'),
+  'PDF/bank pattern reference AI ko jaye (MJ 05 me figure type ke saath)');
 assert(route.includes('needMcq?: number') && route.includes('referenceTexts?: string[]'),
   'route type-kami aur pattern reference le');
 assert(route.includes('आधा-आधा वाला हिसाब इस batch पर नहीं चलेगा'),

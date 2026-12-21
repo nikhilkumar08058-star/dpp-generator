@@ -65,6 +65,31 @@ export function gateMj05Figures<T extends { figure?: FigureSpec }>(
     ? { ...d, figure: undefined } : d);
 }
 
+// MJ 05 ke 4 point (Manish 21 Dec raat, list dekh kar haan) — sirf
+// MJ 05 class me, baaki purani classes/system me kuch change nahi:
+// book ki language, Class 5 ka level, figure zabardasti nahi.
+export const MJ05_AI_RULE = `MJ 05 wali khaas shartein (sirf is class ke liye, pakki):
+(क) Book ki language: DPP ke sawal ki language अध्यापक ki di hui book/photo/PDF ke hisaab se rakho — book me jis tarah ki bhasha, shabd aur sawal poochhne ka dhang hai, DPP me waisa hi rakho. Apni taraf se alag bhasha/dhang mat lao.
+(ख) Class 5 ka level: ye MJ 05 class hai, bachcha Class 5 ka hai. Sawal ka level purani classes ke system jaisa hi rakho — Basic, Moderate, Advance aur Olympiad sab Class 5 ke hisaab se hon, jaise Class 5 ka Advance/Olympiad hota hai. Upar ki class ka topic, bhasha ya kathinai bilkul nahi. Level dheere-dheere increase karne wala koi naya system nahi hai — level waisa hi rahega jaisa purani classes me hai.
+(ग) Figure zabardasti nahi: figure sirf wahan banao jahan sawal ya source photo/PDF maangta hai, jaise geometry ke sawal me. Time and Work, paisa, sankhya jaise sawalo me figure zabardasti bilkul mat lagao — aise sawal bina figure ke, saaf text me banein. Source me jis type ki figure hai, DPP me usi type ki aakriti naap ke saath bane (niyam 18).`;
+
+// Refill (bank bharna) me source photo saath nahi hota — MJ 05 me
+// purane bank sawal ke saath uske figure ka type bhi bhejo, taaki
+// peeche bane sawal me bhi waisa hi figure bane. Dusri class me
+// purana roop hu-ba-hu: sirf sawal ka text, kuch nahi badla.
+export function referenceTextsForRefill(
+  questions: { textHi: string; figure?: FigureSpec }[],
+  className?: string,
+): string[] {
+  if (!isMj05Class(className)) return questions.map((q) => q.textHi);
+  return questions.map((q) => q.figure
+    ? `${q.textHi} [Figure type: ${q.figure.kind}`
+      + `${q.figure.labels?.length ? `, naap/naam: ${q.figure.labels.join(", ")}` : ""}`
+      + `${q.figure.values?.length ? `, values: ${q.figure.values.join(", ")}` : ""}`
+      + ` — refill me bhi isi type ki aakriti naap ke saath banao]`
+    : q.textHi);
+}
+
 // Bug/underline/ajeeb format wala sawal bank me kabhi nahi (Manish shikayat).
 const BAD_FORMAT = /(__|\*\*|```|\$\$|\\frac|\\sqrt|\\times|\\cdot|TODO|lorem|XXX|\[object|undefined|null\])/i;
 
