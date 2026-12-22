@@ -4,7 +4,7 @@ import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { mathSegments } from "@/lib/mathText";
 import { figureSvg } from "@/lib/figure";
 import { stripFigureAnswer } from "@/lib/questionQuality";
-import { englishOptions, hasUsableEnglishText } from "@/lib/mcqOptions";
+import { englishOptions, hasUsableEnglishText, optionsStacked } from "@/lib/mcqOptions";
 import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, PAPER_MARGINS, watermarkText, WATERMARK_STYLE, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
@@ -15,9 +15,12 @@ function MathText({ text }: { text: string }) {
   return <>{mathSegments(text).map((seg, i) => seg.kind === "normal"
     ? <span key={i}>{seg.text}</span>
     : seg.kind === "fraction"
-      ? <span key={i} style={{ display: "inline-block", verticalAlign: "middle", textAlign: "center", margin: "0 2px" }}>
-          <span style={{ display: "block", fontSize: "0.72em", lineHeight: 1.15, padding: "0 4px", borderBottom: "1.5px solid #000" }}>{seg.text}</span>
-          <span style={{ display: "block", fontSize: "0.72em", lineHeight: 1.15, padding: "0 4px" }}>{seg.den}</span>
+      ? <span key={i} style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", verticalAlign: "middle", textAlign: "center", margin: "0 3px" }}>
+          {/* Bhinn ki line ank se chipki thi, upar wala number kata
+              lagta tha (Manish photo 22 Dec) — line ke upar-neeche
+              pakki jagah, PDF jaisa hi roop preview me. */}
+          <span style={{ display: "block", fontSize: "0.75em", lineHeight: 1.2, padding: "0 5px 3px", borderBottom: "1.5px solid #000" }}>{seg.text}</span>
+          <span style={{ display: "block", fontSize: "0.75em", lineHeight: 1.2, padding: "2px 5px 0" }}>{seg.den}</span>
         </span>
       : seg.kind === "sup"
         ? <sup key={i} style={{ fontSize: "0.72em" }}>{seg.text}</sup>
@@ -121,9 +124,19 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
               [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
           </div>
           {q.figure && <div dangerouslySetInnerHTML={{ __html: figureSvg(stripFigureAnswer(q).figure, en ? "en" : "hi") }} />}
-          {q.type === "mcq" && (en ? englishOptions(q) : q.options) && (
-            <p className="ml-6">{(en ? englishOptions(q)! : q.options!).map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={en ? cleanOptionText(o) : hindiPaperText(cleanOptionText(o))} /></span>)}</p>
-          )}
+          {q.type === "mcq" && (en ? englishOptions(q) : q.options) && (() => {
+            const opts = (en ? englishOptions(q)! : q.options!)
+              .map((o) => en ? cleanOptionText(o) : hindiPaperText(cleanOptionText(o)));
+            // Lambe options ek ke neeche ek (Manish photo 22 Dec,
+            // sawal 6) — preview PDF jaisa hi, har option apni line,
+            // line toote to wahi option ke neeche.
+            return optionsStacked(opts)
+              ? <div className="ml-6">{opts.map((o, j) => (
+                  <div key={j} style={{ margin: "2px 0", paddingLeft: 34, textIndent: -34 }}>
+                    ({"abcd"[j] ?? j + 1})&nbsp;&nbsp;<MathText text={o} />
+                  </div>))}</div>
+              : <p className="ml-6">{opts.map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={o} /></span>)}</p>;
+          })()}
           {q.type === "mcq" && en && !englishOptions(q) && (
             <p className="ml-6">Options are being translated into English…</p>
           )}

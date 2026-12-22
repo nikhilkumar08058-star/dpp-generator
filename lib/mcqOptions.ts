@@ -410,3 +410,14 @@ export function englishPaperQuestion<T extends {
     textEn: hasUsableEnglishText(q.textEn) ? q.textEn : "",
     ...(q.type === "mcq" ? { optionsEn: en ?? undefined } : {}) };
 }
+
+/** Lambe options ek ke neeche ek chhapenge ya ek line me?
+ *  (Manish photo 22 Dec, sawal 6): lambe English options ek line me
+ *  beh kar ek dusre me ghul gaye the, (a) (b) (c) (d) saaf alag nahi
+ *  dikhte the. Niyam sab classes, Hindi-English dono: koi bhi option
+ *  lamba ho to chaaro option ek ke neeche ek, har option apni jagah;
+ *  chhote number wale option pehle jaise ek line me. */
+export function optionsStacked(options: string[]): boolean {
+  const lens = options.map((o) => (o ?? "").trim().length);
+  return lens.some((n) => n > 26) || lens.reduce((a, b) => a + b, 0) > 64;
+}

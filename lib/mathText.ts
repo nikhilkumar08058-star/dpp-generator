@@ -39,9 +39,13 @@ export const mathHtml = (s: string): string =>
   mathSegments(s).map((seg) => {
     if (seg.kind === "normal") return esc(seg.text);
     if (seg.kind === "fraction")
-      return `<span style="display:inline-block;vertical-align:middle;text-align:center;margin:0 2px;">`
-        + `<span style="display:block;font-size:0.72em;line-height:1.15;padding:0 4px;border-bottom:1.5px solid #000;">${esc(seg.text)}</span>`
-        + `<span style="display:block;font-size:0.72em;line-height:1.15;padding:0 4px;">${esc(seg.den ?? "")}</span></span>`;
+      // Bhinn saaf chhape (Manish photo 22 Dec, sawal 6): upar number,
+      // beech me line, neeche number. Line number se chipki thi to
+      // upar wala number kata hua lagta tha — ab line ke upar-neeche
+      // pakki jagah (padding) hai, line kabhi ank ko nahi kaategi.
+      return `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;text-align:center;margin:0 3px;">`
+        + `<span style="display:block;font-size:0.75em;line-height:1.2;padding:0 5px 3px;border-bottom:1.5px solid #000;">${esc(seg.text)}</span>`
+        + `<span style="display:block;font-size:0.75em;line-height:1.2;padding:2px 5px 0;">${esc(seg.den ?? "")}</span></span>`;
     return `<${seg.kind} style="font-size:0.72em;">${esc(seg.text)}</${seg.kind}>`;
   }).join("");
 // Saade text jagah (sawal-badlo list) ke liye wahi roop unicode me.

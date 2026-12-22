@@ -12,7 +12,7 @@ import { mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
 import { figureImg } from "./figure";
 import { stripFigureAnswer } from "./questionQuality";
-import { englishOptions, englishOptionText, hasUsableEnglishText } from "./mcqOptions";
+import { englishOptions, englishOptionText, hasUsableEnglishText, optionsStacked } from "./mcqOptions";
 export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
@@ -406,9 +406,18 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // roop na bane to options nahi chhapenge — page pehle AI anuvaad
   // karke optionsEn bhar deta hai, tab PDF banta hai.
   const shownOptions = hi ? q.options : (englishOptions(q) ?? undefined);
-  const options = q.type === "mcq" && shownOptions
-    ? `<div style="margin:4px 0 0 28px;">${shownOptions.map((o, j) =>
-        `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${mathHtml(hi ? hindiPaperText(cleanOptionText(o)) : cleanOptionText(o))}</span>`).join("")}</div>`
+  // Lambe options ek ke neeche ek (Manish photo 22 Dec, sawal 6):
+  // ek line me behne se (a) (b) (c) (d) ghul jate the. Har option
+  // apni line, line toote to wahi option ke neeche (hanging indent).
+  // Chhote number wale option pehle jaise ek line me.
+  const shownClean = shownOptions?.map((o) =>
+    hi ? hindiPaperText(cleanOptionText(o)) : cleanOptionText(o));
+  const options = q.type === "mcq" && shownClean
+    ? optionsStacked(shownClean)
+      ? `<div style="margin:4px 0 0 28px;">${shownClean.map((o, j) =>
+          `<div style="margin:2px 0;padding-left:34px;text-indent:-34px;">(${"abcd"[j] ?? j + 1})&nbsp;&nbsp;${mathHtml(o)}</div>`).join("")}</div>`
+      : `<div style="margin:4px 0 0 28px;">${shownClean.map((o, j) =>
+          `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${mathHtml(o)}</span>`).join("")}</div>`
     : "";
   const key = "";
   // Marks sirf Test Paper par, har sawal ke saamne dayein taraf.
