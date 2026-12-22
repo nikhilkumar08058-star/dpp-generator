@@ -1250,7 +1250,8 @@ export default function Home() {
   const callHybrid = async (body: Record<string, unknown>,
     onProgress?: (line: string) => void) => {
     const ctrl = new AbortController();
-    const limitMs = body.mode === "translate" ? 90000 : 270000;
+    const limitMs = body.mode === "translate" ? 90000
+      : body.mode === "refill" ? 75000 : 270000;
     const started = Date.now();
     const timer = setTimeout(() => ctrl.abort(), limitMs);
     const ticker = onProgress ? setInterval(() => {
@@ -1619,6 +1620,10 @@ export default function Home() {
           : undefined) };
     try {
       const fresh: Question[] = [];
+      // Poori generation ki samay-seema: AI hisse kul 2 minute se zyada
+      // nahi khayenge — uske baad saaf message, DPP "ban raha hai" par
+      // atka nahi rahega (Manish 22 Dec, MJ 05).
+      const aiDeadline = Date.now() + 120000;
       // Hybrid: DPP pehle bank se — photo wale check-pass sawal jo is
       // session me use nahi hue, wahi pehle aayein. Baaki template se.
       const usedThisSession = new Set(sessionBank().map((q) => q.id));
@@ -1717,8 +1722,7 @@ export default function Home() {
         const need = lv.count - fromBank.length;
         const needMcq = mcqWant - bankMcq;
         let got: Question[] = [...fromBank];
-        if (need > 0 && !seg.chapterId.startsWith("photo-chapter:")
-          && !(sub && sub.topicId.startsWith("photo-sub:"))) {
+        if (need > 0 && !seg.chapterId.startsWith("photo-chapter:")) {
           // Timeout + ek auto-retry (Home wale generate jaisa): Get me
           // pehle koi timeout nahi tha, ek hissa network par atke to
           // DPP hamesha ke liye "ban raha hai" par ruk jata tha
@@ -1766,7 +1770,7 @@ export default function Home() {
         // (Manish 21 Dec): AI khud PDF/bank pattern reference dekh kar
         // naye sawal bana kar kami bharega, check pass sawal bank me
         // bhi judenge. Rukawat ki jagah AI refill, DPP kabhi na ruke.
-        if (got.length < lv.count) {
+        if (got.length < lv.count && Date.now() < aiDeadline) {
           const aiAddedAll: Question[] = [];
           for (let attempt = 0; attempt < 3 && got.length < lv.count; attempt++) {
             const missing = lv.count - got.length;
@@ -1824,7 +1828,7 @@ export default function Home() {
             const takeMcq = usable.filter((q) => q.type === "mcq").slice(0, missingMcq);
             const takeSubj = usable.filter((q) => q.type !== "mcq").slice(0, missingSubj);
             got = [...got, ...takeMcq, ...takeSubj];
-            if (!added.length && attempt >= 1) break; // AI do baar fail — imaandaar message neeche
+            if (!added.length) break; // AI khaali lauta — imaandaar message neeche, DPP atke nahi
           }
         }
         if (got.length < lv.count) {
@@ -1865,8 +1869,7 @@ export default function Home() {
           missingMcq -= takeMcq.length;
         };
         // 1) Usi hisse ka template ek baar aur (samay-seema ke saath).
-        if (missing > 0 && !seg.chapterId.startsWith("photo-chapter:")
-            && !(sub && sub.topicId.startsWith("photo-sub:"))) {
+        if (missing > 0 && !seg.chapterId.startsWith("photo-chapter:")) {
           try {
             setGenProgress(L(
               `Filling the shortfall from the same part only (${partName} · ${levelName})…`,
@@ -1892,7 +1895,7 @@ export default function Home() {
           } catch { /* AI wali koshish neeche hai */ }
         }
         // 2) Usi chapter/sub-topic/level ka AI refill ek baar aur.
-        if (missing > 0) {
+        if (missing > 0 && Date.now() < aiDeadline) {
           const missingSubj = missing - missingMcq;
           const wantTotal = Math.min(8, missing + 2);
           const wantMcq = missingMcq === 0 ? 0

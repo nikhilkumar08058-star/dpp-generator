@@ -58,7 +58,12 @@ const ALIASES: Record<string, string> = {
   "profit loss": "Profit and Loss",
   patterns: "Shapes and Patterns",
   pattern: "Shapes and Patterns",
-  "money unitary method": "Unitary Method",
+  "money unitary method": "Money and Unitary Method",
+  money: "Money and Unitary Method",
+  "unitary method": "Money and Unitary Method",
+  symmetry: "Symmetry and Patterns",
+  polygon: "Basic Geometrical Concepts",
+  polygons: "Basic Geometrical Concepts",
 };
 
 function score(teacher: string, candidate: string): number {
@@ -99,16 +104,35 @@ export function matchTeachingTopic(
       : [3, 4, 5, 6, 7, 8, 9, 10].flatMap((c) => chaptersOfClass(c))
     : chaptersOfClass(cls);
   const alias = ALIASES[norm(name)];
-  const probe = alias ?? name;
+  const probes = alias && norm(alias) !== norm(name) ? [alias, name] : [name];
   let best: { s: number; m: TopicMatch } | null = null;
   for (const chapter of chapters) {
     for (const cand of [chapter.nameEn, chapter.nameHi]) {
-      const s = score(probe, cand);
+      const s = Math.max(...probes.map((probe) => score(probe, cand)));
       if (s && (!best || s > best.s)) best = { s, m: { chapter, matchedName: chapter.nameEn } };
+    }
+  }
+  if (best && best.s >= 85) return best.m;
+  // Dusra mauka: naam ka chapter is class me na ho to usi vishay ke
+  // sabse paas wale chapter se milao (Circle -> Basic Geometry,
+  // Class 5 me alag Circles chapter hai hi nahi). Galat class ka
+  // chapter tab bhi nahi aayega — khoj isi class ke andar hai.
+  const fallback = FALLBACK_ALIASES[norm(name)];
+  if (fallback) {
+    for (const chapter of chapters) {
+      if (score(fallback, chapter.nameEn) >= 85)
+        return { chapter, matchedName: chapter.nameEn };
     }
   }
   return best && best.s >= 70 ? best.m : null;
 }
+
+const FALLBACK_ALIASES: Record<string, string> = {
+  circle: "Basic Geometrical Concepts",
+  circles: "Basic Geometrical Concepts",
+  "angle polygon circle": "Basic Geometrical Concepts",
+  "shape and pattern": "Symmetry and Patterns",
+};
 
 export interface SubTopicMatch {
   topicId: string;
