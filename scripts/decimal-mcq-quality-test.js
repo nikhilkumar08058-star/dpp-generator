@@ -202,4 +202,21 @@ for (const ch of S.CHAPTERS.slice(0, 8)) {
 assert.ok(totalQ > 0 && totalMcq > 0, `generator sawal banein: ${totalQ}, MCQ ${totalMcq}`);
 console.log(`generator sample: ${totalQ} sawal, ${totalMcq} MCQ — lambe dashamlav 0, tarika-MCQ 0, ajeeb number 0`);
 
+// --- 4. Adhoora sawal: kya nikaalna hai poochha hi nahi (sawal 28) ---
+const adhoora = 'दो बराबर घनों, जिनमें प्रत्येक की कोर 5 सेमी है, को आमने-सामने सटाकर एक घनाभ बनाया जाता है।';
+assert.ok(Q.questionQualityProblem({ textHi: adhoora, answer: '250 वर्ग सेमी',
+  solutionHi: 'कुल पृष्ठ क्षेत्रफल निकालने पर 250 वर्ग सेमी आता है।' }),
+  'adhoora sawal rukna chahiye');
+assert.strictEqual(Q.questionQualityProblem({
+  textHi: adhoora + ' बने घनाभ का कुल पृष्ठ क्षेत्रफल निकालिए।',
+  answer: '250 वर्ग सेमी',
+  solutionHi: 'कुल पृष्ठ क्षेत्रफल निकालने पर 250 वर्ग सेमी आता है।' }), null,
+  'poora sawal pass hona chahiye');
+assert.ok(Q.questionQualityProblem({
+  textHi: 'दो बराबर घनों को सटाकर घनाभ बनाया जाता है, उसका क्षेत्रफल निकालिए।',
+  textEn: 'Two equal cubes of edge 5 cm each are joined face to face to form a cuboid.',
+  answer: '250', solutionHi: 'कुल पृष्ठ क्षेत्रफल 250 वर्ग सेमी है।' }),
+  'English adhoora sawal bhi rukna chahiye');
+console.log('adhoora sawal (sawal 28 jaisa) ruka, poora sawal pass');
+
 console.log('PASS decimal-mcq-quality-test');

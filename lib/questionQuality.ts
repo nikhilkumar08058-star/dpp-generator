@@ -42,9 +42,26 @@ export function incompleteProblem(text: string, figure?: FigureSpec): string | n
   const open = (t.match(/\(/g) ?? []).length;
   const close = (t.match(/\)/g) ?? []).length;
   if (open !== close) return "sawal me bracket adhoora hai";
+  // Kya nikaalna hai poochha hi nahi (Manish photo 22 Dec, sawal 28:
+  // "दो बराबर घनों... घनाभ बनाया जाता है।" — aage kuch poochha hi
+  // nahi). Sirf data wala vaakya sawal nahi hai; poochhne wala shabd
+  // ya "?" hona hi chahiye, warna sawal paper me nahi jayega.
+  if (!hasAsk(t)) return "sawal me kya nikaalna hai poochha hi nahi hai";
   return null;
 }
 
+/** Sawal me poochha gaya hissa hai kya — Hindi, English, Roman teeno. */
+export function hasAsk(text: string): boolean {
+  const t = text ?? "";
+  if (t.includes("?")) return true;
+  // Hindi poochhne wale shabd/kriya.
+  if (/(कितना|कितनी|कितने|क्या|कौन|कब|कहाँ|कैसे|क्यों|किस|किन|निकालिए|निकालो|निकालें|ज्ञात|बताइए|बताओ|लिखिए|लिखो|भरिए|चुनिए|सिद्ध|समझाइए|दिखाइए|हल कीजिए|हल करो|सरल कीजिए|परिवर्तित|बदलिए|जाँचिए|जाँच कीजिए|तुलना|क्रम में|आरोही|अवरोही|सही कथन|गलत कथन|रिक्त स्थान|मान निकाल|मान क्या|होगा या|है या नहीं|बराबर है या)/.test(t))
+    return true;
+  // English / Roman Hindi poochhne wale shabd.
+  if (/\b(find|what|how|which|when|where|why|calculate|compute|determine|evaluate|simplify|solve|prove|show|explain|write|fill|choose|select|state|give|name|draw|construct|verify|check|compare|arrange|convert|express|round|estimate|share|divide|multiply|add|subtract|nikaal|batao|bataiye|likho|likhiye|kitna|kitni|kitne|kya|kaun)\b/i.test(t))
+    return true;
+  return false;
+}
 
 /**
  * Ajeeb bade number (Manish 22 Dec 2026): 1550 bachcho ki class
@@ -269,6 +286,13 @@ export function questionQualityProblem(q: QualityInput): string | null {
     ?? impossibleProblem(text, q.answer ?? "")
     // English roop me ajeeb bada number ho to bhi ruke (sab classes).
     ?? (q.textEn ? absurdNumberProblem(q.textEn) : null)
+    // English me poora vaakya ho par poochha kuch na ho to adhoora
+    // sawal hai (chhota fragment "Area of circle radius 7 cm." nahi
+    // rukega — woh nikaalne ki baat saaf kehta hai).
+    ?? (q.textEn && q.textEn.trim().split(/\s+/).length >= 8
+      && /\b(is|are|was|were|joined|made|placed|kept)\b/i.test(q.textEn)
+      && !hasAsk(q.textEn)
+      ? "English sawal me kya nikaalna hai poochha hi nahi hai" : null)
     ?? twoPartProblem(text, q.answer ?? "")
     ?? (q.solutionHi !== undefined && q.solutionHi.trim().length < 8
       ? "hal adhoora hai" : null);
