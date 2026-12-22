@@ -228,8 +228,11 @@ async function verifyDrafts(
   // aur saare sawal ruk jate the (live test 20 Dec).
   const passed: AiDraft[] = [];
   let reason: AiReason = "check_failed";
-  for (let i = 0; i < drafts.length; i += 6) {
-    const batch = drafts.slice(i, i + 6);
+  // Batch ek saath check karo (nayi class ka poora chapter ek call me
+  // banta hai — ek-ek batch se 2.5 minute lag raha tha, 22 Dec).
+  const batches: AiDraft[][] = [];
+  for (let i = 0; i < drafts.length; i += 6) batches.push(drafts.slice(i, i + 6));
+  await Promise.all(batches.map(async (batch) => {
     const list = batch.map((d, j) =>
       `${j + 1}. [level: ${d.level}] [${d.type === "mcq" ? "MCQ, 1 mark" : "subjective"}] ${d.textHi}`
       + `${d.figure ? ` Figure: ${d.figure.kind} labels: ${(d.figure.labels ?? []).join(", ")}${d.figure.values?.length ? ` values: ${d.figure.values.join(", ")}` : ""}` : ""}`
@@ -252,7 +255,7 @@ Lengthy sawal (example/case type, 4-6 line) bilkul chalega — lambai ke karan k
 Sawal:\n${list}\n
 Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
     const remaining = deadline - Date.now();
-    if (remaining < 8_000) { reason = "timeout"; break; }
+    if (remaining < 8_000) { reason = "timeout"; return; }
     const res = await geminiJson(prompt, undefined, 1500,
       (p) => Array.isArray(p) ? p.length > 0
         : Array.isArray((p as { verdicts?: unknown[] })?.verdicts)
@@ -264,13 +267,13 @@ Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass"
     if (!verdicts?.length) {
       reason = res.reason;
       console.error(`[hybrid] verify batch fail: ${res.reason}`);
-      continue; // is batch ke sawal bank me nahi, baaki batch chalega
+      return; // is batch ke sawal bank me nahi, baaki batch chalega
     }
     const pass = new Set(verdicts
       .filter((v) => v.pass === true || v.correct === true || v.ok === true)
       .map((v) => Number(v.n ?? v.index ?? v.q)));
     batch.forEach((d, j) => { if (pass.has(j + 1)) passed.push(d); });
-  }
+  }));
   return { passed, reason };
 }
 
