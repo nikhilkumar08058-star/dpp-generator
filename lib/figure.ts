@@ -680,13 +680,29 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
       break;
     }
     case "ruler": {
+      // Scale par naap (Class 3 Geometry, page 173 jaisa):
+      // values [kul cm, segment shuru nishan, segment ant
+      // nishan], labels [shuru bindu naam, ant bindu naam].
+      // Segment scale ke upar sahi nishano par banta hai, taaki
+      // bachcha naap kar lambai khud nikale — jawab figure par
+      // kabhi nahi chhapta.
       const cm = Math.min(15, Math.max(5, Math.round(V[0] ?? 10)));
       const x0 = 20, w = 180, step = w / cm;
-      body = `<rect x="${x0}" y="56" width="${w}" height="38" ${S}/>
+      const hasSeg = Number.isFinite(V[1]) && Number.isFinite(V[2])
+        && V[2] > V[1] && V[1] >= 0 && V[2] <= cm;
+      const seg = hasSeg ? (() => {
+        const sx = x0 + V[1] * step, ex = x0 + V[2] * step;
+        return `<line x1="${sx}" y1="34" x2="${ex}" y2="34" ${S}/>
+          ${dot(sx, 34)}${dot(ex, 34)}
+          <line x1="${sx}" y1="34" x2="${sx}" y2="56" ${SD}/>
+          <line x1="${ex}" y1="34" x2="${ex}" y2="56" ${SD}/>
+          ${txt(sx, 24, L[0] ?? "A")}${txt(ex, 24, L[1] ?? "B")}`;
+      })() : "";
+      body = `${seg}<rect x="${x0}" y="56" width="${w}" height="38" ${S}/>
         ${Array.from({ length: cm + 1 }, (_, i) =>
           `<line x1="${x0 + i * step}" y1="56" x2="${x0 + i * step}" y2="${i % 5 === 0 ? 74 : 66}" ${S}/>
            ${i % 5 === 0 || i === cm ? txt(x0 + i * step, 88, String(i)) : ""}`).join("")}
-        ${txt(110, 46, L[0] ?? (lang === "en" ? "cm" : "सेमी"))}${txt(110, 122, L[1] ?? "")}`;
+        ${hasSeg ? "" : txt(110, 46, L[0] ?? (lang === "en" ? "cm" : "सेमी"))}${txt(110, 122, hasSeg ? (L[2] ?? "") : (L[1] ?? ""))}`;
       break;
     }
     case "set-square": {
@@ -1036,13 +1052,28 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
     }
     case "symmetry-shape": {
       // Sammiti rekha ke saath aakriti (values[0] = rekha ginti).
+      // Aakriti bhi wahi jo sach me utni rekha rakhti hai —
+      // pentagon par 4 rekha jaisi ajeeb aakriti kabhi nahi
+      // (Manish 22 Dec raat, MJ 05 Symmetry).
       const n = Math.min(4, Math.max(1, Math.round(V[0] ?? 2)));
-      body = `<polygon points="110,20 168,62 148,124 72,124 52,62" ${S}/>
-        <line x1="110" y1="8" x2="110" y2="140" ${SD}/>
-        ${n >= 2 ? `<line x1="34" y1="86" x2="186" y2="86" ${SD}/>` : ""}
-        ${n >= 3 ? `<line x1="52" y1="24" x2="168" y2="140" ${SD}/>` : ""}
-        ${n >= 4 ? `<line x1="168" y1="24" x2="52" y2="140" ${SD}/>` : ""}
-        ${txt(110,148,L[0] ?? "")}`;
+      const shape = n === 1
+        ? `<polygon points="110,22 172,122 48,122" ${S}/>
+           <line x1="110" y1="10" x2="110" y2="134" ${SD}/>`
+        : n === 2
+        ? `<rect x="42" y="42" width="136" height="66" ${S}/>
+           <line x1="110" y1="30" x2="110" y2="120" ${SD}/>
+           <line x1="30" y1="75" x2="190" y2="75" ${SD}/>`
+        : n === 3
+        ? `<polygon points="110,18 176,128 44,128" ${S}/>
+           <line x1="110" y1="8" x2="110" y2="140" ${SD}/>
+           <line x1="34" y1="44" x2="162" y2="118" ${SD}/>
+           <line x1="186" y1="44" x2="58" y2="118" ${SD}/>`
+        : `<rect x="58" y="24" width="104" height="104" ${S}/>
+           <line x1="110" y1="12" x2="110" y2="140" ${SD}/>
+           <line x1="46" y1="76" x2="174" y2="76" ${SD}/>
+           <line x1="50" y1="16" x2="170" y2="136" ${SD}/>
+           <line x1="170" y1="16" x2="50" y2="136" ${SD}/>`;
+      body = `${shape}${txt(110,148,L[0] ?? "")}`;
       break;
     }
 

@@ -1,8 +1,11 @@
 import type { Chapter, Difficulty } from "./types";
 import { skillMixTemplates, allowedSolids, type MixTemplate } from "./mixTemplates";
 import { deepSkillTemplates, patternSkillTemplates } from "./deepTemplates";
+import { basicGeometryFigureDrafts } from "./basicGeometryFigure";
+import { symmetryFigureDrafts } from "./symmetryFigure";
+import type { FigureSpec } from "./figure";
 // Class 3-9 NCERT Maths: real main chapters, computed-answer templates.
-export interface ClassDraft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string }
+export interface ClassDraft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string; figure?: FigureSpec; options?: string[]; optionsEn?: string[]; answerEn?: string }
 type R = () => number; export type ClassTemplate = (r: R, d: Difficulty) => ClassDraft;
 const ri=(r:R,lo:number,hi:number)=>lo+Math.floor(r()*(hi-lo+1)); const pick=<T,>(r:R,a:T[])=>a[Math.floor(r()*a.length)]; const gcd=(a:number,b:number):number=>b===0?a:gcd(b,a%b);
 const NAMES=["रमेश","सुनीता","अमित","पूजा","विकास","नेहा","सुरेश","काजल"];
@@ -691,7 +694,29 @@ function skillTemplates(skill: string, topicId: string, cls: number,
   // Bank gehra (Batch 2): har skill ke naye template saath judein,
   // taaki ek chapter se poora DPP bane aur Advance/Olympiad hisse
   // khaali na rahein.
-  return [...base, ...deepSkillTemplates(skill, topicId, cls)];
+  // Class 3-6 Basic Geometry dayra (CL03, Manish 22 Dec raat):
+  // scale naap, point/line/ray pehchan, figure me segment naam
+  // wale figure sawal taiyaar — PDF figure type DPP me aaye.
+  // Sirf geometry chapter/sub-topic me, dusre chapter me nahi.
+  const geometryDayra = skill === "shape" && cls <= 6
+    && /geometry|geometrical|jyamiti/i.test(chapterName)
+    && (!subName || /point|line|ray|segment|geometry|geometrical/i.test(subName));
+  const figureTpls: ClassTemplate[] = skill === "symmetry"
+    ? symmetryFigureDrafts().map((d) => () => ({
+        topicId, textHi: d.textHi, textEn: d.textEn,
+        answer: d.answer, answerEn: d.answerEn,
+        solutionHi: d.solutionHi, solutionEn: d.solutionEn,
+        options: d.options, optionsEn: d.optionsEn,
+        figure: d.figure }))
+    : geometryDayra
+    ? basicGeometryFigureDrafts().map((d) => () => ({
+        topicId, textHi: d.textHi, textEn: d.textEn,
+        answer: d.answer, answerEn: d.answerEn,
+        solutionHi: d.solutionHi, solutionEn: d.solutionEn,
+        options: d.options, optionsEn: d.optionsEn,
+        figure: d.figure }))
+    : [];
+  return [...figureTpls, ...base, ...deepSkillTemplates(skill, topicId, cls)];
 }
 
 const RAW: Record<number, [string,string,string][]> = {"3": [["Numbers up to 1000", "1000 tak ki sankhyayen", "place"], ["Addition and Subtraction", "Jod aur Ghataav", "addsub"], ["Multiplication", "Guna", "mul"], ["Division", "Bhaag", "div"], ["Fractions — Half and Quarter", "Bhinn — Aadha aur Chauthai", "frac"], ["Measurement — Length, Weight, Capacity", "Naap — Lambai, Wazan, Dhaaran", "measure"], ["Shapes and Patterns", "Aakritiyan aur Pattern", "shape"], ["Data Handling", "Aankde Sambhalna", "data"], ["Money", "Paisa", "addsub"], ["Basic Geometry", "Mool Jyamiti", "shape"]], "4": [["Large Numbers", "Badi Sankhyayen", "place"], ["Addition and Subtraction", "Jod aur Ghataav", "addsub"], ["Multiplication and Division", "Guna aur Bhaag", "muldiv"], ["Factors and Multiples", "Gunankhand aur Apvartya", "factor"], ["Fractions", "Bhinn", "frac"], ["Decimals", "Dashamlav", "decimal"], ["Geometry — Lines and Angles", "Jyamiti — Rekha aur Kon", "angle"], ["Measurement and Data", "Naap aur Aankde", "measure"], ["Money and Unitary Method", "Paisa aur Ekik Niyam", "ratio"], ["Basic Geometrical Concepts", "Mool Jyamiti", "shape"], ["Symmetry and Patterns", "Sammiti aur Pattern", "symmetry"]], "5": [["Numbers and Operations", "Sankhyayen aur Sankriyaen", "addsub"], ["Factors, Multiples and HCF-LCM", "Gunankhand, Apvartya, HCF-LCM", "factor"], ["Fractions", "Bhinn", "frac"], ["Decimals", "Dashamlav", "decimal"], ["Area and Perimeter", "Kshetraphal aur Parimaap", "area"], ["Volume and Measurement", "Aayatan aur Naap", "measure"], ["Shapes and Angles", "Aakritiyan aur Kon", "angle"], ["Data Handling", "Aankde Sambhalna", "data"], ["Money and Unitary Method", "Paisa aur Ekik Niyam", "ratio"], ["Basic Geometrical Concepts", "Mool Jyamiti", "shape"], ["Symmetry and Patterns", "Sammiti aur Pattern", "symmetry"]]};

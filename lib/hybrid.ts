@@ -13,6 +13,7 @@ import { cleanDecimalNumbers } from "./mathText";
 import { applyFigureRule, sanitizeFigure, type FigureSpec } from "./figure";
 import { englishMissingPartProblem, figureAnswerLabel, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { refillFailPatch, refillSuccessPatch } from "./refillRetry";
+import { namesMatch, subNamesMatch } from "./sourceScope";
 export { refillBackoffMs, refillDue, REFILL_BACKOFF_HOURS } from "./refillRetry";
 
 export const HYBRID_LEVELS: LevelKey[] = ["basic", "moderate", "advance", "olympiad"];
@@ -296,6 +297,13 @@ export interface PhotoRecord {
   chapterName: string; subTopicName: string;
   chapterId: string; topicId: string;
   note: string; photoPath: string; createdAt: string;
+  // Source dayra pakka (CL03, Manish 22 Dec raat): page se nikli
+  // concept seema aur figure type yahin save rahenge, taaki
+  // checker, refill aur DPP chayan — teeno me wahi dayra lage,
+  // sirf chapter naam par bharosa na rahe.
+  scopeConcepts?: string[];
+  figureKinds?: string[];
+  sourceHasFigure?: boolean;
   lastRefillTry?: Record<string, number>; // level -> aakhri try ka samay
   refillFails?: Record<string, number>; // level -> lagatar fail ginti
   refillNextTry?: Record<string, number>; // level -> agla try kab
@@ -310,9 +318,32 @@ export function loadPhotoRecords(): PhotoRecord[] {
 }
 export function savePhotoRecord(rec: PhotoRecord) {
   try {
-    const list = loadPhotoRecords().filter((r) =>
-      !(r.classNo === rec.classNo && normName(r.chapterName) === normName(rec.chapterName)
-        && normName(r.subTopicName) === normName(rec.subTopicName)));
+    const old = loadPhotoRecords();
+    // Pehchan asal chapter/sub id par, naam ka chhota antar
+    // (Line segment / Line segments) record ko do nahi banayega.
+    const same = (r: PhotoRecord) => r.classNo === rec.classNo
+      && ((rec.chapterId && r.chapterId === rec.chapterId
+          && (r.topicId === rec.topicId
+            || subNamesMatch(r.subTopicName, rec.subTopicName)
+            || (!r.subTopicName && !rec.subTopicName)))
+        || (namesMatch(r.chapterName, rec.chapterName)
+          && (subNamesMatch(r.subTopicName, rec.subTopicName)
+            || (!r.subTopicName && !rec.subTopicName))));
+    const prev = old.find(same);
+    if (prev) {
+      // Purana dayra/figure type khoye nahi — naya record usi
+      // par judega, refill ki fail-ginti bhi bachi rahegi.
+      rec = { ...prev, ...rec,
+        scopeConcepts: [...new Set([...(prev.scopeConcepts ?? []),
+          ...(rec.scopeConcepts ?? [])])],
+        figureKinds: [...new Set([...(prev.figureKinds ?? []),
+          ...(rec.figureKinds ?? [])])],
+        sourceHasFigure: Boolean(prev.sourceHasFigure || rec.sourceHasFigure),
+        lastRefillTry: rec.lastRefillTry ?? prev.lastRefillTry,
+        refillFails: rec.refillFails ?? prev.refillFails,
+        refillNextTry: rec.refillNextTry ?? prev.refillNextTry };
+    }
+    const list = old.filter((r) => !same(r));
     list.push(rec);
     localStorage.setItem(RECORD_KEY, JSON.stringify(list.slice(-60)));
   } catch { /* quota — record na bache to bhi DPP chalega */ }
@@ -379,4 +410,23 @@ export function removePhotoRecordsForClass(classNo: number) {
     const list = loadPhotoRecords().filter((r) => r.classNo !== classNo);
     localStorage.setItem(RECORD_KEY, JSON.stringify(list));
   } catch { /* ignore */ }
+}
+
+/** AI ne page padh kar dayra/figure type diya — wahi record me
+ *  pakka save karo, taaki refill aur DPP chayan me wahi seema
+ *  lage, dobara PDF na bhejna pade (CL03). */
+export function saveRecordScope(recId: string, patch: {
+  scopeConcepts?: string[]; figureKinds?: string[];
+  sourceHasFigure?: boolean;
+}) {
+  try {
+    const list = loadPhotoRecords().map((r) => r.id === recId ? { ...r,
+      scopeConcepts: [...new Set([...(r.scopeConcepts ?? []),
+        ...(patch.scopeConcepts ?? [])])],
+      figureKinds: [...new Set([...(r.figureKinds ?? []),
+        ...(patch.figureKinds ?? [])])],
+      sourceHasFigure: Boolean(r.sourceHasFigure || patch.sourceHasFigure),
+    } : r);
+    localStorage.setItem(RECORD_KEY, JSON.stringify(list));
+  } catch { /* record na bache to bhi DPP chalega */ }
 }

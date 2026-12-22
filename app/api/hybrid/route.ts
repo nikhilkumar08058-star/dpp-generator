@@ -8,6 +8,9 @@ import {
   levelShortfall, releaseAiSlot, shortfallTotal, type AiReason,
 } from "@/lib/aiGuard";
 import type { LevelKey } from "@/lib/getPlan";
+import { figureQuotaOf, questionOutOfScope, scopeHasFigureConcept,
+  scopeWithFamilies, sourceScopeOf } from "@/lib/sourceScope";
+import { figureNeeded } from "@/lib/figure";
 
 // AI banana + check + 503 par dobara try — 2 minute se zyada lag sakta hai.
 export const maxDuration = 300;
@@ -44,6 +47,13 @@ interface HybridBody {
   // Test Paper marks hisaab (Batch 2): AI ko pata ho kaun sa sawal
   // kitne marks ka hai — 5 wala lamba/mushkil, 2 wala chhota/seedha.
   testMarksPlan?: { two: number; three: number; five: number };
+  // Source dayra pakka (CL03): page se nikli concept seema aur
+  // figure type client record me save rehte hain, refill me
+  // wahi seema yahan aati hai — checker bahar ka sawal fail kare.
+  scopeConcepts?: string[];
+  figureKinds?: string[];
+  sourceHasFigure?: boolean;
+  figureNeed?: number; // is batch me kam se kam itne figure sawal
 }
 
 function parseJson(text: string): unknown {
@@ -148,6 +158,12 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote 
     ? `\nTest Paper marks hisaab (पक्का): subjective में 2 marks के ${body.testMarksPlan.two}, 3 marks के ${body.testMarksPlan.three} और 5 marks के ${body.testMarksPlan.five} सवाल हैं। 5 marks वाला सवाल लंबा और मुश्किल बनाओ (दो-तीन चरण, case/figure वाला), 3 marks वाला बीच का, 2 marks वाला छोटा और सीधा। MCQ हमेशा 1 mark का है।`
     : "";
   const qualityNeed = `\nSawal quality (पक्की): अधूरा सवाल कभी नहीं — data वाला वाक्य पूरा हो, कोई number गायब न हो। नामुमकिन गणित कभी नहीं (जैसे 20, 5, 15 भुजाओं वाला त्रिभुज बन ही नहीं सकता)। दो हिस्से पूछो तो जवाब दोनों हिस्सों का दो। Figure पर जवाब मत छापो — figure पर सिर्फ दिया गया नाप हो। MCQ विकल्प tricky हों, सिर्फ ±1/±2 digit वाले नहीं, और नामुमकिन विकल्प बिल्कुल नहीं। गलत विकल्प जवाब के बहुत पास न हों — जवाब 15 या उससे बड़ा हो तो ±1 वाला विकल्प बिल्कुल नहीं, हर गलत विकल्प किसी आम गलती से बने ताकि अंदाज़े से काटना मुश्किल हो, पर सही जवाब एक ही हो और कोई विकल्प दोहराया न जाए। दो number वाले जवाब (जैसे x=2, y=3 या HCF/LCM) में सिर्फ पहला number बदल-बदल कर तीनों गलत विकल्प बिल्कुल मत बनाओ — हर गलत विकल्प अलग आम गलती से बने (एक में दूसरा हिस्सा गलत, एक में दोनों हिस्से गलत, एक आम हिसाब-गलती वाला), वरना सवाल reject होगा। एक ही जवाब दो रूप में विकल्प कभी नहीं — जैसे "6" और "06", "6.0" और "6", "1/2" और "2/4" दोनों सही हो जाएँगे, ऐसा MCQ reject होगा। Class 3-5 में ऋणात्मक संख्या बिल्कुल नहीं, Class 3 में दशमलव वाला सवाल/जवाब बिल्कुल नहीं। हर हिसाब सही लिखो — "12+5=18" जैसा गलत हिसाब सवाल या हल में आया तो सवाल reject होगा।`;
+  const scopeNeed = body.scopeConcepts?.length
+    ? `\nSource dayra (पक्का): इस PDF/page का concept दायरा सिर्फ इतना है — ${body.scopeConcepts.join(", ")}। इस दायरे से बाहर का concept वाला सवाल बिल्कुल मत बनाओ, चाहे वह उसी chapter के नाम से मिलता हो। Checker दायरे से बाहर का सवाल fail करेगा।`
+    : "";
+  const figureNeedLine = body.figureNeed
+    ? `\nFigure hisaab (पक्का, code गिनेगा): इस batch में कम से कम ${body.figureNeed} सवाल source type की figure के साथ हों${body.figureKinds?.length ? ` (figure type: ${body.figureKinds.join(", ")})` : ""}। उन सवालों में नाप/जानकारी का कुछ हिस्सा figure पर रखो ताकि figure सच में ज़रूरी हो, सजावट वाली figure नहीं चलेगी।`
+    : "";
   const typeNeed = body.needMcq != null || body.needSubjective != null
     ? `\nइस batch में बिल्कुल ${Math.max(0, body.needMcq ?? 0)} MCQ और ${Math.max(0, body.needSubjective ?? 0)} subjective सवाल बनाओ — DPP की कमी भरनी है, आधा-आधा वाला हिसाब इस batch पर नहीं चलेगा।`
     : "";
@@ -175,7 +191,7 @@ ${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
 - moderate: ${want.moderate} सवाल (example के सवाल — लंबाई example जैसी ही, concept हल्का change + angle change — नियम 12)
 - advance: ${want.advance} सवाल (exercise + example को ध्यान में रख कर उनसे बेहतर सवाल, पर उसी class के level में — नियम 12)
 - olympiad: ${want.olympiad} सवाल (exercise + example + Advance तीनों को ध्यान में रख कर उनसे बेहतर, different Olympiad/IIT level सवाल, concept उसी class/chapter का ही — नियम 12)
-हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो। ये सारी शर्तें subjective और MCQ दोनों पर एक जैसी लागू हैं।${typeNeed}${marksNeed}${qualityNeed}
+हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो। ये सारी शर्तें subjective और MCQ दोनों पर एक जैसी लागू हैं।${typeNeed}${marksNeed}${qualityNeed}${scopeNeed}${figureNeedLine}
 ${reference ? `\nPDF/bank pattern reference — अध्यापक के दिए PDF से बने ये सवाल pattern की दिशा हैं। इनका type/pattern/level देखकर उसी दिशा में real different सवाल बनाओ (नियम 16-17), copy या सिर्फ digit बदला बिल्कुल नहीं। ये reference ही PDF का दायरा है — इन सवालों के concept से बाहर का कोई concept बिल्कुल नहीं आएगा, जितना PDF में है वही आएगा, आगे का topic बिल्कुल नहीं:\n${reference}` : ""}
 
 सख्त नियम:
@@ -207,7 +223,7 @@ ${avoid ? `\nये सवाल bank में पहले से हैं �
 
 ${extraNote}
 जवाब सिर्फ इस JSON में दो, बाहर कुछ नहीं:
-{"pattern":"photo/topic से समझा pattern एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"optionsEn":["...","...","...","..."],"answer":"...","answerEn":"...","solutionHi":"देवनागरी हल","subTopic":"sub-topic का नाम या खाली","figure":{"kind":"circle","labels":["O","7 सेमी"]}}]}
+{"pattern":"page का concept दायरा (सिर्फ page में पढ़ाए concept के नाम, comma से) + figure type list (page में figure हो तो kind के नाम, न हो तो figure: none) — एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"optionsEn":["...","...","...","..."],"answer":"...","answerEn":"...","solutionHi":"देवनागरी हल","subTopic":"sub-topic का नाम या खाली","figure":{"kind":"circle","labels":["O","7 सेमी"]}}]}
 Subjective में options मत दो। Figure based सवाल में ही "figure" खाना दो, बाकी सवालों में figure मत दो।`;
 }
 
@@ -222,6 +238,7 @@ interface CheckContext {
   // PDF dayra (CL03, Manish 22 Dec raat): reference sawal hi
   // seema hai — unke concept se bahar ka sawal checker fail kare.
   referenceTexts?: string[];
+  scopeConcepts?: string[];
 }
 async function verifyDrafts(
   drafts: AiDraft[], ctx: CheckContext, deadline: number,
@@ -247,7 +264,7 @@ Har sawal ko KHUD hal karke dekho. Inme se ek bhi galti ho to sawal FAIL karo, d
 2. MCQ me ek se zyada vikalp sahi hai, ya sahi jawab vikalpo me hai hi nahi.
 3. Koi vikalp na-mumkin hai — jaise "12 aur 12 ke beech", "22 aur 12 ke beech" ulta kram, HCF/LCM 0, rinatmak lambai/kshetrafal, prayikta 1 se zyada, 360 degree se bada kon, ya digit badal-badal kar banaya ajeeb vikalp.
 4. Figure par jawab chhapa hai (figure ke label me wahi maan jo nikalna tha), ya figure ke naap sawal ke number se nahi milte, ya figure ka type sawal se alag hai.
-5. Sawal is chapter/sub-topic se bahar ke concept ka hai, ya upar ki class ka topic/bhasha/kathinai hai.${ctx.referenceTexts?.length ? " Neeche PDF reference sawal diye hain — wahi PDF ka dayra hai. Jo sawal un reference ke concept se bahar ka hai (PDF me jitna hai usse aage ka topic), use FAIL karo, chahe woh chapter ke naam se milta ho." : ""}
+5. Sawal is chapter/sub-topic se bahar ke concept ka hai, ya upar ki class ka topic/bhasha/kathinai hai.${ctx.referenceTexts?.length ? " Neeche PDF reference sawal diye hain — wahi PDF ka dayra hai. Jo sawal un reference ke concept se bahar ka hai (PDF me jitna hai usse aage ka topic), use FAIL karo, chahe woh chapter ke naam se milta ho." : ""}${ctx.scopeConcepts?.length ? ` Source concept dayra pakka hai: ${ctx.scopeConcepts.join(", ")}. Is dayre se bahar ke concept wala sawal FAIL karo.` : ""}
 6. Level/tricky ka andaaz pasand na aaye to sirf is karan fail mat karo — jawab sahi, vishay sahi aur class level ke aas-paas ho to pass karo. Sirf tab fail karo jab sawal saaf taur par upar ki class ka ho.
 7. Sawal adhoora hai (number/data gayab), na-mumkin ganit hai (jaise 20, 5, 15 bhujao wala tribhuj), ya computer wale nishan hain (2^5, sqrt(), * guna, / wala bhinn) — nishan bachcho wale roop me hon: power upar chhoti, √, ×, ÷.
 8. Sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) hai. Chhoti faltu baat (jagah-kahani, generic hidayat) par fail mat karo.
@@ -317,6 +334,14 @@ async function handleHybrid(body: HybridBody) {
       .slice(0, 60).map((t) => String(t).slice(0, 500)),
     referenceTexts: (Array.isArray(body.referenceTexts) ? body.referenceTexts : [])
       .slice(0, 20).map((t) => String(t).slice(0, 500)),
+    scopeConcepts: (Array.isArray(body.scopeConcepts) ? body.scopeConcepts : [])
+      .slice(0, 40).map((t) => String(t).slice(0, 60)),
+    figureKinds: (Array.isArray(body.figureKinds) ? body.figureKinds : [])
+      .slice(0, 20).map((t) => String(t).slice(0, 60)),
+    sourceHasFigure: Boolean(body.sourceHasFigure),
+    figureNeed: Number.isFinite(body.figureNeed)
+      ? Math.min(30, Math.max(0, Math.round(body.figureNeed as number)))
+      : undefined,
   };
   // Purane History DPP ka English roop: anuvaad chhote tukdo me
   // (Problem 35) — bada DPP (40+ sawal) ek call me atakta tha.
@@ -378,10 +403,24 @@ async function handleHybrid(body: HybridBody) {
     return NextResponse.json({ ok: false, reason: "nothing_wanted" });
 
   const classLabel = classLabelOf(body);
+  // Dayra: client record me save seema pehle; na ho to chapter/
+  // sub-topic/note se. Photo/PDF me page padhne ke baad pattern
+  // se seema aur pakki hogi (neeche), checker ko wahi milegi.
+  let scopeConcepts = body.scopeConcepts?.length
+    ? scopeWithFamilies(body.scopeConcepts)
+    : sourceScopeOf([chapterName, body.subTopicName, body.note,
+        ...(body.subTopicNames ?? [])]);
+  let sourceHasFigure = Boolean(body.sourceHasFigure
+    || body.figureKinds?.length
+    // Symmetry/kon/scale jaisa dayra khud figure wala hai.
+    || scopeHasFigureConcept(scopeConcepts));
+  let figureQuota = body.figureNeed
+    ?? (sourceHasFigure ? figureQuotaOf(totalWant) : 0);
   const checkCtx: CheckContext = { classLabel, chapterName,
     subTopicName: String(body.subTopicName ?? ""),
     testMarksPlan: body.testMarksPlan,
-    referenceTexts: body.referenceTexts };
+    referenceTexts: body.referenceTexts,
+    scopeConcepts };
   // Poori mang ki samay-seema (Batch A, point 2): banana + jaanch
   // + top-up sab mila kar 165 second ke andar — nayi class ka
   // anjaan chapter 3 minute se zyada atkana band. Samay khatam
@@ -405,23 +444,58 @@ async function handleHybrid(body: HybridBody) {
   // Poore sawal (Problem 36): aadhe milne par rukna band. Kami jis
   // level/type me hai, sirf wahi dobara maango (top-up), zyada se
   // zyada 3 koshish, deadline ke andar.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     const gotPerLevel: Partial<Record<LevelKey, number>> = {};
     for (const d of verified) gotPerLevel[d.level] = (gotPerLevel[d.level] ?? 0) + 1;
     const missing = levelShortfall(want, gotPerLevel);
     const missingTotal = shortfallTotal(missing);
     const mcqGot = verified.filter((q) => q.type === "mcq").length;
     const missingMcq = Math.max(0, Math.min(missingTotal, desiredMcq - mcqGot));
-    if (!missingTotal && attempt > 0) break;
+    // Figure hisaab code me pakka (CL03): source me figure ho to
+    // batch me kam se kam chauthai figure sawal. Ginti poori ho
+    // jaye par figure kam hon to figure top-up chalega — pehle
+    // ye hisaab sirf prompt me tha, code jaanchta hi nahi tha.
+    const figureGot = verified.filter((q) => q.figure && figureNeeded(q)).length;
+    const missingFigure = Math.max(0, figureQuota - figureGot);
+    const figureOnlyTopUp = attempt > 0 && !missingTotal && missingFigure > 0;
+    if (!missingTotal && !missingFigure && attempt > 0) break;
+    if (figureOnlyTopUp && attempt >= 3) break;
     if (Date.now() > deadline - 15_000) { lastReason = "timeout"; break; }
-    const askWant = attempt === 0 ? want : missing;
+    // Figure top-up: kami wale figure sawal unhi level me maango
+    // jahan bina-figure sawal badla ja sakta hai, kul ginti aur
+    // MCQ hisaab bigde bina.
+    const figureAskWant: Record<LevelKey, number> = {
+      basic: 0, moderate: 0, advance: 0, olympiad: 0 };
+    if (figureOnlyTopUp) {
+      let left = missingFigure + 1;
+      for (const lv of HYBRID_LEVELS) {
+        const swappable = verified.filter((q) => q.level === lv
+          && !(q.figure && figureNeeded(q))).length;
+        const takeN = Math.min(left, swappable);
+        figureAskWant[lv] = takeN; left -= takeN;
+        if (!left) break;
+      }
+    }
+    const askWant = attempt === 0 ? want
+      : figureOnlyTopUp ? figureAskWant : missing;
+    const askTotal = Object.values(askWant).reduce((a, b) => a + b, 0);
+    const figureMcqWant = figureOnlyTopUp
+      ? Math.min(askTotal, verified.filter((q) => q.type === "mcq"
+          && !(q.figure && figureNeeded(q))).length)
+      : missingMcq;
     const askBody: HybridBody = { ...body,
-      needMcq: body.needMcq != null || attempt > 0 ? missingMcq : undefined,
-      needSubjective: body.needSubjective != null || attempt > 0
+      scopeConcepts, figureNeed: Math.max(missingFigure,
+        attempt === 0 ? figureQuota : 0) || undefined,
+      needMcq: figureOnlyTopUp ? figureMcqWant
+        : body.needMcq != null || attempt > 0 ? missingMcq : undefined,
+      needSubjective: figureOnlyTopUp ? askTotal - figureMcqWant
+        : body.needSubjective != null || attempt > 0
         ? missingTotal - missingMcq : undefined,
       avoidTexts: [...(body.avoidTexts ?? []),
         ...verified.map((q) => q.textHi)].slice(-60) };
-    const extra = attempt === 0 ? "" :
+    const extra = figureOnlyTopUp
+      ? `\nFigure kami hai: batch me kam se kam ${figureQuota} figure sawal chahiye, abhi ${figureGot} hain. Is baar sirf source type ki figure wale sawal banao — har sawal me figure ho, naap ka kuch hissa figure par ho, sajawat wali figure bilkul nahi. Level hisaab: ${HYBRID_LEVELS.filter((lv) => askWant[lv] > 0).map((lv) => `${lv} ${askWant[lv]}`).join(", ")}।`
+      : attempt === 0 ? "" :
       `\nपिछली बार कुछ सवाल check में रुक गए / कम बने। इस बार सिर्फ कमी वाले level के सवाल बनाओ: ${HYBRID_LEVELS.filter((lv) => askWant[lv] > 0).map((lv) => `${lv} ${askWant[lv]}`).join(", ")}। बिल्कुल ${missingMcq} MCQ (4 विकल्प, हर MCQ tricky, एक ही सही जवाब, नामुमकिन विकल्प बिल्कुल नहीं) और ${missingTotal - missingMcq} subjective बनाओ। सवाल साफ, उसी class/chapter/sub-topic के level के रखो, figure पर जवाब मत छापो, और पहले बने सवालों का digit बदला copy बिल्कुल मत बनाओ।`;
     const madeRes = await geminiJson(
       makePrompt(askBody, askWant, extra),
@@ -438,15 +512,42 @@ async function handleHybrid(body: HybridBody) {
           && (lastReason === "quota" || lastReason === "no_key")) break;
       continue;
     }
-    pattern = String(made.pattern ?? "").slice(0, 300) || pattern;
+    pattern = String(made.pattern ?? "").slice(0, 500) || pattern;
     const drafts = made.questions.map((q) => cleanDraft(q, body.baseClassNo ?? (body.classNo && body.classNo <= 10 ? body.classNo : undefined))).filter(Boolean) as AiDraft[];
+    // Page padhne ke baad dayra aur pakka: pattern me AI ne
+    // concept seema + figure type likha hai — wahi seema ab
+    // checker ko milegi aur jawab ke saath client record me
+    // save hogi, refill me bhi wahi chalegi (CL03).
+    if (body.mode === "photo" || body.mode === "pdf") {
+      const fromPattern = sourceScopeOf([pattern, chapterName,
+        body.subTopicName, ...(body.subTopicNames ?? [])]);
+      if (fromPattern.length)
+        scopeConcepts = scopeWithFamilies([...scopeConcepts, ...fromPattern]);
+      checkCtx.scopeConcepts = scopeConcepts;
+      const patternFigure = /figure|आकृति|चित्र|graph|scale|स्केल|ruler|protractor|चाँदा|geometry-figure/i
+        .test(pattern) && !/figure:\s*none/i.test(pattern);
+      if (patternFigure || drafts.some((d) => d.figure)) {
+        sourceHasFigure = true;
+        if (!figureQuota) figureQuota = figureQuotaOf(totalWant);
+      }
+    }
     // Level ginti ka hisaab: kami se zyada aaye to kata, aur rata/
     // duplicate server par hi roka — checker tak sirf saaf sawal.
     const capped: AiDraft[] = [];
     const perLevel: Record<string, number> = {};
     for (const d of drafts) {
+      // Dayra gate code me: dayre se bahar ka sawal checker tak
+      // bhi nahi jayega (CL03 ke square-area/circle-radius
+      // wale sawal yahin rukenge).
+      if (questionOutOfScope(d, scopeConcepts)) {
+        console.error("[hybrid] dayre se bahar draft roka");
+        continue;
+      }
+      if (figureOnlyTopUp && !(d.figure && figureNeeded(d))) continue;
       perLevel[d.level] = (perLevel[d.level] ?? 0) + 1;
-      if (perLevel[d.level] > (missing[d.level] ?? 0)) continue;
+      const cap = figureOnlyTopUp ? (askWant[d.level] ?? 0)
+        : (missing[d.level] ?? 0);
+      if (perLevel[d.level] > cap) continue;
       if (isRataOrDuplicate(d, "ai-server", [...rataPool,
           ...verified.map((q) => ({ textHi: q.textHi, topicId: "ai-server",
             fingerprint: fingerprint(q.textHi),
@@ -464,7 +565,21 @@ async function handleHybrid(body: HybridBody) {
     const check = await verifyDrafts(capped, checkCtx, deadline);
     if (!check.passed.length) lastReason = check.reason;
     const seen = new Set(verified.map((q) => q.textHi));
-    verified = [...verified, ...check.passed.filter((q) => !seen.has(q.textHi))];
+    const passedFresh = check.passed.filter((q) => !seen.has(q.textHi)
+      && !questionOutOfScope(q, scopeConcepts));
+    if (figureOnlyTopUp) {
+      // Figure sawal bina-figure sawal ki jagah aayega — wahi
+      // level, wahi type (MCQ/subjective hisaab pakka rahe).
+      for (const d of passedFresh) {
+        if (!(d.figure && figureNeeded(d))) continue;
+        const idx = verified.findIndex((q) => q.level === d.level
+          && q.type === d.type && !(q.figure && figureNeeded(q)));
+        if (idx >= 0) verified[idx] = d;
+        else if (verified.length < totalWant) verified.push(d);
+      }
+    } else {
+      verified = [...verified, ...passedFresh];
+    }
     console.error(`[hybrid] attempt ${attempt + 1}: verified ${verified.length}/${totalWant}`);
   }
   const gotPerLevel: Partial<Record<LevelKey, number>> = {};
@@ -473,11 +588,19 @@ async function handleHybrid(body: HybridBody) {
   if (!verified.length)
     return failJson(madeCount ? "check_failed" : lastReason,
       { made: madeCount, want: totalWant, pattern });
+  const finalQuestions = gateMj05Figures(verified, body.className,
+    body.mode === "photo" || body.mode === "pdf");
   return NextResponse.json({ ok: true, pattern, made: madeCount,
+    scopeConcepts,
+    figureKinds: [...new Set(finalQuestions
+      .map((q) => q.figure?.kind).filter(Boolean))],
+    sourceHasFigure,
+    figureCount: finalQuestions.filter((q) => q.figure && figureNeeded(q)).length,
+    figureQuota,
     want: totalWant, verified: verified.length, perLevel: gotPerLevel,
     shortfall, shortfallTotal: shortfallTotal(shortfall),
     ...(shortfallTotal(shortfall)
       ? { reason: lastReason, message: aiReasonText(lastReason, "wa"),
           messageEn: aiReasonText(lastReason, "en") } : {}),
-    questions: gateMj05Figures(verified, body.className, body.mode === "photo" || body.mode === "pdf") });
+    questions: finalQuestions });
 }

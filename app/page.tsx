@@ -16,6 +16,7 @@ import { LEVEL_PRESET, allocate, matchChapterNameAsSubTopic, matchSubTopicAsChap
 import { cleanDraft, draftToQuestion, isMj05Class, isRataOrDuplicate, loadPhotoRecords,
   markRefillFail, markRefillSuccess, normName, referenceTextsForRefill, refillDue,
   removePhotoRecordsForClass, resolveSubTopic, savePhotoRecord,
+  saveRecordScope,
   touchRefillTry, HYBRID_LEVELS,
   type AiDraft, type PhotoRecord } from "@/lib/hybrid";
 import { STANDARD_CLASSES, baseClassOfCustom, classDisplayName, createCustomClass,
@@ -28,7 +29,12 @@ import { questionFitsChapter } from "@/lib/mixTemplates";
 import { bankQuestionFitsSlice } from "@/lib/bankMatch";
 import { assignTestMarks, deriveMarksPlan, questionMarksOf, restoreTestMarks, totalMarksOf } from "@/lib/marks";
 import { questionQualityOk, stripFigureAnswer } from "@/lib/questionQuality";
-import { applyFigureRule, prioritizeFigureQuestions } from "@/lib/figure";
+import { applyFigureRule, figureNeeded, prioritizeFigureQuestions } from "@/lib/figure";
+import { figureQuotaOf, namesMatch, questionOutOfScope,
+  scopeHasFigureConcept, scopeWithFamilies, sourceScopeOf,
+  subNamesMatch } from "@/lib/sourceScope";
+import { basicGeometryFigureDrafts } from "@/lib/basicGeometryFigure";
+import { symmetryFigureDrafts } from "@/lib/symmetryFigure";
 import { baseClassOfCustomName } from "@/lib/customClasses";
 import { mathPlain } from "@/lib/mathText";
 import { aiReasonText } from "@/lib/aiGuard";
@@ -1383,6 +1389,65 @@ export default function Home() {
       layer: (topic?.layer === "enrichment" ? "enrichment" : "bihar_board") as Question["layer"],
     };
   };
+  // Source dayra pakka (CL03, Manish 22 Dec raat): record ki
+  // pehchan asal chapter/sub id par, naam ka chhota antar
+  // (Line segment / Line segments) bandish nahi todega. Dayra
+  // record me save concept seema se, na ho to chapter/sub naam
+  // se — checker, refill, chayan teeno me wahi seema.
+  const recordMatchesChapter = (r: PhotoRecord, cls: number,
+    chapterName: string, subName: string,
+    chapterId?: string, topicId?: string) =>
+    r.classNo === cls
+    && ((chapterId && r.chapterId === chapterId
+        && (!subName || !r.subTopicName
+          || (topicId && r.topicId === topicId)
+          || subNamesMatch(r.subTopicName, subName)))
+      || (namesMatch(r.chapterName, chapterName)
+        && (!subName || !r.subTopicName
+          || subNamesMatch(r.subTopicName, subName))));
+  const scopeForChapter = (cls: number, chapterName: string,
+    subName: string, chapterId?: string, topicId?: string,
+    extraNames: string[] = []): string[] => {
+    const recs = loadPhotoRecords().filter((r) =>
+      recordMatchesChapter(r, cls, chapterName, subName, chapterId, topicId));
+    const saved = recs.flatMap((r) => r.scopeConcepts ?? []);
+    if (saved.length) return scopeWithFamilies(saved);
+    return sourceScopeOf([chapterName, subName, ...extraNames,
+      ...recs.map((r) => r.note)]);
+  };
+  const sourceFigureForChapter = (cls: number, chapterName: string,
+    subName: string, chapterId?: string, topicId?: string) => {
+    const recs = loadPhotoRecords().filter((r) =>
+      recordMatchesChapter(r, cls, chapterName, subName, chapterId, topicId));
+    const kinds = [...new Set(recs.flatMap((r) => r.figureKinds ?? []))];
+    const bankFigure = state.bank.some((q) => q.source === "gemini"
+      && q.hybridClassNo === cls && q.figure && figureNeeded(q)
+      && namesMatch(q.hybridChapterName, chapterName)
+      && (!subName || !q.hybridSubTopicName
+        || subNamesMatch(q.hybridSubTopicName, subName)));
+    const dayra = scopeForChapter(cls, chapterName, subName,
+      chapterId, topicId);
+    return { hasFigure: Boolean(recs.some((r) => r.sourceHasFigure)
+      || kinds.length || bankFigure
+      // Symmetry/kon/scale/graph jaisa concept khud figure wala
+      // hai — purane record me source figure save na ho tab bhi
+      // figure hisaab lagega (MJ 05 Symmetry, Manish 22 Dec).
+      || scopeHasFigureConcept(dayra)), kinds };
+  };
+  // AI jawab ke saath aaya dayra/figure type record me pakka
+  // save — refill me wahi seema chalegi, PDF dobara nahi.
+  const saveScopeFromResult = (recId: string,
+    result: { scopeConcepts?: string[]; figureKinds?: string[];
+      sourceHasFigure?: boolean } | null | undefined) => {
+    if (!result) return;
+    saveRecordScope(recId, {
+      scopeConcepts: Array.isArray(result.scopeConcepts)
+        ? result.scopeConcepts : undefined,
+      figureKinds: Array.isArray(result.figureKinds)
+        ? result.figureKinds : undefined,
+      sourceHasFigure: Boolean(result.sourceHasFigure),
+    });
+  };
   const addHybridDrafts = (drafts: AiDraft[], rawMeta: ReturnType<typeof hybridMetaFor>,
     cls: number, rawChapterName: string, rawSubTopicName: string, extraPool: Question[] = []) => {
     // Photo kaam chalte samay naam sudhra ho to sawal naye naam ke
@@ -1394,7 +1459,13 @@ export default function Home() {
     const pool = [...state.bank, ...extraPool].map((q) => ({ textHi: q.textHi, topicId: q.topicId,
       fingerprint: q.fingerprint, structuralKey: q.structuralKey }));
     const fresh: Question[] = [];
+    // Dayra gate bank se pehle bhi: dayre se bahar ka AI sawal
+    // bank me judega hi nahi, taaki purana bank dobara bahar ka
+    // sawal na laaye (CL03).
+    const dayra = scopeForChapter(cls, chapterName, subTopicName,
+      meta.chapterId, meta.topicId);
     for (const d of drafts) {
+      if (questionOutOfScope(d, dayra)) continue;
       // Sakht darwaza: digit-badla rata / duplicate bank me kabhi nahi.
       if (isRataOrDuplicate(d, meta.topicId, [...pool,
         ...fresh.map((q) => ({ textHi: q.textHi, topicId: q.topicId,
@@ -1504,6 +1575,14 @@ export default function Home() {
         className: fresh.className, baseClassNo: baseClassOf(fresh.classNo),
         chapterName: fresh.chapterName, subTopicName: fresh.subTopicName,
         note: fresh.note, levels: want,
+        scopeConcepts: fresh.scopeConcepts?.length ? fresh.scopeConcepts
+          : scopeForChapter(fresh.classNo, fresh.chapterName,
+              fresh.subTopicName, fresh.chapterId, fresh.topicId),
+        figureKinds: fresh.figureKinds,
+        sourceHasFigure: fresh.sourceHasFigure,
+        figureNeed: fresh.sourceHasFigure
+          ? figureQuotaOf(Object.values(want).reduce((a, b) => a + (b ?? 0), 0))
+          : undefined,
         // Sab classes: refill me bank sawal ke saath figure ka type
         // bhi jaye, taaki peeche bane sawal me waisa hi figure bane.
         ...({ referenceTexts:
@@ -1514,6 +1593,7 @@ export default function Home() {
               || normName(q.hybridSubTopicName ?? "") === normName(fresh.subTopicName)))
             .slice(-20), fresh.className) }),
         avoidTexts: avoidTextsFor(fresh.chapterName, fresh.subTopicName) });
+      saveScopeFromResult(fresh.id, data);
       const drafts = (Array.isArray(data?.questions) ? data.questions : [])
         .map((d: unknown) => cleanDraft(d, levelClassOf(fresh.classNo))).filter(Boolean) as AiDraft[];
       const meta = hybridMetaFor(fresh.classNo, fresh.chapterName, fresh.subTopicName);
@@ -1605,10 +1685,13 @@ export default function Home() {
         baseClassNo: baseClassOf(cls),
         chapterName: p.chapterName, subTopicName: p.subTopicName,
         subTopicNames: p.subTopicNames, note: p.note,
+        scopeConcepts: scopeForChapter(cls, p.chapterName,
+          p.subTopicName, rec.chapterId, rec.topicId, p.subTopicNames),
         image: { mimeType, data },
         avoidTexts: avoidTextsFor(p.chapterName, p.subTopicName) },
         (line) => onProgress?.(L(`✓ Photo received. ${line}`,
           `✓ Photo mil gayi. ${line}`)));
+      saveScopeFromResult(rec.id, result);
       if (!result?.ok) failReason = aiReasonLine(result);
       const drafts = (Array.isArray(result?.questions) ? result.questions : [])
         .map((d: unknown) => cleanDraft(d, levelClassOf(cls))).filter(Boolean) as AiDraft[];
@@ -1684,11 +1767,14 @@ export default function Home() {
           baseClassNo: baseClassOf(cls),
           chapterName: p.chapterName, subTopicName: p.subTopicName,
           subTopicNames: p.subTopicNames, note: p.note,
+          scopeConcepts: scopeForChapter(cls, p.chapterName,
+            p.subTopicName, rec.chapterId, rec.topicId, p.subTopicNames),
           images, levels: { basic: thisPer, moderate: thisPer, advance: thisPer, olympiad: thisPer },
           avoidTexts: [...avoidTextsFor(p.chapterName, p.subTopicName),
             ...addedAll.map((q) => q.textHi)].slice(-40) },
           (line) => onProgress?.(L(`Part ${b + 1} of ${batches.length}: ${line}`,
             `Hissa ${b + 1}/${batches.length}: ${line}`)));
+        saveScopeFromResult(rec.id, result);
         if (!result?.ok && !failReason) failReason = aiReasonLine(result);
         const drafts = (Array.isArray(result?.questions) ? result.questions : [])
           .map((d: unknown) => cleanDraft(d, levelClassOf(cls))).filter(Boolean) as AiDraft[];
@@ -1831,12 +1917,13 @@ export default function Home() {
       // me ek hi baar. Sirf jagah/number badla copy-paste joda (sawal
       // 39-40 jaisa) bank me pehle se pada ho tab bhi saath nahi aayega.
       const pickFromBank = (pool: Question[], mcqWant: number, count: number,
-        already: Question[]): Question[] => {
+        already: Question[], figureQuota = 0): Question[] => {
         const chosen: Question[] = [];
-        const take = (wantMcq: boolean, n: number) => {
+        const take = (wantMcq: boolean, n: number, figureOnly = false) => {
           for (const q of pool) {
             if (chosen.filter((c) => (c.type === "mcq") === wantMcq).length >= n) break;
             if ((q.type === "mcq") !== wantMcq) continue;
+            if (figureOnly && !(q.figure && figureNeeded(q))) continue;
             if (chosen.some((c) => c.id === q.id)) continue;
             if (hasNearDuplicate(q.textHi, [...fresh, ...already, ...chosen])) continue;
             // Core concept seema: ek core concept is DPP me 3 se zyada
@@ -1847,6 +1934,18 @@ export default function Home() {
             chosen.push(applyFigureRule(stripFigureAnswer(q)));
           }
         };
+        // Figure pakki jagah (CL03): source me figure ho to is
+        // hisse ke chauthai sawal figure wale pehle pakke honge —
+        // pehle MCQ figure, phir subjective figure, kul MCQ
+        // hisaab teacher ka command hi rahega. English paper me
+        // pool pehle hi English-roop wale sawalo ka hai, isliye
+        // figure sawal English me bhi chayan se bahar nahi hoga.
+        if (figureQuota > 0) {
+          take(true, Math.min(count, mcqWant, figureQuota), true);
+          const figTaken = chosen.filter((q) => q.figure && figureNeeded(q)).length;
+          take(false, Math.min(count - Math.min(count, mcqWant),
+            Math.max(0, figureQuota - figTaken)), true);
+        }
         take(true, Math.min(count, mcqWant));
         // Subjective hisaab se zyada mat lo — MCQ kam pade to baaki
         // template se MCQ banege, kul hisaab teacher ka command hai.
@@ -1902,6 +2001,9 @@ export default function Home() {
             className: isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined,
             baseClassNo: baseClassOf(builderClass),
             chapterName: g.seg.chapterName, subTopicName: g.sub?.subName ?? "",
+            scopeConcepts: scopeForChapter(builderClass,
+              g.seg.chapterName, g.sub?.subName ?? "",
+              g.sub?.chapterId ?? g.seg.chapterId, g.sub?.topicId),
             levels: want, needMcq: wantMcq, needSubjective: wantTotal - wantMcq,
             testMarksPlan: paperType === "test" && testPlan
               ? { two: testPlan.two, three: testPlan.three, five: testPlan.five }
@@ -1929,12 +2031,14 @@ export default function Home() {
       // PDF pattern par AI ke naye sawal se bharegi.
       const pdfRecords = loadPhotoRecords().filter((r) =>
         r.classNo === builderClass);
+      // Pehchan asal chapter/sub id par, naam sahara — chhota
+      // naam antar (Line segment / Line segments) PDF-bandish
+      // nahi todega (CL03, Manish 22 Dec raat).
       const isPdfBacked = (seg: PercentageSegment,
         sub?: PercentageSubSegment) =>
-        pdfRecords.some((r) =>
-          normName(r.chapterName) === normName(seg.chapterName)
-          && (!sub || !r.subTopicName
-            || normName(r.subTopicName) === normName(sub.subName)))
+        pdfRecords.some((r) => recordMatchesChapter(r, builderClass,
+          seg.chapterName, sub?.subName ?? "",
+          sub?.chapterId ?? seg.chapterId, sub?.topicId))
         || state.bank.some((q) => q.source === "gemini"
           && q.hybridClassNo === builderClass
           && bankQuestionFitsSlice(q, {
@@ -1942,10 +2046,53 @@ export default function Home() {
             chapterName: seg.chapterName,
             subTopicId: sub?.topicId, subName: sub?.subName,
             subOnlyTopicId: seg.topicId, subOnlyName: seg.subOnlyName }));
+      const sliceScope = (seg: PercentageSegment,
+        sub?: PercentageSubSegment) => scopeForChapter(builderClass,
+          seg.chapterName, sub?.subName ?? "",
+          sub?.chapterId ?? seg.chapterId, sub?.topicId,
+          seg.subs?.map((x) => x.subName) ?? []);
+      const sliceFigure = (seg: PercentageSegment,
+        sub?: PercentageSubSegment) => sourceFigureForChapter(
+          builderClass, seg.chapterName, sub?.subName ?? "",
+          sub?.chapterId ?? seg.chapterId, sub?.topicId);
+      // Purane bank safai (CL03): dayre se bahar pade purane bank
+      // sawal quarantine — dobara DPP/Test me nahi aayenge.
+      // Teacher ka data mitaya nahi, sirf chayan se bahar.
+      {
+        const quarantineIds = new Set<string>();
+        for (const f of flat) {
+          if (!isPdfBacked(f.seg, f.sub)) continue;
+          const dayra = sliceScope(f.seg, f.sub);
+          if (!dayra.length) continue;
+          for (const q of state.bank) {
+            if (q.source !== "gemini" || q.status !== "approved"
+              || q.hybridClassNo !== builderClass) continue;
+            if (!bankQuestionFitsSlice(q, {
+              chapterId: f.sub?.chapterId ?? f.seg.chapterId,
+              chapterName: f.seg.chapterName,
+              subTopicId: f.sub?.topicId, subName: f.sub?.subName,
+              subOnlyTopicId: f.seg.topicId,
+              subOnlyName: f.seg.subOnlyName })) continue;
+            if (questionOutOfScope(q, dayra)) quarantineIds.add(q.id);
+          }
+        }
+        if (quarantineIds.size) update((st) => {
+          st.bank = st.bank.map((q) => quarantineIds.has(q.id)
+            ? { ...q, status: "quarantined" as QuestionStatus } : q);
+          return st;
+        });
+      }
       for (let i = 0; i < flat.length; i++) {
         const { seg, sub, lv } = flat[i];
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
         const pdfBacked = isPdfBacked(seg, sub);
+        const dayra = pdfBacked ? sliceScope(seg, sub) : [];
+        const figInfo = pdfBacked ? sliceFigure(seg, sub)
+          : { hasFigure: false, kinds: [] as string[] };
+        // Figure hisaab code me: source figure ho to is hisse ke
+        // kam se kam chauthai sawal figure wale (CL03).
+        const figureQuotaSlice = figInfo.hasFigure
+          ? figureQuotaOf(lv.count) : 0;
         let bankPool = [...state.bank, ...prefilled].filter((q) => q && typeof q.textHi === "string"
           && q.source === "gemini"
           && q.status === "approved" && questionOptionsOk(q)
@@ -1967,7 +2114,10 @@ export default function Home() {
           // Topic-bandish: jo aakriti ka chapter add nahi, uska bank sawal is
           // chapter ke DPP me kabhi na ghuse (Manish 21 Dec).
           && questionFitsChapter(q.textHi,
-            `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
+            `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`)
+          // Dayra pakka: purane bank ka dayre-bahar sawal bhi
+          // chayan me nahi aayega (CL03 safai).
+          && !questionOutOfScope(q, dayra));
         // Mixing: bank se chunte samay lengthy sawal bikhre aayein.
         // Figure ko pehle rakhna band (Manish 22 Dec) — figure sirf
         // zaroorat par, ginti poori karne ke liye kabhi nahi.
@@ -1987,7 +2137,7 @@ export default function Home() {
         // ek bhi sawal nahi aaya. Zaroorat-wale figure sawal
         // (zyada se zyada 3) aage bikhre aayein, sajawat wale
         // pickFromBank me figure niyam se hat jayenge.
-        bankPool = prioritizeFigureQuestions(bankPool, 3);
+        bankPool = prioritizeFigureQuestions(bankPool, Math.max(3, figureQuotaSlice));
         // Mix on (Manish 21 Dec): bank sawal saare sub-topic se ghuma
         // kar lo, ek hi sub-topic ke sawal ikatthe na aa jayein.
         if (seg.mix && !sub && bankPool.length > 1) {
@@ -2004,7 +2154,7 @@ export default function Home() {
         }
         // MCQ hisaab pehle bank se, phir subjective — kul hisaab pakka.
         const mcqWant = Math.min(lv.count, mcqAlloc[i]);
-        const fromBank = pickFromBank(bankPool, mcqWant, lv.count, []);
+        const fromBank = pickFromBank(bankPool, mcqWant, lv.count, [], figureQuotaSlice);
         // Sub-topic ke sawal kam hon to dusre sub-topic/poore chapter ke
         // bank sawal BAND (Batch 1) — kami sirf usi sub-topic ke AI
         // naye sawal se bharegi (neeche), na bane to saaf galti.
@@ -2089,10 +2239,11 @@ export default function Home() {
             setGenProgress(L(
               `Bank has fewer questions — AI is making new questions from the PDF pattern (${partName})…`,
               `Bank me sawal kam hain — AI PDF pattern se naye sawal bana raha hai (${partName})…`));
-            const recs = loadPhotoRecords().filter((r) => r.classNo === builderClass
-              && normName(r.chapterName) === normName(seg.chapterName));
-            const rec = recs.find((r) => sub
-              && normName(r.subTopicName) === normName(sub.subName)) ?? recs[0];
+            const recs = loadPhotoRecords().filter((r) =>
+              recordMatchesChapter(r, builderClass, seg.chapterName,
+                sub?.subName ?? "", sub?.chapterId ?? seg.chapterId,
+                sub?.topicId));
+            const rec = recs[0];
             const chapterBank = state.bank.filter((q) => q.source === "gemini"
               && q.hybridClassNo === builderClass
               && normName(q.hybridChapterName ?? "") === normName(seg.chapterName)
@@ -2102,6 +2253,11 @@ export default function Home() {
               baseClassNo: baseClassOf(builderClass),
               chapterName: seg.chapterName, subTopicName: sub?.subName ?? "",
               note: rec?.note, levels: { [lv.key]: wantTotal },
+              scopeConcepts: dayra, figureKinds: figInfo.kinds,
+              sourceHasFigure: figInfo.hasFigure,
+              figureNeed: Math.max(0, figureQuotaSlice
+                - got.filter((q) => q.figure && figureNeeded(q)).length)
+                || undefined,
               needMcq: wantMcq, needSubjective: wantSubj,
               // AI ko marks batao (Batch 2): 5 wala lamba/mushkil,
               // 2 wala chhota/seedha.
@@ -2124,14 +2280,79 @@ export default function Home() {
               builderClass, seg.chapterName, sub?.subName ?? "",
               [...fresh, ...got, ...aiAddedAll]) : [];
             aiAddedAll.push(...added);
+            if (rec) saveScopeFromResult(rec.id, data);
             const usable = added.filter((q) => questionOptionsOk(q)
               && (qLang !== "en" || questionEnglishReady(q))
+              && !questionOutOfScope(q, dayra)
               && questionFitsChapter(q.textHi,
-                `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
+                `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`))
+              // Figure sawal pehle — quota code me pakka.
+              .sort((a, b) => Number(Boolean(b.figure && figureNeeded(b)))
+                - Number(Boolean(a.figure && figureNeeded(a))));
             const takeMcq = usable.filter((q) => q.type === "mcq").slice(0, missingMcq);
             const takeSubj = usable.filter((q) => q.type !== "mcq").slice(0, missingSubj);
             got = [...got, ...takeMcq, ...takeSubj];
             if (!added.length) break; // AI khaali lauta — imaandaar message neeche, DPP atke nahi
+          }
+        }
+        // Figure kami taiyaar type se bharo (CL03): dayra
+        // point/line/segment/ray/scale ka ho aur figure quota
+        // poora na ho to Class 3 Geometry ke taiyaar figure sawal
+        // (scale naap, pehchan, segment naam) jagah lenge — AI
+        // figure na de tab bhi DPP me figure aayega, dayre ke
+        // andar hi, Hindi-English dono roop ke saath.
+        if (pdfBacked && figureQuotaSlice > 0
+          && (dayra.includes("symmetry")
+            || (dayra.some((c) => ["line-segment", "point", "ray",
+                "scale-measure"].includes(c))
+              && (levelClassOf(builderClass) ?? 99) <= 6))) {
+          const levelNum = { basic: 1, moderate: 2, advance: 3,
+            olympiad: 4 }[lv.key];
+          let figShort = figureQuotaSlice
+            - got.filter((q) => q.figure && figureNeeded(q)).length;
+          // Figure type ghuma kar: scale, pehchan, segment naam
+          // — teeno ek hi type ke na aa jayein.
+          const byKind = new Map<string, ReturnType<typeof basicGeometryFigureDrafts>>();
+          const taiyaarDrafts = dayra.includes("symmetry")
+            ? symmetryFigureDrafts() : basicGeometryFigureDrafts();
+          for (const d of taiyaarDrafts
+            .filter((x) => x.minLevel <= levelNum + 1)
+            .sort((a, b) => a.minLevel - b.minLevel))
+            byKind.set(d.figure.kind,
+              [...(byKind.get(d.figure.kind) ?? []), d]);
+          const candidates: ReturnType<typeof basicGeometryFigureDrafts> = [];
+          for (let round = 0; candidates.length < 30; round++) {
+            let addedRound = false;
+            for (const list of byKind.values())
+              if (list[round]) { candidates.push(list[round]); addedRound = true; }
+            if (!addedRound) break;
+          }
+          for (const d of candidates) {
+            if (figShort <= 0) break;
+            if ([...fresh, ...got].some((q) => q.textHi === d.textHi))
+              continue;
+            const swapIdx = got.length >= lv.count
+              ? got.findIndex((q) => !(q.figure && figureNeeded(q)))
+              : -1;
+            if (got.length >= lv.count && swapIdx < 0) break;
+            const wantType: "mcq" | "solve" = swapIdx >= 0
+              ? (got[swapIdx].type === "mcq" ? "mcq" : "solve")
+              : got.filter((q) => q.type === "mcq").length < mcqWant
+                ? "mcq" : "solve";
+            const addedFig = addHybridDrafts([{
+              level: lv.key, type: wantType, angle: "direct",
+              textHi: d.textHi, textEn: d.textEn,
+              options: wantType === "mcq" ? d.options : undefined,
+              optionsEn: wantType === "mcq" ? d.optionsEn : undefined,
+              answer: d.answer, answerEn: d.answerEn,
+              solutionHi: d.solutionHi, figure: d.figure,
+            }], hybridMetaFor(builderClass, seg.chapterName,
+              sub?.subName ?? ""), builderClass, seg.chapterName,
+              sub?.subName ?? "", [...fresh, ...got]);
+            if (!addedFig.length) continue;
+            if (swapIdx >= 0) got[swapIdx] = addedFig[0];
+            else got = [...got, addedFig[0]];
+            figShort--;
           }
         }
         if (got.length < lv.count) {
@@ -2220,6 +2441,13 @@ export default function Home() {
             className: isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined,
             baseClassNo: baseClassOf(builderClass),
             chapterName: seg.chapterName, subTopicName: sub?.subName ?? "",
+            scopeConcepts: deficit.pdfBacked ? sliceScope(seg, sub) : undefined,
+            sourceHasFigure: deficit.pdfBacked
+              ? sliceFigure(seg, sub).hasFigure : undefined,
+            figureKinds: deficit.pdfBacked
+              ? sliceFigure(seg, sub).kinds : undefined,
+            figureNeed: deficit.pdfBacked && sliceFigure(seg, sub).hasFigure
+              ? figureQuotaOf(lv.count) : undefined,
             levels: { [lv.key]: wantTotal },
             needMcq: wantMcq, needSubjective: wantTotal - wantMcq,
             testMarksPlan: paperType === "test" && testPlan

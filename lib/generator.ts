@@ -43,7 +43,7 @@ const NAMES = ["रमेश", "सुनीता", "अमित", "पूज�
 const PLACES = ["अकबरनगर चौक", "हाट-बाज़ार", "स्कूल के मैदान", "खेत की मेड़", "बस अड्डे", "मेले", "आँगन", "दुकान"];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-interface Draft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string; direction?: string; figure?: FigureSpec }
+interface Draft { topicId: string; textHi: string; textEn: string; answer: string; answerEn?: string; solutionHi: string; solutionEn?: string; direction?: string; figure?: FigureSpec; options?: string[]; optionsEn?: string[] }
 type Template = (r: R, d: Difficulty) => Draft;
 const scale = (d: Difficulty) => d; // higher difficulty -> bigger / more twisted numbers
 
@@ -2487,11 +2487,23 @@ export function generateQuestions(args: {
         }
         isMcq = false;
       }
-      const mcqOptions = isMcq ? shuffle(r, [draft.answer,
-        ...(numMatch ? makeNumericDistractors(Number(numMatch[1]), Math.floor(r() * 1000)).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
-          : makeAnswerDistractors(draft.answer, Math.floor(r() * 1000)))]) : undefined;
+      // Taiyaar vikalp wale template (Class 3 Geometry figure
+      // sawal): vikalp sawal ke saath pakke hain, Hindi-English
+      // jodi ek saath ghumegi — jawab se andaza vikalp nahi.
+      const readyPairs = isMcq && draft.options?.length === 4
+        && draft.options.includes(draft.answer)
+        ? shuffle(r, draft.options.map((o, i) => ({
+            hi: o, en: draft.optionsEn?.[i] })))
+        : null;
+      const mcqOptions = isMcq ? (readyPairs
+        ? readyPairs.map((x) => x.hi)
+        : shuffle(r, [draft.answer,
+          ...(numMatch ? makeNumericDistractors(Number(numMatch[1]), Math.floor(r() * 1000)).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
+            : makeAnswerDistractors(draft.answer, Math.floor(r() * 1000)))])) : undefined;
       const mcqOptionsEn = isMcq && englishFixApplies(config.classNo)
-        ? englishOptions({ options: mcqOptions }) : null;
+        ? (readyPairs?.every((x) => x.en)
+            ? readyPairs.map((x) => x.en as string)
+            : englishOptions({ options: mcqOptions })) : null;
       if (isMcq && config.language === "en" && englishFixApplies(config.classNo)
         && !mcqOptionsEn) {
         // Options Hindi me atke hain aur anuvaad pakka nahi — English
@@ -2523,7 +2535,7 @@ export function generateQuestions(args: {
         textHi: draft.textHi, textEn: draft.textEn, answer: draft.answer,
         // English jawab sawal ke saath hi pakka (Batch A, point 4):
         // Answer Key PDF banne samay anuvaad par nirbhar nahi rahegi.
-        answerEn: englishOptionText(draft.answer) ?? undefined,
+        answerEn: draft.answerEn ?? englishOptionText(draft.answer) ?? undefined,
         solutionHi: draft.solutionHi, solutionEn: draft.solutionEn, source: "template",
         fingerprint: fingerprint(draft.textHi), structuralKey: structuralKey(draft.textHi, draft.topicId),
         createdAt: new Date().toISOString(), usedInDppIds: [],
