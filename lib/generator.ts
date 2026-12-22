@@ -15,7 +15,7 @@ import { CLASS_TEMPLATES, CLASS_MIX_TEMPLATES } from "./classes";
 import { CLASS10_MIX } from "./mixTemplates";
 import { isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
-import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText } from "./mcqOptions";
+import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText, englishFixApplies } from "./mcqOptions";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -1751,6 +1751,8 @@ export function generateQuestions(args: {
     count, distribution, mcqCount: mcqTarget,
     includeMcq: mcqTarget > 0,
     language: args.config?.language === "en" ? "en" : "hi",
+    classNo: Number.isFinite(Number(args.config?.classNo))
+      ? Number(args.config?.classNo) : undefined,
     paperType: args.config?.paperType === "test" ? "test" : "dpp",
     layer: args.config?.layer === "enrichment" ? "enrichment" : "bihar_board",
   };
@@ -2008,9 +2010,11 @@ export function generateQuestions(args: {
       if (topicIds?.length && !topicIds.includes(draft.topicId)) { continue; }
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
       if (!topic) { continue; }
-      // English select hai to sawal ka English text sach me English ho;
-      // warna paper chup-chaap Hindi par gir jata tha (Talk Me 22 Dec).
-      if (config.language === "en" && !hasUsableEnglishText(draft.textEn)) {
+      // English fix sirf naye/custom class me (Manish 22 Dec): wahan
+      // English select hai to sawal ka English text sach me English
+      // ho; purani class me purana bartav hu-ba-hu.
+      if (config.language === "en" && englishFixApplies(config.classNo)
+        && !hasUsableEnglishText(draft.textEn)) {
         const enFails = (slotFails.get(tpl) ?? 0) + 1;
         slotFails.set(tpl, enFails);
         if (enFails >= 10) slotDead.add(tpl);
@@ -2061,8 +2065,10 @@ export function generateQuestions(args: {
       const mcqOptions = isMcq ? shuffle(r, [draft.answer,
         ...(numMatch ? makeNumericDistractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
           : makeAnswerDistractors(draft.answer))]) : undefined;
-      const mcqOptionsEn = isMcq ? englishOptions({ options: mcqOptions }) : null;
-      if (isMcq && config.language === "en" && !mcqOptionsEn) {
+      const mcqOptionsEn = isMcq && englishFixApplies(config.classNo)
+        ? englishOptions({ options: mcqOptions }) : null;
+      if (isMcq && config.language === "en" && englishFixApplies(config.classNo)
+        && !mcqOptionsEn) {
         // Options Hindi me atke hain aur anuvaad pakka nahi — English
         // paper me ye sawal subjective bane, aadha Hindi MCQ kabhi nahi.
         if (forceMcq) { slotDead.add(tpl); continue; }

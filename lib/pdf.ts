@@ -11,7 +11,7 @@ import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 import { mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
 import { figureImg } from "./figure";
-import { englishOptions } from "./mcqOptions";
+import { englishOptions, englishFixApplies } from "./mcqOptions";
 export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
@@ -387,7 +387,10 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
     return `<div style="margin-bottom:10px;"><strong>${i + 1}.</strong> ${ans}</div>`;
   }
   const hi = opts.language !== "en";
-  const shownOptions = hi ? q.options : (englishOptions(q) ?? q.options);
+  // English options wala fix sirf naye/custom class me (Manish 22 Dec);
+  // purani class me options pehle jaise hi chhapenge.
+  const shownOptions = hi || !englishFixApplies(opts.classNo)
+    ? q.options : (englishOptions(q) ?? q.options);
   const options = q.type === "mcq" && shownOptions
     ? `<div style="margin:4px 0 0 28px;">${shownOptions.map((o, j) =>
         `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${mathHtml(hi ? hindiPaperText(cleanOptionText(o)) : cleanOptionText(o))}</span>`).join("")}</div>`

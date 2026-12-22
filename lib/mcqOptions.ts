@@ -159,6 +159,11 @@ export function makeNumericDistractors(n: number): string[] {
 }
 
 // --- English paper pakka English (Talk Me problem 22 Dec 2026) --------
+// Manish 22 Dec safai: ye fix sirf naye/custom class (MJ 05 jaise,
+// classNo 101+) me lagega. Purani classes (3-10) me purana bartav
+// hu-ba-hu rahega — sab me change nahi karna hai.
+export const englishFixApplies = (classNo?: number): boolean =>
+  (classNo ?? 0) >= 101;
 // English select karne par bhi DPP Hindi aa raha tha: (1) AI/bank sawal
 // bina textEn ke bhi bank me aa jate the aur paper Hindi par gir jata
 // tha, (2) MCQ options ka English roop hi nahi tha — sawal English,

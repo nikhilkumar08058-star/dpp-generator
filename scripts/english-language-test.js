@@ -1,8 +1,8 @@
-// English language test (Talk Me problem 22 Dec 2026): English select
-// karne par DPP Hindi aa raha tha — bank/AI sawal bina textEn ke, aur
-// MCQ options hamesha Hindi. Niyam: English paper me sirf English-ready
-// sawal (text + options dono English), purane Hindi options ka pakka
-// anuvaad bane to wahi chhape, aadha Hindi kabhi nahi.
+// English language test (Talk Me problem 22 Dec 2026 + Manish safai
+// 22 Dec): English fix sirf naye/custom class (MJ 05 jaise, classNo
+// 101+) me — wahan English paper me sirf English-ready sawal (text +
+// options dono English). Purani classes (3-10) me purana bartav
+// hu-ba-hu: English paper me options pehle jaise Hindi roop me.
 // Run: NODE_PATH=$PWD/node_modules node scripts/english-language-test.js
 require('sucrase/dist/register').registerTS();
 const path = require('path');
@@ -48,16 +48,17 @@ assert(d1 && d1.optionsEn && d1.optionsEn.length === 4, 'optionsEn bacha rahe');
 const d2 = H.cleanDraft({ ...base, optionsEn: ['बहत्तर', '60', '90', '120'] });
 assert(d2 && !d2.optionsEn, 'Hindi optionsEn hat jaye');
 
-// Real Numbers medium English DPP: har sawal + option English
+// Naya/custom class (classNo 101, MJ 05 jaisa) English DPP: har
+// sawal + option English
 for (const seed of [1, 2, 3, 4, 5]) {
   const r = generateQuestions({ chapterIds: ['rd10-01'],
-    config: { ...DEFAULT_CONFIG, count: 30, mcqCount: 15, language: 'en',
+    config: { ...DEFAULT_CONFIG, count: 30, mcqCount: 15, language: 'en', classNo: 101,
       distribution: { 1: 0, 2: 40, 3: 60, 4: 0, 5: 0 } }, bank: [], seed });
   const qs = r.questions.filter((q) => q.status === 'approved');
   assert.strictEqual(qs.length, 30, `seed ${seed}: 30 sawal`);
   for (const q of qs) {
     assert(M.questionEnglishReady(q), `seed ${seed} English-ready: ${q.textHi.slice(0, 50)}`);
-    const html = questionHtml(q, 0, false, { language: 'en' });
+    const html = questionHtml(q, 0, false, { language: 'en', classNo: 101 });
     assert(!DEVA.test(html), `seed ${seed} PDF html me Hindi: ${html.slice(0, 160)}`);
   }
 }
@@ -69,3 +70,19 @@ const qh = rh.questions.find((q) => q.status === 'approved');
 assert(DEVA.test(questionHtml(qh, 0, false, { language: 'hi' })), 'Hindi paper Hindi rahe');
 
 console.log('english-language-test: sab pass');
+
+// Gate pehchan: sirf custom class me fix
+assert.strictEqual(M.englishFixApplies(101), true, 'MJ 05/custom me fix');
+assert.strictEqual(M.englishFixApplies(10), false, 'Class 10 purani, fix nahi');
+assert.strictEqual(M.englishFixApplies(undefined), false, 'bina class fix nahi');
+
+// Purani class (Class 10) English paper: options pehle jaise Hindi
+// roop me chhapenge, English anuvaad nahi lagega
+const oldQ = { type: 'mcq', textHi: 'दो संख्याओं का HCF ज्ञात कीजिए।',
+  textEn: 'Find the HCF of two numbers.',
+  options: ['12 सेमी', '13 सेमी', '14 सेमी', '15 सेमी'], answer: '12 सेमी' };
+const oldHtml = questionHtml(oldQ, 0, false, { language: 'en', classNo: 10 });
+assert(DEVA.test(oldHtml), 'purani class me purana bartav: Hindi option chhape');
+const newHtml = questionHtml(oldQ, 0, false, { language: 'en', classNo: 101 });
+assert(!DEVA.test(newHtml), 'naye class me English option chhape');
+assert(newHtml.includes('12 cm'), 'naye class me 12 cm');

@@ -1396,7 +1396,7 @@ export default function Home() {
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
         let bankPool = state.bank.filter((q) => q.source === "gemini"
           && q.status === "approved" && questionOptionsOk(q)
-          && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
+          && (qLang !== "en" || !isCustomClassId(builderClass) || questionEnglishReady(q)) && q.hybridLevel === lv.key
           && q.hybridClassNo === builderClass
           && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
           && (q.chapterId === seg.chapterId
@@ -1446,7 +1446,7 @@ export default function Home() {
           const have = new Set(fromBank.map((q) => q.id));
           const chapterPool = state.bank.filter((q) => q.source === "gemini"
             && q.status === "approved" && questionOptionsOk(q)
-            && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
+            && (qLang !== "en" || !isCustomClassId(builderClass) || questionEnglishReady(q)) && q.hybridLevel === lv.key
             && q.hybridClassNo === builderClass
             && !usedThisSession.has(q.id) && !pickedIds.has(q.id) && !have.has(q.id)
             && (q.chapterId === seg.chapterId
@@ -1553,7 +1553,7 @@ export default function Home() {
               [...fresh, ...got, ...aiAddedAll]) : [];
             aiAddedAll.push(...added);
             const usable = added.filter((q) => questionOptionsOk(q)
-              && (qLang !== "en" || questionEnglishReady(q))
+              && (qLang !== "en" || !isCustomClassId(builderClass) || questionEnglishReady(q))
               && questionFitsChapter(q.textHi,
                 `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
             const takeMcq = usable.filter((q) => q.type === "mcq").slice(0, missingMcq);
@@ -1698,7 +1698,7 @@ export default function Home() {
       const inDpp = new Set(questions.map((q) => q.id));
       const pool = state.bank.filter((q) => q.status === "approved"
         && questionOptionsOk(q) && q.type === old.type && !inDpp.has(q.id)
-        && ((dpp.config.language ?? qLang) !== "en" || questionEnglishReady(q))
+        && ((dpp.config.language ?? qLang) !== "en" || !isCustomClassId(dpp.config.classNo ?? 0) || questionEnglishReady(q))
         // Badla sawal wahi sub-topic aur wahi level ka ho — warna
         // teacher ke percentage/level hisaab chup-chaap badal jayega.
         && (!old.hybridLevel || q.hybridLevel === old.hybridLevel)
