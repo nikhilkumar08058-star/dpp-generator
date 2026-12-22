@@ -6,6 +6,7 @@
 
 import type { FeedbackType } from "./feedback";
 import { scrubBhai } from "./aiGuard";
+import { scrubPrivateText } from "./privacyScrub";
 
 export interface ChatImage { mimeType: string; data: string } // base64, no data: prefix
 export interface ChatMsg {
@@ -114,7 +115,7 @@ function tipFor(text: string, hi: boolean): string {
 const PRIVATE_NAMES = ["Man" + "ish", "R" + "en"];
 const scrubNames = (t: string) => PRIVATE_NAMES.reduce(
   (acc, n) => acc.replace(new RegExp(`\\b${n}(\\s+sir)?\\b`, "gi"), "team"),
-  scrubBhai(t));
+  scrubBhai(scrubPrivateText(t)));
 
 const isGreetingOnly = (t: string) =>
   /^((hi|hello|hey|namaste|namaskar|bhai|boss|kaise ho|kya haal|good (morning|evening|afternoon))[\s!.]*){1,3}$/i.test(t.trim());
@@ -128,9 +129,16 @@ const wantsSend = (t: string) =>
 // jayegi. Uske baad Ren Manish se approval lega — bina Manish approval
 // fix nahi hoga. Bina samjhaye seedha fix ke liye kabhi nahi bhejna.
 export const EXPLAIN_MARKER = "fix karne ke liye bhej raha hoon";
-const userSamajhGaya = (t: string) =>
-  /^\s*(haan|ha|yes|ok|okay|theek hai|thik hai|samajh gaya|samajh gayi|samajh aa gaya|bhej do|bhej dijiye|send it|send karo|change kar do|change kardo|kar do|fix kar do)\b/i.test(t)
+// Pakki haan hi chalegi (Batch B point 12): "theek hai", "ok",
+// "samajh gaya" haan NAHI hai — woh sirf sun lene ki baat hai.
+// Problem tabhi aage jayegi jab user saaf bole haan / bhej do /
+// change kar do / yes.
+export const pakkiHaan = (t: string) =>
+  /^\s*(haan|ha|yes|bhej do|bhej dijiye|send it|send karo|change kar do|change kardo|fix kar do)\b/i.test(t)
   && !/nahi|nahin|not|no\b/i.test(t);
+const userSamajhGaya = pakkiHaan;
+const kamzorAck = (t: string) =>
+  /^\s*(theek hai|thik hai|ok|okay|samajh gaya|samajh gayi|samajh aa gaya|achha|hmm+)\b/i.test(t);
 const userNahiSamjha = (t: string) =>
   /nahi samjha|nahin samjha|samajh nahi|samajh nahin|phir se samjha|dobara samjha|not understand|don't understand/i.test(t);
 
@@ -165,6 +173,46 @@ function roadmapReply(hi: boolean, className?: string): string {
        "9. Stuck anywhere? Send a screenshot here with 📎 and I will look and tell you.",
        "There is also a photo guide PDF — download it from the button at the top of this chat; every step has a photo.",
        "Now try it; tell me where you get stuck — I am right here."].join("\n");
+}
+
+// Saar apne shabdon me (Batch B point 12): user ki personal baat
+// hu-ba-hu team tak kabhi nahi jayegi. Sirf dikkat ki kism
+// (category) jayegi — naam/email/phone pehle se scrub hai, aur
+// ghar-parivar/paisa/bimari jaisi personal baat category me
+// aati hi nahi.
+const SAAR_CATEGORIES: [RegExp, string][] = [
+  [/download|pdf.*(atak|nahi|fail)|atak.*pdf/i, "PDF download atak raha hai"],
+  [/generate|ban nahi|banta nahi|ban hi nahi/i, "Paper generate nahi ho raha"],
+  [/repeat|dobara wahi|wahi sawal/i, "Sawal repeat aa raha hai"],
+  [/mushkil|hard|tough|kathin/i, "Sawal zyada mushkil lag rahe hain"],
+  [/aasan|easy|halka/i, "Sawal zyada aasan lag rahe hain"],
+  [/chapter.*(nahi mila|missing|nahi hai)|sub-topic.*nahi/i, "Chapter/sub-topic nahi mil raha"],
+  [/answer key|jawab.*(galat|kata|nahi dikh)/i, "Answer Key me dikkat hai"],
+  [/login|password|sign in/i, "Login me dikkat hai"],
+  [/photo|upload|screenshot/i, "Photo/PDF bhejne me dikkat hai"],
+  [/marks|time|page.*(ginti|count|zyada|kam)/i, "Marks/time/page ginti me dikkat hai"],
+  [/figure|aakriti|diagram/i, "Figure/aakriti me dikkat hai"],
+  [/sawal kam|ginti kam|count/i, "Sawal ginti kam pad rahi hai"],
+  [/mcq|option|vikalp/i, "MCQ vikalp me dikkat hai"],
+  [/preview|kata|kat raha|dikh nahi/i, "Preview me kuch kata/dikh nahi raha"],
+  [/schedule|results|menu/i, "Schedule/Results ka rasta nahi mil raha"],
+  [/galat jawab|jawab galat|answer.*wrong/i, "Jawab galat lag raha hai"],
+  [/english|hindi.*paper|bhasha/i, "English/Hindi bhasha me dikkat hai"],
+];
+export function problemSaar(text: string, type: FeedbackType): string {
+  const t = scrubNames(text);
+  const hits: string[] = [];
+  if (/english/i.test(t) && /hindi/i.test(t))
+    hits.push("English paper me Hindi aa raha hai");
+  for (const [re, label] of SAAR_CATEGORIES)
+    if (re.test(t) && !hits.includes(label)) hits.push(label);
+  const uniq = [...new Set(hits)].slice(0, 3);
+  if (uniq.length) return uniq.join("; ");
+  return type === "liked"
+    ? "User ko website achhi lagi"
+    : type === "change"
+      ? "User website me ek change chahta hai"
+      : "Website me dikkat hai (detail Talk Me me batayi gayi)";
 }
 
 /** One open-chat turn. `messages` includes the latest user message last. */
@@ -223,6 +271,12 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   const problemText = substantive
     .filter((m) => !userSamajhGaya(m.text) && !userNahiSamjha(m.text))
     .map((m) => m.text.trim()).join(" ").replace(/\s+/g, " ").slice(0, 400);
+  if (explainedBefore && kamzorAck(last) && !userSamajhGaya(last)) {
+    // "theek hai" haan nahi hai — pakki haan maango, summary roko.
+    return { ...base, reply: hi
+      ? "Theek hai boss, sun liya. Par main problem tabhi bhejunga jab aap pakki haan bolo — bol do \"haan, change kar do\", tabhi main bhejunga. Agar kuch aur badalna hai to woh bata do, main phir se samjha dunga."
+      : "Okay boss, I heard you. But I will send the problem only when you give a clear yes — say \"yes, make the change\", only then will I send it. If something else should change, tell me and I will explain again." };
+  }
   if (!explainedBefore || userNahiSamjha(last) || !userSamajhGaya(last)) {
     const tip = tipFor(allUserText, hi);
     const explain = hi
@@ -232,7 +286,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   }
 
   // User samajh gaya aur haan bol diya — ab ONLY short summary team ke liye.
-  const clean = scrubNames(problemText.slice(0, 600));
+  const clean = problemSaar(problemText, type);
   const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
   const summary = `[User ne haan bola, owner approval baaki] [${typeLabel}] ${clean}`
     + (photoBheji ? ` | ${userMsgs.reduce((n,m)=>n+(m.images?.length||m.imageCount||(m.image||m.hasImage?1:0)),0)} photo/screenshot bheji thi` : "")

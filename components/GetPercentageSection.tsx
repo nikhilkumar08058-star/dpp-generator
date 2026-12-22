@@ -672,11 +672,11 @@ export function GetPercentageSection(props: {
                 `Sirf "${r.nameSub.matchedName}" ke sawal aayenge — "${r.nameSub.chapterName}" ka dusra hissa nahi ghusega. Poora chapter chahiye to Teaching me poora chapter naam "${r.nameSub.chapterName}" likho.`)}</p>)}
             {!(r.match || hasPhotoChapter(r.topic.name)) && (<>{cls < 101
                 ? <p className="mt-1 text-sm font-bold text-red-700">{L(
-                    `This chapter was not found in ${clsLabel} — DPP will not be made from another chapter. Check the name in Teaching (write it like the book), or send this chapter's photo/PDF in Teaching first.`,
-                    `Ye chapter ${clsLabel} me nahi mila — dusre chapter se DPP nahi banega. Teaching me naam dekho (kitab jaisa likho), ya pehle Teaching me is chapter ki photo/PDF bhejo.`)}</p>
+                    `This chapter was not found in ${clsLabel} — ${paperName} will not be made from another chapter. Check the name in Teaching (write it like the book), or send this chapter's photo/PDF in Teaching first.`,
+                    `Ye chapter ${clsLabel} me nahi mila — dusre chapter se ${paperName} nahi banega. Teaching me naam dekho (kitab jaisa likho), ya pehle Teaching me is chapter ki photo/PDF bhejo.`)}</p>
                 : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
-                    "Questions for this chapter are not in the bank yet — AI will make new questions from the PDF pattern. DPP will be made.",
-                    "Is chapter ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}</>)}
+                    `Questions for this chapter are not in the bank yet — AI will make new questions from the PDF pattern. ${paperName} will be made.`,
+                    `Is chapter ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. ${paperName} ban jayega.`)}</p>}</>)}
             <div className="mt-3 border-t pt-3">
                 <p className="font-bold text-brand">{L(
                   `Inside "${r.topic.name}" — level percentage (your command)`,
@@ -933,7 +933,7 @@ export function GetPercentageSection(props: {
 
       <button type="button" disabled={props.busy} onClick={generate} aria-live="polite"
         className="btn-gold w-full py-4 text-xl font-black">
-        {props.busy ? `⏳ ${L("Building your DPP… please wait", "Tumhara DPP ban raha hai… thoda ruko")}`
+        {props.busy ? `⏳ ${L(`Building your ${paperName}… please wait`, `Tumhara ${paperName} ban raha hai… thoda ruko`)}`
           : `✎ ${props.paperType === "test" ? L("Generate Test Paper", "Test Paper Generate karo") : L("Generate DPP", "DPP Generate karo")} — ${clsLabel} · ${safeCount} ${L("questions", "sawal")}`}
       </button>
       </>)}

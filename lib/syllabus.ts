@@ -168,8 +168,11 @@ export const RD10_SUB_TEMPLATE_TOPICS: ReadonlySet<string> = new Set([
 ]);
 export const DPP_CHAPTERS: Chapter[] = CHAPTERS.filter((c) => c.topics.some((t) => t.commonCore));
 export const ALL_CHAPTERS: Chapter[] = [...CLASS_CHAPTERS, ...RD10_CHAPTERS, ...CHAPTERS.map((c) => ({ ...c, classNo: 10 }))];
-export const chapterById = (id: string) => ALL_CHAPTERS.find((c) => c.id === id);
-export const topicById = (id: string) => {
-  for (const c of ALL_CHAPTERS) { const x = c.topics.find((y) => y.id === id); if (x) return { chapter: c, topic: x }; }
-  return undefined;
-};
+// Pehchan cache (Batch B point 10): har sawal ki jaanch me poori
+// chapter list dobara ghumti thi. List bandhi hai, index ek baar.
+const chapterIndex = new Map(ALL_CHAPTERS.map((c) => [c.id, c]));
+const topicIndex = new Map<string, { chapter: Chapter; topic: Topic }>();
+for (const c of ALL_CHAPTERS)
+  for (const t of c.topics) if (!topicIndex.has(t.id)) topicIndex.set(t.id, { chapter: c, topic: t });
+export const chapterById = (id: string) => chapterIndex.get(id);
+export const topicById = (id: string) => topicIndex.get(id);

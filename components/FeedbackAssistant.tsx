@@ -407,7 +407,7 @@ export function FeedbackAssistant(props: {
   const historyOf = (list: Bubble[]): ChatMsg[] =>
     list.filter((m) => !m.note).map(({ role, text: t, imageUrl, imageUrls, imageCount }) => {
       const n = imageUrls?.length || imageCount || (imageUrl ? 1 : 0);
-      return { role, text: t || (n ? `📷 ${n} photo/screenshot bheji hai` : ""), ...(n ? { hasImage: true, imageCount: n } : {}) };
+      return { role, text: t || (n ? L(`📷 ${n} photo/screenshot sent`, `📷 ${n} photo/screenshot bheji hai`) : ""), ...(n ? { hasImage: true, imageCount: n } : {}) };
     });
 
   async function send(textRaw: string) {
@@ -417,7 +417,7 @@ export function FeedbackAssistant(props: {
     setDraft("");
     setPendingImages([]);
     if (photos.length) sentPhotosRef.current = [...sentPhotosRef.current, ...photos];
-    const shownText = text || `📷 ${photos.length} photo/screenshot bheji hai`;
+    const shownText = text || L(`📷 ${photos.length} photo/screenshot sent`, `📷 ${photos.length} photo/screenshot bheji hai`);
     const history: ChatMsg[] = [
       ...historyOf(msgsRef.current),
       {

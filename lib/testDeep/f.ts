@@ -399,6 +399,101 @@ export function testDeepF(skill: string, topicId: string, cls: number): TestTemp
       return D(`पासे पर ${a} से ${b} तक का कोई अंक आने की प्रायिकता कितनी है?`,
         `What is the probability of getting a number from ${a} to ${b} on a die?`, frac(fav, 6),
         `${a} से ${b} तक के अंक ${fav} हैं, प्रायिकता ${fav}/6 = ${frac(fav, 6)} है।`); },
+    // Batch B point 8/9: pura-MCQ DPP 50 aur Test 100 me pattern
+    // dohraav kam — prayikta ke aur alag dhaanche.
+    (r, d) => { return D(`पासा फेंकने पर 6 का गुणनखंड आने की प्रायिकता कितनी है?`,
+        `What is the probability of getting a factor of 6 on a die?`, frac(4, 6),
+        `6 के गुणनखंड 1, 2, 3, 6 हैं, प्रायिकता 4/6 = ${frac(4, 6)} है।`); },
+    (r, d) => { return D(`एक पासे पर भाज्य संख्या आने की प्रायिकता कितनी है?`,
+        `What is the probability of getting a composite number on a die?`, frac(2, 6),
+        `भाज्य संख्याएँ 4 और 6 हैं, प्रायिकता 2/6 = ${frac(2, 6)} है।`); },
+    (r, d) => { return D(`पासे पर पूर्ण वर्ग संख्या आने की प्रायिकता कितनी है?`,
+        `What is the probability of getting a perfect square number on a die?`, frac(2, 6),
+        `पूर्ण वर्ग 1 और 4 हैं, प्रायिकता 2/6 = ${frac(2, 6)} है।`); },
+    (r, d) => { return D(`दो सिक्के उछालने पर दोनों पट्ट आने की प्रायिकता कितनी है?`,
+        `Two coins are tossed. What is the probability of getting tails on both?`, frac(1, 4),
+        `कुल परिणाम 4 हैं, दोनों पट्ट का परिणाम 1 है, प्रायिकता 1/4 है।`); },
+    (r, d) => { return D(`सिक्का तीन बार उछालने पर ठीक दो बार चित्त आने की प्रायिकता कितनी है?`,
+        `A coin is tossed three times. What is the probability of getting heads exactly twice?`, frac(3, 8),
+        `कुल परिणाम 8 हैं, ठीक दो चित्त के परिणाम 3 हैं, प्रायिकता 3/8 है।`); },
+    (r, d) => { const red = ri(r, 2, 6), blue = ri(r, 2, 6), green = ri(r, 2, 5), total = red + blue + green;
+      return D(`थैले में ${red} लाल और ${blue} नीली गेंदें थीं। इसमें ${green} हरी गेंदें और डाल दी गईं। अब लाल गेंद निकलने की प्रायिकता कितनी है?`,
+        `A bag had ${red} red and ${blue} blue balls. ${green} green balls are added. What is the probability of drawing a red ball now?`, frac(red, total),
+        `कुल गेंदें ${total} हैं, लाल गेंदें ${red} हैं, प्रायिकता ${red}/${total} = ${frac(red, total)} है।`); },
+    (r, d) => { const n = pick(r, [15, 21, 25, 31]); const odd = (n + 1) / 2;
+      return D(`1 से ${n} तक के कार्डों में से एक कार्ड निकाला जाता है। विषम संख्या वाले कार्ड की प्रायिकता कितनी है?`,
+        `One card is drawn from cards numbered 1 to ${n}. What is the probability that it has an odd number?`, frac(odd, n),
+        `विषम संख्याएँ ${odd} हैं, प्रायिकता ${odd}/${n} = ${frac(odd, n)} है।`); },
+    (r, d) => { const [n, primes] = pick(r, [[10, 4], [12, 5], [15, 6], [20, 8]] as [number, number][]);
+      return D(`1 से ${n} तक की संख्याओं में से एक संख्या चुनी जाती है। अभाज्य संख्या चुने जाने की प्रायिकता कितनी है?`,
+        `One number is chosen from 1 to ${n}. What is the probability that it is a prime number?`, frac(primes, n),
+        `1 से ${n} तक अभाज्य संख्याएँ ${primes} हैं, प्रायिकता ${primes}/${n} = ${frac(primes, n)} है।`); },
+    (r, d) => { const [n, sq] = pick(r, [[25, 5], [36, 6], [49, 7]] as [number, number][]);
+      return D(`1 से ${n} तक के कार्डों में से एक कार्ड चुना जाता है। पूर्ण वर्ग संख्या वाले कार्ड की प्रायिकता कितनी है?`,
+        `One card is chosen from cards numbered 1 to ${n}. What is the probability that it has a perfect square number?`, frac(sq, n),
+        `पूर्ण वर्ग ${sq} हैं, प्रायिकता ${sq}/${n} = ${frac(sq, n)} है।`); },
+    (r, d) => { const total = pick(r, [12, 16, 20, 24]), k = pick(r, [3, 4]); const fav = total / k;
+      return D(`घूमने वाले पहिए पर 1 से ${total} तक की संख्याएँ लिखी हैं। सुई ${k} के गुणज पर रुकने की प्रायिकता कितनी है?`,
+        `A spinner has numbers 1 to ${total}. What is the probability that it stops on a multiple of ${k}?`, frac(fav, total),
+        `${k} के गुणज ${fav} हैं, प्रायिकता ${fav}/${total} = ${frac(fav, total)} है।`); },
+    (r, d) => { const boys = ri(r, 12, 24), girls = ri(r, 10, 22), total = boys + girls;
+      return D(`कक्षा में ${boys} लड़के और ${girls} लड़कियाँ हैं। बिना देखे एक विद्यार्थी चुनने पर लड़की चुने जाने की प्रायिकता कितनी है?`,
+        `A class has ${boys} boys and ${girls} girls. One student is chosen at random. What is the probability that it is a girl?`, frac(girls, total),
+        `कुल विद्यार्थी ${total} हैं, लड़कियाँ ${girls} हैं, प्रायिकता ${girls}/${total} = ${frac(girls, total)} है।`); },
+    (r, d) => { const total = pick(r, [40, 50, 60, 80]), bad = pick(r, [4, 5, 8, 10]); const good = total - bad;
+      return D(`एक डिब्बे में ${total} बल्ब हैं, जिनमें ${bad} खराब हैं। एक बल्ब निकालने पर अच्छा बल्ब मिलने की प्रायिकता कितनी है?`,
+        `A box has ${total} bulbs, of which ${bad} are defective. One bulb is drawn. What is the probability that it is good?`, frac(good, total),
+        `अच्छे बल्ब ${good} हैं, प्रायिकता ${good}/${total} = ${frac(good, total)} है।`); },
+    (r, d) => { const total = pick(r, [100, 200, 500]), prize = pick(r, [5, 10, 20]);
+      return D(`लॉटरी के ${total} टिकटों में ${prize} टिकटों पर इनाम है। एक टिकट लेने पर इनाम मिलने की प्रायिकता कितनी है?`,
+        `Out of ${total} lottery tickets, ${prize} tickets have a prize. What is the probability of getting a prize on one ticket?`, frac(prize, total),
+        `इनाम वाले टिकट ${prize} हैं, प्रायिकता ${prize}/${total} = ${frac(prize, total)} है।`); },
+    (r, d) => { const [p, q] = pick(r, [[1, 4], [3, 10], [2, 5], [7, 20]] as [number, number][]);
+      const pct = (p / q) * 100;
+      return D(`किसी घटना की प्रायिकता ${p}/${q} है। इसे प्रतिशत में कितना लिखा जाएगा?`,
+        `The probability of an event is ${p}/${q}. What is it as a percentage?`, `${pct}%`,
+        `${p}/${q} × 100 = ${pct}%, इसलिए प्रायिकता ${pct}% है।`); },
+    (r, d) => { const pct = pick(r, [20, 30, 40, 60, 75]);
+      return D(`बारिश होने की संभावना ${pct}% है। बारिश न होने की संभावना कितने प्रतिशत है?`,
+        `The chance of rain is ${pct}%. What is the percentage chance that it does not rain?`, `${100 - pct}%`,
+        `बारिश न होने की संभावना 100% − ${pct}% = ${100 - pct}% है।`); },
+    (r, d) => { const trials = pick(r, [60, 120, 180, 300]);
+      return D(`एक पासा ${trials} बार फेंका जाए तो अंक 6 लगभग कितनी बार आने की उम्मीद है?`,
+        `If a die is thrown ${trials} times, about how many times is the number 6 expected?`, trials / 6,
+        `अंक 6 की प्रायिकता 1/6 है, उम्मीद ${trials} × 1/6 = ${trials / 6} बार है।`); },
+    (r, d) => { const total = pick(r, [50, 80, 100]), hit = ri(r, 12, 34); const miss = total - hit;
+      return D(`एक खेल ${total} बार खेला गया और जीत ${hit} बार मिली। हार की प्रायोगिक प्रायिकता कितनी है?`,
+        `A game was played ${total} times and won ${hit} times. What is the experimental probability of losing?`, frac(miss, total),
+        `हार ${miss} बार हुई, प्रायोगिक प्रायिकता ${miss}/${total} = ${frac(miss, total)} है।`); },
+    (r, d) => { const n = pick(r, [30, 36, 42, 60]); const fav = n / 6;
+      return D(`1 से ${n} तक की संख्याओं में से एक संख्या चुनी जाती है। वह संख्या 2 और 3 दोनों से विभाज्य होने की प्रायिकता कितनी है?`,
+        `One number is chosen from 1 to ${n}. What is the probability that it is divisible by both 2 and 3?`, frac(fav, n),
+        `2 और 3 दोनों से विभाज्य संख्याएँ ${fav} हैं, प्रायिकता ${fav}/${n} = ${frac(fav, n)} है।`); },
+    (r, d) => { const [w, ch, cnt] = pick(r, [["BALLOON", "L", 2], ["LETTER", "T", 2], ["BANANA", "A", 3], ["SCHOOL", "O", 2]] as [string, string, number][]);
+      return D(`शब्द ${w} के अक्षरों में से एक अक्षर चुना जाता है। अक्षर ${ch} आने की प्रायिकता कितनी है?`,
+        `One letter is chosen from the letters of the word ${w}. What is the probability of getting the letter ${ch}?`, frac(cnt, w.length),
+        `अक्षर ${ch} शब्द में ${cnt} बार आया है, कुल अक्षर ${w.length} हैं, प्रायिकता ${cnt}/${w.length} = ${frac(cnt, w.length)} है।`); },
+    (r, d) => { const red = ri(r, 5, 9), blue = ri(r, 3, 7), out = ri(r, 1, 3);
+      const nr = red - out, total = nr + blue;
+      return D(`थैले में ${red} लाल और ${blue} नीली गेंदें हैं। ${out} लाल गेंदें निकाल ली जाती हैं। अब नीली गेंद निकलने की प्रायिकता कितनी है?`,
+        `A bag has ${red} red and ${blue} blue balls. ${out} red balls are taken out. What is the probability of drawing a blue ball now?`, frac(blue, total),
+        `अब कुल गेंदें ${total} हैं, नीली गेंदें ${blue} हैं, प्रायिकता ${blue}/${total} = ${frac(blue, total)} है।`); },
+    (r, d) => { const red = ri(r, 2, 6), blue = red + ri(r, 2, 6); const add = blue - red;
+      return D(`थैले में ${red} लाल और ${blue} नीली गेंदें हैं। लाल गेंद की प्रायिकता आधी करने के लिए कितनी लाल गेंदें और डालनी होंगी?`,
+        `A bag has ${red} red and ${blue} blue balls. How many more red balls must be added so that the probability of a red ball becomes one half?`, add,
+        `लाल और नीली गेंदें बराबर होनी चाहिए, इसलिए ${blue} − ${red} = ${add} लाल गेंदें और डालनी होंगी।`); },
+    (r, d) => { return D(`एक सिक्का और एक पासा एक साथ उछाले जाते हैं। चित्त के साथ विषम अंक आने की प्रायिकता कितनी है?`,
+        `A coin and a die are tossed together. What is the probability of heads with an odd number?`, frac(3, 12),
+        `कुल परिणाम 12 हैं, चित्त के साथ विषम अंक के परिणाम 3 हैं, प्रायिकता 3/12 = ${frac(3, 12)} है।`); },
+    (r, d) => { const total = pick(r, [8, 10, 12, 16]), red = ri(r, 2, 6);
+      return D(`घूमने वाले पहिए के ${total} बराबर भागों में लाल भाग पर रुकने की प्रायिकता ${frac(red, total)} है। पहिए में लाल भाग कितने हैं?`,
+        `A spinner has ${total} equal parts and the probability of stopping on red is ${frac(red, total)}. How many parts are red?`, red,
+        `लाल भाग = ${total} × ${frac(red, total)} = ${red} हैं।`); },
+    (r, d) => { const [p, q] = pick(r, [[2, 5], [3, 8], [5, 12], [4, 9]] as [number, number][]);
+      const mult = ri(r, 3, 6), total = q * mult, red = p * mult, blue = total - red;
+      return D(`थैले में कुल ${total} गेंदें हैं और लाल गेंद निकलने की प्रायिकता ${p}/${q} है। थैले में नीली गेंदें कितनी हैं?`,
+        `A bag has ${total} balls in all and the probability of drawing a red ball is ${p}/${q}. How many blue balls are in the bag?`, blue,
+        `लाल गेंदें ${total} × ${p} ÷ ${q} = ${red} हैं, नीली गेंदें ${total} − ${red} = ${blue} हैं।`); },
   ];
 
   const power: TestTemplate[] = [

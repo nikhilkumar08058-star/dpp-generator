@@ -78,13 +78,14 @@ export default function Home() {
     // "kuch ruk gaya" bolne se teacher ko wajah pata nahi chalegi.
     if (/DPP was not made|paper was not made/i.test(raw)) return raw;
     if (/permission|table|database|supabase|rls|policy|relation|column|schema/i.test(raw))
-      return L("Record could not be saved right now. Your DPP is still ready to download.",
+      return L("Record could not be saved right now. Your paper is still ready to download.",
                "Record abhi save nahi ho paya. Tumhara DPP download ke liye taiyaar hai.");
     if (/fetch|network|internet|abort|timeout/i.test(raw))
       return L("Internet is slow. Please try once more.", "Internet slow hai. Ek baar phir try karo.");
     return L("Something stopped. Please try once more.", "Kuch ruk gaya. Ek baar phir try karo.");
   };
   const [tab, setTab] = useState<Tab>("home");
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [state, setState] = useState<AppState>(emptyState);
   const [ready, setReady] = useState(false);
   const [msg, setMsg] = useState("");
@@ -1185,7 +1186,7 @@ export default function Home() {
               // Galat/khaali chapter ki saaf galti jaisi hai waisi dikhao,
               // dobara try karke wahi galti mat dohrao (Batch 1).
               const d = await res.json().catch(() => null);
-              const err = new Error(d?.error || `Server jawab nahi de raha (${res.status})`);
+              const err = new Error(d?.error || L(`Server is not replying (${res.status})`, `Server jawab nahi de raha (${res.status})`));
               if (res.status === 400) Object.assign(err, { fatal: true });
               throw err;
             }
@@ -1394,8 +1395,8 @@ export default function Home() {
     const timer = setTimeout(() => ctrl.abort(), limitMs);
     const ticker = onProgress ? setInterval(() => {
       const sec = Math.round((Date.now() - started) / 1000);
-      onProgress(L(`AI is working… ${sec} seconds passed. DPP keeps working from the bank, please wait.`,
-        `AI kaam kar raha hai… ${sec} second ho gaye. DPP bank se chalta rahega, thoda intezaar karo.`));
+      onProgress(L(`AI is working… ${sec} seconds passed. Your paper keeps working from the bank, please wait.`,
+        `AI kaam kar raha hai… ${sec} second ho gaye. Paper bank se chalta rahega, thoda intezaar karo.`));
     }, 5000) : null;
     try {
       const res = await fetch("/api/hybrid", { method: "POST", signal: ctrl.signal,
@@ -1966,7 +1967,7 @@ export default function Home() {
               clearTimeout(timer);
               if (!res.ok) {
                 const d = await res.json().catch(() => null);
-                const err = new Error(d?.error || `Server jawab nahi de raha (${res.status})`);
+                const err = new Error(d?.error || L(`Server is not replying (${res.status})`, `Server jawab nahi de raha (${res.status})`));
                 if (res.status === 400) Object.assign(err, { fatal: true });
                 throw err;
               }
@@ -1977,7 +1978,7 @@ export default function Home() {
             }
           }
           if (!data) throw lastErr instanceof Error && lastErr.name === "AbortError"
-            ? new Error("Internet timeout — DPP ka ek hissa atka")
+            ? new Error(L("Internet timeout — one part of the paper got stuck.", "Internet timeout — paper ka ek hissa atka"))
             : lastErr;
           got = [...fromBank,
             ...(data.questions ?? []).filter((q: Question) => q.status === "approved")];
@@ -2574,7 +2575,7 @@ export default function Home() {
                 "PDF kitne page ka hoga, PDF bante hi saaf dikhega. Answer Key alag 1 page ki hai.")}
         </p>
         <PrintPaper title={dpp.title} questions={questions}
-          options={{ ...paperOptions, language: dpp.config.language ?? qLang,
+          options={{ ...paperOptions, uiLang: lang, language: dpp.config.language ?? qLang,
             paperType: dpp.config.paperType ?? "dpp",
             testMarks: dpp.config.testMarks, testMinutes: dpp.config.testMinutes,
             paperDate: dpp.config.paperDate, targetPages: dpp.config.targetPages,
@@ -3820,7 +3821,7 @@ export default function Home() {
                       : L("Exact PDF page count will show as soon as the PDF is made.",
                           "PDF kitne page ka hoga, PDF bante hi saaf dikhega.")}
                 </p>
-                <PrintPaper title={printDpp.title} questions={restoreTestMarks(printQuestions, printDpp.config)} answerKey={showKey} options={{ ...paperOptions, language: printDpp.config.language ?? qLang, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: printDpp.config.targetPages, ...metaForDpp(printDpp) }} />
+                <PrintPaper title={printDpp.title} questions={restoreTestMarks(printQuestions, printDpp.config)} answerKey={showKey} options={{ ...paperOptions, uiLang: lang, language: printDpp.config.language ?? qLang, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: printDpp.config.targetPages, ...metaForDpp(printDpp) }} />
                 {!showKey && previewBlock(printDpp, printQuestions, false)}
               </>
             : <p>{L('No paper yet — choose a chapter and tap Generate first.',"Abhi koi paper nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
@@ -3932,22 +3933,48 @@ export default function Home() {
           ? chapterById(selChapter)?.nameEn : "") ?? ""}
         level={difficultyPreset} />
       {/* Phone bottom navigation */}
-      {/* Phone neeche menu (Batch B point 8): Preview pakka dikhe —
-          pehle pehle 5 tab hi aate the, Preview (7va) phone par
-          milta hi nahi tha. Phone par kaam ke 5: Home, Teaching,
-          Get, Preview, Bank. */}
+      {/* Phone neeche menu: Preview pakka dikhe, aur Schedule/
+          Results ka rasta bhi (Batch B point 14) — pehle phone par
+          Schedule/Results milte hi nahi the. Kaam ke 5 tab seedhe,
+          baaki "More" dabane par upar khulenge. */}
+      {showMoreMenu && (
+        <div className="fixed bottom-[84px] right-2 z-40 w-64 rounded-2xl border bg-white p-2 shadow-xl lg:hidden"
+          style={{ borderColor: "#DCE6F5" }} role="menu"
+          aria-label={L("More pages", "Aur page")}>
+          {visibleTabs
+            .filter((t) => ["schedule", "results"].includes(t.id))
+            .map((t) => (
+              <button key={t.id} role="menuitem"
+                onClick={() => { setTab(t.id); setShowMoreMenu(false); window.scrollTo({ top: 0 }); }}
+                className={`flex min-h-[52px] w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-base font-bold ${tab === t.id ? "text-white" : "text-slate-800"}`}
+                style={tab === t.id ? { background: "#0A2E6E" } : undefined}>
+                <span aria-hidden className="text-lg leading-none">{t.icon}</span>
+                {t.label}
+              </button>
+            ))}
+        </div>
+      )}
       {<nav className="bottom-nav" aria-label="Main">
         {visibleTabs
           .filter((t) => ["home", "progress", "builder", "print", "bank"].includes(t.id))
           .sort((a, b) => ["home", "progress", "builder", "print", "bank"].indexOf(a.id)
             - ["home", "progress", "builder", "print", "bank"].indexOf(b.id))
           .map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)}
+          <button key={t.id} onClick={() => { setTab(t.id); setShowMoreMenu(false); }}
             className={tab === t.id || (t.id === "print" && tab === "download") ? "active" : ""}>
             <span aria-hidden className="text-lg leading-none">{t.icon}</span>
             {t.id === "print" ? "Preview" : t.label.split(" ")[0]}
           </button>
         ))}
+        {visibleTabs.some((t) => ["schedule", "results"].includes(t.id)) && (
+          <button onClick={() => setShowMoreMenu((v) => !v)}
+            aria-expanded={showMoreMenu}
+            aria-label={L("More — Schedule and Results", "Aur — Schedule aur Results")}
+            className={showMoreMenu || tab === "schedule" || tab === "results" ? "active" : ""}>
+            <span aria-hidden className="text-lg leading-none">⋯</span>
+            {L("More", "Aur")}
+          </button>
+        )}
       </nav>}
     </div>
   );

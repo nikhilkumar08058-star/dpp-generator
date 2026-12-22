@@ -843,6 +843,109 @@ function coneTemplates(topicId: string, cls: number): TestTemplate[] {
         `The base of a heap in the shape of a cone has area ${base} cm². What is the radius of the base of the heap? (π = 22/7)`, a,
         `(22/7) × त्रिज्या² = ${base} ⇒ त्रिज्या² = ${a * a} ⇒ त्रिज्या = ${a} सेमी।`,
         `(22/7) x radius² = ${base}, so radius = ${a} cm.`); },
+    // 31-46. Batch B point 8: chhote chapter (shanku) Test 100 me
+    // pattern dohraav kam — aur alag dhaanche, jawab code se pakka.
+    // 31. Do shanku aayatan anupaat
+    (r, d) => { const a = pick(r, [7, 14]), k = pick(r, [2, 3]); const v = k * k;
+      return Q(`दो शंकुओं की ऊँचाई बराबर है। दूसरे शंकु की त्रिज्या पहले की ${k} गुनी है। दूसरे शंकु का आयतन पहले के आयतन का कितने गुना होगा?`,
+        `Two cones have the same height. The radius of the second cone is ${k} times the radius of the first. How many times the volume of the first is the volume of the second?`, `${v} गुना`,
+        `आयतन त्रिज्या के वर्ग के अनुपात में है, इसलिए ${k}² = ${v} गुना।`,
+        `Volume is in proportion to the square of the radius, so ${v} times.`); },
+    // 32. Vakra prishth aur kul prishth ka antar
+    (r, d) => { const a = pick(r, [7, 14, 21]), v = fmt(PI * a * a);
+      return Q(`त्रिज्या ${a} सेमी वाले शंकु के कुल पृष्ठ क्षेत्रफल और वक्र पृष्ठ क्षेत्रफल का अंतर कितना है? (π = 22/7)`,
+        `What is the difference between the total surface area and the curved surface area of a cone of radius ${a} cm? (π = 22/7)`, v,
+        `अंतर आधार का क्षेत्रफल है = (22/7) × ${a} × ${a} = ${v} वर्ग सेमी।`,
+        `The difference is the base area = ${v} cm².`); },
+    // 33. Aadhar paridhi se trijya
+    (r, d) => { const a = pick(r, [7, 14, 21]), c = fmt(2 * PI * a);
+      return Q(`शंकु के आधार की परिधि ${c} सेमी है। आधार की त्रिज्या कितनी है? (π = 22/7)`,
+        `The circumference of the base of a cone is ${c} cm. What is the radius of the base? (π = 22/7)`, a,
+        `2 × (22/7) × त्रिज्या = ${c} ⇒ त्रिज्या = ${a} सेमी।`,
+        `2 x (22/7) x radius = ${c}, so radius = ${a} cm.`); },
+    // 34. Vyaas aur unchai -> aayatan litre me
+    (r, d) => { const a = 21, h = pick(r, [20, 30, 40]); const v = fmt(PI * a * a * h / 3 / 1000);
+      return Q(`शंकु आकार के बर्तन का व्यास 42 सेमी और ऊँचाई ${h} सेमी है। बर्तन में कितने लीटर पानी आएगा? (π = 22/7)`,
+        `A vessel in the shape of a cone has diameter 42 cm and height ${h} cm. How many litres of water will it hold? (π = 22/7)`, `${v} लीटर`,
+        `त्रिज्या 21 सेमी, आयतन = (1/3) × (22/7) × 21 × 21 × ${h} सेमी³ = ${v} लीटर।`,
+        `Radius 21 cm, volume = ${v} litres.`); },
+    // 35. Tiryak unchai aur vakra prishth -> trijya
+    (r, d) => { const [a, , l] = triple(r), csa = fmt(PI * a * l);
+      return Q(`एक शंकु की तिर्यक ऊँचाई ${l} सेमी और वक्र पृष्ठ क्षेत्रफल ${csa} वर्ग सेमी है। शंकु की त्रिज्या कितनी है? (π = 22/7)`,
+        `The slant height of a cone is ${l} cm and its curved surface area is ${csa} cm². What is the radius of the cone? (π = 22/7)`, a,
+        `(22/7) × त्रिज्या × ${l} = ${csa} ⇒ त्रिज्या = ${a} सेमी।`,
+        `(22/7) x radius x ${l} = ${csa}, so radius = ${a} cm.`); },
+    // 36. Kul prishth aur trijya -> tiryak unchai
+    (r, d) => { const [a, , l] = triple(r), tsa = fmt(PI * a * (a + l));
+      return Q(`त्रिज्या ${a} सेमी वाले शंकु का कुल पृष्ठ क्षेत्रफल ${tsa} वर्ग सेमी है। शंकु की तिर्यक ऊँचाई कितनी है? (π = 22/7)`,
+        `The total surface area of a cone of radius ${a} cm is ${tsa} cm². What is the slant height of the cone? (π = 22/7)`, l,
+        `(22/7) × ${a} × (${a} + तिर्यक ऊँचाई) = ${tsa} ⇒ तिर्यक ऊँचाई = ${l} सेमी।`,
+        `(22/7) x ${a} x (${a} + slant height) = ${tsa}, so slant height = ${l} cm.`); },
+    // 37. Anaaj dher ka vajan (aayatan x ghanatv, do charan)
+    (r, d) => { const a = 21, h = pick(r, [10, 20]); const vol = PI * a * a * h / 3;
+      const density = pick(r, [2, 3]); const v = fmt(vol * density / 1000);
+      return Q(`शंकु आकार के अनाज के ढेर की त्रिज्या 21 सेमी और ऊँचाई ${h} सेमी है। अनाज का घनत्व ${density} ग्राम प्रति सेमी³ है। ढेर का वजन कितने किलोग्राम है? (π = 22/7)`,
+        `A heap of grain in the shape of a cone has radius 21 cm and height ${h} cm. The density of the grain is ${density} grams per cm³. What is the weight of the heap in kilograms? (π = 22/7)`, `${v} किलोग्राम`,
+        `आयतन = ${fmt(vol)} सेमी³, वजन = ${fmt(vol)} × ${density} ग्राम = ${v} किलोग्राम।`,
+        `Volume = ${fmt(vol)} cm³, weight = ${v} kilograms.`); },
+    // 38. Tambu me kitne vyakti (aayatan per vyakti)
+    (r, d) => { const a = 21, h = pick(r, [20, 40]); const vol = PI * a * a * h / 3;
+      const per = pick(r, [1540, 3080]); const v = Math.round(vol / per);
+      return Q(`शंकु आकार के तंबू की त्रिज्या 21 सेमी और ऊँचाई ${h} सेमी है। एक व्यक्ति को ${per} सेमी³ जगह चाहिए। तंबू में कितने व्यक्ति रह सकते हैं? (π = 22/7)`,
+        `A tent in the shape of a cone has radius 21 cm and height ${h} cm. One person needs ${per} cm³ of space. How many persons can stay in the tent? (π = 22/7)`, v,
+        `तंबू का आयतन = ${fmt(vol)} सेमी³, व्यक्ति = ${fmt(vol)} ÷ ${per} = ${v}।`,
+        `Volume of the tent = ${fmt(vol)} cm³, persons = ${v}.`); },
+    // 39. Chhota shanku kata -> bache hue ki unchai ka anupaat
+    (r, d) => { const k = pick(r, [2, 3, 4]); const v = k * k * k;
+      return Q(`एक ठोस शंकु को ऊँचाई के ${k}वें हिस्से पर आधार के समांतर काटकर ऊपर का छोटा शंकु अलग किया गया। छोटे शंकु का आयतन बड़े शंकु के आयतन का कितना भाग है?`,
+        `A solid cone is cut parallel to its base at one-${k}th of its height and the small top cone is removed. What fraction of the volume of the big cone is the volume of the small cone?`, `1/${v}`,
+        `छोटे शंकु की हर नाप ${k} गुना छोटी है, आयतन ${k}³ = ${v} गुना छोटा, अर्थात 1/${v} भाग।`,
+        `Every measure of the small cone is ${k} times smaller, so its volume is 1/${v} of the big cone.`); },
+    // 40. Trijya pratishat badhi -> vakra prishth pratishat
+    (r, d) => { const pct = pick(r, [10, 20, 50]); const v = Math.round(((1 + pct / 100) ** 2 - 1) * 100);
+      return Q(`एक शंकु की त्रिज्या और तिर्यक ऊँचाई दोनों ${pct}% बढ़ा दी गईं। वक्र पृष्ठ क्षेत्रफल कितने प्रतिशत बढ़ेगा?`,
+        `The radius and slant height of a cone are both increased by ${pct}%. By what percentage will the curved surface area increase?`, `${v}%`,
+        `वक्र पृष्ठ त्रिज्या × तिर्यक ऊँचाई के अनुपात में है, बढ़ोतरी ${v}% होगी।`,
+        `Curved surface area is in proportion to radius x slant height, increase = ${v}%.`); },
+    // 41. Aayatan aur unchai -> aadhar kshetrafal
+    (r, d) => { const a = pick(r, [7, 14, 21]), h = pick(r, [12, 18, 24]);
+      const vol = fmt(PI * a * a * h / 3), v = fmt(PI * a * a);
+      return Q(`एक शंकु का आयतन ${vol} सेमी³ और ऊँचाई ${h} सेमी है। शंकु के आधार का क्षेत्रफल कितना है? (π = 22/7)`,
+        `The volume of a cone is ${vol} cm³ and its height is ${h} cm. What is the area of the base of the cone? (π = 22/7)`, v,
+        `आधार क्षेत्रफल = 3 × आयतन ÷ ऊँचाई = 3 × ${vol} ÷ ${h} = ${v} वर्ग सेमी।`,
+        `Base area = 3 x volume / height = ${v} cm².`); },
+    // 42. Do shanku kul prishth tulna (bada kitna zyada)
+    (r, d) => { const [a, , l] = pick(r, [[7, 24, 25], [21, 20, 29]] as [number, number, number][]);
+      const one = PI * a * (a + l), v = fmt(one * 2);
+      return Q(`त्रिज्या ${a} सेमी और तिर्यक ऊँचाई ${l} सेमी वाले दो एक जैसे ठोस शंकुओं का कुल पृष्ठ क्षेत्रफल मिलकर कितना होगा? (π = 22/7)`,
+        `What is the total surface area of two identical solid cones of radius ${a} cm and slant height ${l} cm taken together? (π = 22/7)`, v,
+        `एक शंकु का कुल पृष्ठ = ${fmt(one)} वर्ग सेमी, दो का = 2 × ${fmt(one)} = ${v} वर्ग सेमी।`,
+        `One cone = ${fmt(one)} cm², two cones = ${v} cm².`); },
+    // 43. Funnel/keip ka kapda aadhar chhodkar
+    (r, d) => { const [a, , l] = triple(r), n = pick(r, [4, 8]); const v = fmt(PI * a * l * n);
+      return Q(`शंकु आकार की कीप की त्रिज्या ${a} सेमी और तिर्यक ऊँचाई ${l} सेमी है। ऐसी ${n} कीपें बनाने में कुल कितनी चादर लगेगी? (π = 22/7)`,
+        `A funnel in the shape of a cone has radius ${a} cm and slant height ${l} cm. How much sheet in all is needed to make ${n} such funnels? (π = 22/7)`, v,
+        `एक कीप की चादर = वक्र पृष्ठ = ${fmt(PI * a * l)} वर्ग सेमी, ${n} कीपों की = ${v} वर्ग सेमी।`,
+        `Sheet for one funnel = ${fmt(PI * a * l)} cm², for ${n} funnels = ${v} cm².`); },
+    // 44. Unchai aur tiryak ka antar diya -> trijya
+    (r, d) => { const [a, h, l] = pick(r, [[7, 24, 25], [21, 20, 29], [14, 48, 50]] as [number, number, number][]);
+      return Q(`एक शंकु की ऊँचाई ${h} सेमी और तिर्यक ऊँचाई ${l} सेमी है। शंकु के आधार का व्यास कितना है?`,
+        `The height of a cone is ${h} cm and its slant height is ${l} cm. What is the diameter of the base of the cone?`, 2 * a,
+        `त्रिज्या = √(${l}² − ${h}²) = ${a} सेमी, व्यास = 2 × ${a} = ${2 * a} सेमी।`,
+        `Radius = ${a} cm, diameter = ${2 * a} cm.`); },
+    // 45. Aayatan duguna karne ko unchai kitni
+    (r, d) => { const h = pick(r, [12, 15, 18, 24]); const v = 2 * h;
+      return Q(`एक शंकु की ऊँचाई ${h} सेमी है। त्रिज्या वही रखकर आयतन दुगुना करने के लिए ऊँचाई कितनी करनी होगी?`,
+        `The height of a cone is ${h} cm. Keeping the radius the same, what should the height be to double the volume?`, `${v} सेमी`,
+        `आयतन ऊँचाई के अनुपात में है, इसलिए ऊँचाई दुगुनी = ${v} सेमी करनी होगी।`,
+        `Volume is in proportion to height, so the height must be doubled to ${v} cm.`); },
+    // 46. Vakra prishth : aadhar kshetrafal anupaat
+    (r, d) => { const [a, , l] = pick(r, [[7, 24, 25], [21, 20, 29]] as [number, number, number][]);
+      const g = gcd(l, a);
+      return Q(`त्रिज्या ${a} सेमी और तिर्यक ऊँचाई ${l} सेमी वाले शंकु के वक्र पृष्ठ क्षेत्रफल और आधार क्षेत्रफल का अनुपात कितना है?`,
+        `What is the ratio of the curved surface area to the base area of a cone of radius ${a} cm and slant height ${l} cm?`, `${l / g}:${a / g}`,
+        `वक्र पृष्ठ : आधार = πrl : πr² = l : r = ${l} : ${a} = ${l / g} : ${a / g}।`,
+        `Curved surface : base = l : r = ${l / g} : ${a / g}.`); },
   ];
 }
 

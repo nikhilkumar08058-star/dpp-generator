@@ -328,7 +328,7 @@ export const answerText = (q: Question, en = false): string => {
 };
 const AK_CONTENT_W = PAGE_W - PAD * 2; // 690px
 const AK_AVAILABLE_H = PAGE_CONTENT_LIMIT - 52; // footer + pehchan line ke baad
-function estimateAnswerKeyHeight(questions: Question[], layout: AnswerKeyLayout): number {
+function estimateAnswerKeyHeight(questions: Question[], layout: AnswerKeyLayout, en = false, isTest = false): number {
   const colGap = 20;
   const colW = (AK_CONTENT_W - colGap * (layout.columns - 1)) / layout.columns;
   const charsPerLine = Math.max(5, Math.floor(colW / (layout.font * 0.55)));
@@ -339,7 +339,7 @@ function estimateAnswerKeyHeight(questions: Question[], layout: AnswerKeyLayout)
     for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
       if (i >= questions.length) break;
-      const len = `${i + 1}. ${answerText(questions[i])}${questions[i].marks ? ` [${questions[i].marks} marks]` : ""}`.length;
+      const len = `${i + 1}. ${answerText(questions[i], en)}${isTest && questions[i].marks ? ` [${questions[i].marks} marks]` : ""}`.length;
       const lines = Math.max(1, Math.ceil(len / charsPerLine));
       h += lines * layout.font * 1.35 + layout.gap;
     }
@@ -358,10 +358,10 @@ export function answerKeyCandidates(): AnswerKeyLayout[] {
     (b.font - Math.max(0, b.columns - 4) * 0.7) - (a.font - Math.max(0, a.columns - 4) * 0.7)
     || a.columns - b.columns);
 }
-export function answerKeyLayout(questions: Question[]): AnswerKeyLayout {
+export function answerKeyLayout(questions: Question[], en = false, isTest = false): AnswerKeyLayout {
   if (!questions.length) return { columns: 1, font: 17, gap: 8 };
   for (const c of answerKeyCandidates())
-    if (estimateAnswerKeyHeight(questions, c) <= AK_AVAILABLE_H) return c;
+    if (estimateAnswerKeyHeight(questions, c, en, isTest) <= AK_AVAILABLE_H) return c;
   return { columns: 6, font: 8, gap: 4 };
 }
 export function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout, en = false, isTest = false): string {
@@ -521,7 +521,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   return Promise.race([
     promise,
     new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`${label} me zyada time laga — phone slow hai`)), ms)),
+      setTimeout(() => reject(new Error(`${label} took too long — the phone is slow`)), ms)),
   ]);
 }
 
@@ -532,7 +532,9 @@ async function buildOnce(args: {
   filename: string;
 } & PaperOptions, scale: number, quality: number): Promise<DppPdfResult> {
   const { title, questions, filename } = args;
-  if (!questions.length) throw new Error("No questions in this DPP — PDF not made.");
+  if (!questions.length) throw new Error(args.uiLang === "en"
+    ? `No questions in this ${args.paperType === "test" ? "Test Paper" : "DPP"} — PDF not made.`
+    : `Is ${args.paperType === "test" ? "Test Paper" : "DPP"} me sawal nahi hain — PDF nahi bana.`);
   // Logo ho to uska mukhya rang naam ke liye nikalo (na mile to navy).
   const effLogo = effectiveLogoUrl(args);
   if (effLogo && !args.instituteColor) {

@@ -1835,12 +1835,13 @@ export function generateQuestions(args: {
   });
   const askedChapterIds = (Array.isArray(args.chapterIds) ? args.chapterIds : [])
     .filter((id) => typeof id === "string" && id.trim());
+  const paperName = config.paperType === "test" ? "Test Paper" : "DPP";
   if (!askedChapterIds.length)
-    return emptyResult("No chapter was chosen — DPP was not made. Choose the chapter first, then Generate.");
+    return emptyResult(`No chapter was chosen — ${paperName} was not made. Choose the chapter first, then Generate.`);
   const chapters = askedChapterIds
     .map(chapterById).filter(Boolean) as NonNullable<ReturnType<typeof chapterById>>[];
   if (chapters.length !== askedChapterIds.length)
-    return emptyResult("This chapter was not found — DPP was not made, and no other chapter's questions were given. Check the chapter name in Teaching (write it like the book, e.g. Real Numbers), or send that chapter's photo/PDF first.");
+    return emptyResult(`This chapter was not found — ${paperName} was not made, and no other chapter's questions were given. Check the chapter name in Teaching (write it like the book, e.g. Real Numbers), or send that chapter's photo/PDF first.`);
   // Class bandish pakki (Batch 2, Problem 13): MJ 05 = Class 5,
   // MJ 07 = Class 7. Galat class ka chapter aaye to DPP nahi banega,
   // dusri class ke sawal chup-chaap nahi diye jayenge.
@@ -1849,7 +1850,7 @@ export function generateQuestions(args: {
     : config.baseClassNo ?? baseClassOfCustomName(config.className);
   if (expectedClass && chapters.some((c) =>
     c.classNo !== undefined && c.classNo !== expectedClass))
-    return emptyResult(`This chapter is not a Class ${expectedClass} chapter — DPP was not made, and no other class's questions were given. Choose the right class first.`);
+    return emptyResult(`This chapter is not a Class ${expectedClass} chapter — ${paperName} was not made, and no other class's questions were given. Choose the right class first.`);
   // Sub-topic bhi pakka: manga gaya sub-topic is chapter ka na ho to
   // poore chapter/dusre sub-topic ke sawal chup-chaap nahi diye jayenge.
   const askedTopicIds = (args.topicIds ?? [])
@@ -1857,7 +1858,7 @@ export function generateQuestions(args: {
   const topicIds = askedTopicIds.length ? askedTopicIds : undefined;
   if (topicIds && topicIds.some((id) =>
     !chapters.some((c) => c.topics.some((t) => t.id === id))))
-    return emptyResult("This sub-topic was not found in the chosen chapter — DPP was not made, and no other sub-topic's questions were given. Check the sub-topic name in Teaching, or send its photo/PDF first.");
+    return emptyResult(`This sub-topic was not found in the chosen chapter — ${paperName} was not made, and no other sub-topic's questions were given. Check the sub-topic name in Teaching, or send its photo/PDF first.`);
   // Difficulty slots from distribution (percent -> counts, largest remainder)
   const slots: Difficulty[] = [];
   const remainders: { d: Difficulty; frac: number }[] = [];
@@ -1915,9 +1916,12 @@ export function generateQuestions(args: {
     // base aur think dono pool me, taaki har level par aayein.
     const subTpls = eligible((CLASS10_SUB_TEMPLATES[tplChapterId] ?? []) as Template[]);
     // Test Paper gehra bank (Manish 22 Dec): ek akela poora chapter
-    // 100 sawal tak de sake. Ye pool SIRF Test Paper me judta hai —
-    // DPP ka pool/bartav hu-ba-hu purana (DPP 50 tak hi hoga).
-    const testTpls = config.paperType === "test"
+    // 100 sawal tak de sake. Ye pool Test Paper me judta hai, aur
+    // pura-MCQ DPP me bhi (Batch B point 9): aam DPP pool me
+    // MCQ-capable pattern 34-47 hi the, pura-MCQ DPP 50 exact
+    // banta hi nahi tha. Aam DPP (aadha MCQ) ka pool purana.
+    const testTpls = (config.paperType === "test"
+      || (mcqTarget > 0 && mcqTarget >= count))
       ? eligible([...classTestTemplates(chapter.id),
           ...testDeepClass10(tplChapterId)] as Template[])
       : [];
@@ -2063,30 +2067,33 @@ export function generateQuestions(args: {
   // Jo template ek poore slot me har baar fail ho, woh is DPP me
   // dobara har slot ko atkayega nahi (tez, atakna band).
   const globalDead = new Set<Template>();
+  // Rakhe gaye sawal ka index (Batch B point 8/10): near-duplicate
+  // jaanch har koshish par poora paper dobara na ginne.
+  const placedTexts: { textHi: string }[] = [...sameDpp];
+  const placedByPattern = new Map<string, { textHi: string }[]>();
+  for (const q of sameDpp) {
+    const k = patternKey(q.textHi);
+    placedByPattern.set(k, [...(placedByPattern.get(k) ?? []), q]);
+  }
+  const allPoolList = [...allPoolTemplates];
   for (let slotIdx = 0; slotIdx < slotList.length; slotIdx++) {
     const difficulty = slotList[slotIdx];
     // Naya pattern hi nahi bacha to baaki slot bhi nahi bharenge —
     // 2500 koshish ghumakar samay barbaad mat karo. Kam sawal
     // imaandaari se wapas jayenge, bank/AI refill bhar dega.
-    const anyFreshPattern = usableChapters.some((c) => {
-      const pp = pools.get(c.id)!;
-      return [...pp.base, ...pp.think, ...pp.mix].some((t) => {
-        const k = templatePatternKey(t);
-        return !globalDead.has(t) && !basePatternUse.has(k)
-          && !sameDppPatternCounts.has(k);
-      });
+    const anyFreshPattern = allPoolList.some((t) => {
+      const k = templatePatternKey(t);
+      return !globalDead.has(t) && !basePatternUse.has(k)
+        && !sameDppPatternCounts.has(k);
     });
     if (!anyFreshPattern) {
       // Bade Test Paper me naya pattern khatm ho to dusri baar wala
       // rasta khula rahe (upar testLarge dekho); warna ruk jao.
-      const anyRepeatPattern = testLarge && usableChapters.some((c) => {
-        const pp = pools.get(c.id)!;
-        return [...pp.base, ...pp.think, ...pp.mix].some((t) => {
-          const k = templatePatternKey(t);
-          return !globalDead.has(t)
-            && (basePatternUse.get(k) ?? 0)
-              + (sameDppPatternCounts.get(k) ?? 0) < 2;
-        });
+      const anyRepeatPattern = testLarge && allPoolList.some((t) => {
+        const k = templatePatternKey(t);
+        return !globalDead.has(t)
+          && (basePatternUse.get(k) ?? 0)
+            + (sameDppPatternCounts.get(k) ?? 0) < 2;
       });
       if (!anyRepeatPattern) break;
     }
@@ -2099,6 +2106,21 @@ export function generateQuestions(args: {
     // slot ke liye chhod kar dusra template lo.
     const slotDead = new Set<Template>(globalDead);
     const slotFails = new Map<Template, number>();
+    const slotHardDead = new Set<Template>();
+    // Is slot ke andar used/core/level sab bandha hai — candidate
+    // list sirf slotDead badalne par badalti hai. Har koshish par
+    // poora pool dobara chhantna Test 100 ko dheema karta tha
+    // (Batch B point 10); ab ek slot me ek baar, dead badle to phir.
+    const forceAllMcq = mcqTarget > mcqMade
+      && mcqTarget - mcqMade >= count - slotIdx;
+    const mcqSlotNow = mcqTarget > 0
+      && (mcqSlots.has(slotIdx) || forceAllMcq);
+    type SlotEntry = { dead: number; think: Template[];
+      base: Template[]; mix: Template[]; sweep: Template[];
+      lengthy: Template[] };
+    const slotCache = new Map<string, SlotEntry>();
+    let freshChaptersCache: { dead: number;
+      list: typeof usableChapters } | null = null;
     while (!placed && slotAttempts < 350 && usableChapters.length) {
       attempts++; slotAttempts++;
       // Chapter jisme naya pattern bacha ho woh pehle. Sirf template
@@ -2110,9 +2132,13 @@ export function generateQuestions(args: {
         const k = templatePatternKey(t);
         return !basePatternUse.has(k) && !sameDppPatternCounts.has(k);
       };
-      const freshChapters = usableChapters.filter((c) => {
-        const pp = pools.get(c.id)!;
-        return [...pp.base, ...pp.think, ...pp.mix].some((t) => isNewPattern(t) && !slotDead.has(t)); });
+      if (!freshChaptersCache || freshChaptersCache.dead !== slotDead.size)
+        freshChaptersCache = { dead: slotDead.size,
+          list: usableChapters.filter((c) => {
+            const pp = pools.get(c.id)!;
+            return [...pp.base, ...pp.think, ...pp.mix]
+              .some((t) => isNewPattern(t) && !slotDead.has(t)); }) };
+      const freshChapters = freshChaptersCache.list;
       const chapter = pick(r, freshChapters.length ? freshChapters : usableChapters);
       const { base: basePool, think: thinkPool } = pools.get(chapter.id)!;
       // Thinking share scales with level: Basic mostly direct, Advance/
@@ -2168,24 +2194,46 @@ export function generateQuestions(args: {
             : difficulty >= 4 ? sorted.slice(sorted.length - cut)
             : sorted.slice(Math.floor(sorted.length * 0.2),
                 Math.floor(sorted.length * 0.2) + cut);
-          if (band.length >= 4) return mcqFirst(band);
+          if (band.length >= 4) {
+            const bandMcq = mcqFirst(band);
+            // Pura-MCQ majboori me band ke andar MCQ-capable kam
+            // hon to band chauda karo — ginti exact pehle, warna
+            // DPP 41-47 par ruk jata tha (Batch B point 9).
+            if (bandMcq !== band || !forceAllMcq) return bandMcq;
+            return mcqFirst(chosen);
+          }
         }
         return mcqFirst(chosen);
       };
-      // Test Paper ke MCQ slot par MCQ ban sakne wala sawal pehle
-      // (Manish 22 Dec): "karan likhiye" wala sawal MCQ slot kha
-      // jata tha, aakhir me MCQ ginti kam pad jati thi. DPP ka
-      // chunav hu-ba-hu purana hai.
+      // MCQ slot par MCQ ban sakne wala sawal pehle (Test Paper
+      // 22 Dec, ab DPP bhi — Batch B point 9): "karan likhiye"
+      // wala sawal MCQ slot kha jata tha, pura-MCQ DPP 50 ki
+      // jagah 41-47 par ruk jata tha. English paper me English
+      // MCQ-capable hi pehle.
       function mcqFirst(pool: Template[]): Template[] {
-        if (config.paperType !== "test" || mcqTarget <= 0
-          || !mcqSlots.has(slotIdx)) return pool;
-        const capable = pool.filter((t) => templateMcqCapable(t));
-        return capable.length >= (testLarge ? 1 : 4) ? capable : pool;
+        if (!mcqSlotNow) return pool;
+        const capable = pool.filter((t) => config.language === "en"
+          ? templateMcqCapableEn(t) : templateMcqCapable(t));
+        return capable.length >= (testLarge || forceAllMcq ? 1 : 4)
+          ? capable : pool;
       }
       const { mix: mixPool } = pools.get(chapter.id)!;
-      const freshThink = candidates(thinkPool);
-      const freshBase = candidates(basePool);
-      const freshMix = candidates(mixPool, false);
+      let entry = slotCache.get(chapter.id);
+      if (!entry || entry.dead !== slotDead.size) {
+        const think = candidates(thinkPool);
+        const base = candidates(basePool);
+        const mix = candidates(mixPool, false);
+        const sweepAll = [...new Set([...think, ...base, ...mix])];
+        // MCQ slot me sweep/lengthy bhi MCQ-capable hi — warna
+        // lamba subjective template slot atkaye rakhta tha.
+        const sweep = mcqFirst(sweepAll);
+        entry = { dead: slotDead.size, think, base, mix, sweep,
+          lengthy: sweep.filter((t) => templateIsLengthy(t)) };
+        slotCache.set(chapter.id, entry);
+      }
+      const freshThink = entry.think;
+      const freshBase = entry.base;
+      const freshMix = entry.mix;
       // Aakhiri slot bache hon aur figure/lengthy hisaab poora na ho
       // to mixing sawal pehle lo; beech me bhi halki sambhavna rakho
       // taaki figure/lengthy poore DPP me bikhre rahein, aakhir me
@@ -2196,10 +2244,9 @@ export function generateQuestions(args: {
       // lambe shabdik template bhi gine jayein, warna naye
       // chhote template pool me bharne par lengthy hisaab
       // adhoora reh jata tha (Batch B).
-      const mixLengthy = [...new Set([...freshMix, ...freshThink, ...freshBase])]
-        .filter((t) => templateIsLengthy(t));
+      const mixLengthy = entry.lengthy;
       let tpl: Template;
-      const sweepPool = [...new Set([...freshThink, ...freshBase, ...freshMix])];
+      const sweepPool = entry.sweep;
       if (slotAttempts > 80 && sweepPool.length)
         // Random chunav baar-baar wahi fail template utha raha ho
         // to kram se saare fresh template ek-ek karke try karo —
@@ -2258,8 +2305,12 @@ export function generateQuestions(args: {
       const draftCoreKey = conceptKey(draft.textHi);
       if ((coreUse.get(draftCoreKey) ?? 0) >= coreCap
         && !(testLarge && !anyFreshPattern)
-        && [...basePool, ...thinkPool, ...mixPool].some((t) =>
-          (coreUse.get(templateCoreKey(t)) ?? 0) < coreCap)) { continue;
+        && entry.sweep.some((t) =>
+          (coreUse.get(templateCoreKey(t)) ?? 0) < coreCap)) {
+        const fails = (slotFails.get(tpl) ?? 0) + 1;
+        slotFails.set(tpl, fails);
+        if (fails >= 6) slotDead.add(tpl);
+        continue;
       }
       // Wrapper-transform band (Manish 21 Dec sawal 20/25): extra
       // bhaag, label ya hidayat jodna pattern change nahi hai. Wahi
@@ -2273,12 +2324,14 @@ export function generateQuestions(args: {
         // sawal ko chune hue sub-topic ka naam dekar kabhi nahi
         // diya jayega (jaise Trigonometric Identities ke sawal
         // Ratios chapter me). Aisa template is chapter ke liye band.
-        slotDead.add(tpl);
+        slotDead.add(tpl); slotHardDead.add(tpl);
         continue;
       }
-      if (topicIds?.length && !topicIds.includes(draft.topicId)) { continue; }
+      if (topicIds?.length && !topicIds.includes(draft.topicId)) {
+        slotDead.add(tpl); slotHardDead.add(tpl); continue;
+      }
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
-      if (!topic) { continue; }
+      if (!topic) { slotDead.add(tpl); slotHardDead.add(tpl); continue; }
       // English fix sirf naye/custom class me (Manish 22 Dec): wahan
       // English select hai to sawal ka English text sach me English
       // ho; purani class me purana bartav hu-ba-hu.
@@ -2287,6 +2340,15 @@ export function generateQuestions(args: {
         const enFails = (slotFails.get(tpl) ?? 0) + 1;
         slotFails.set(tpl, enFails);
         if (enFails >= 10) slotDead.add(tpl);
+        continue;
+      }
+      // English paper me jawab ka English roop pakka (Batch A
+      // point 4): jiska jawab English me na bane woh sawal English
+      // paper me nahi aayega — Answer Key me Hindi jawab kabhi nahi.
+      if (config.language === "en" && !englishOptionText(draft.answer)) {
+        const fails = (slotFails.get(tpl) ?? 0) + 1;
+        slotFails.set(tpl, fails);
+        if (fails >= 6) slotDead.add(tpl);
         continue;
       }
       // Family cap PAKKA (Manish 21 Dec, sawal 39-40 copy-paste):
@@ -2300,9 +2362,7 @@ export function generateQuestions(args: {
       // hu-ba-hu duplicate na ho. Teesri baar kabhi nahi.
       const patOcc = (patternUse.get(patKey) ?? 0)
         + (sameDppPatternCounts.get(patKey) ?? 0);
-      const priorSamePattern = [...sameDpp,
-        ...out.filter((q) => q.status === "approved")]
-        .filter((q) => patternKey(q.textHi) === patKey);
+      const priorSamePattern = placedByPattern.get(patKey) ?? [];
       const draftNums = (draft.textHi.match(/\d+(?:\.\d+)?/g) ?? []).join(",");
       const repeatAllowed = testLarge && patOcc === 1
         && priorSamePattern.every((q) =>
@@ -2312,10 +2372,9 @@ export function generateQuestions(args: {
         // Chhota shabd-badlav wala copy-paste bhi ruke (shape milan).
         // Dusri-baar chhoot me sirf usi pattern wale purane sawal se
         // milan chhodo, baaki sab se jaanch pakki rahegi.
-        || hasNearDuplicate(draft.textHi, [...sameDpp,
-          ...out.filter((q) => q.status === "approved")]
-          .filter((q) => !repeatAllowed
-            || patternKey(q.textHi) !== patKey))) {
+        || hasNearDuplicate(draft.textHi, repeatAllowed
+          ? placedTexts.filter((q) => patternKey(q.textHi) !== patKey)
+          : placedTexts)) {
         // Wahi template is slot me baar-baar copy-paste de raha hai
         // (variant angle khatm) — use chhod kar dusra template lo,
         // slot 2500 koshish tak atka na rahe.
@@ -2334,13 +2393,13 @@ export function generateQuestions(args: {
       const dirCap = Math.ceil((slotIdx + 1) / 4) + 1;
       if (direction !== "direct" && (directionUse.get(direction) ?? 0) >= dirCap && slotAttempts < 80) { continue; }
       // MCQ-ready answer: plain number, or number + short unit ("5 सेमी").
-      // Test Paper me bhinn/anupaat jawab (1/6, 3:4) ko number+ikayi
-      // mat samjho — "/6" ikayi ban jata tha aur vikalp bigad jate
-      // the, isliye prayikta/bhinn chapter me MCQ kam padte the.
+      // Bhinn/anupaat jawab (1/6, 3:4) ko number+ikayi mat samjho —
+      // "/6" ikayi ban jata tha aur vikalp bigad jate the, isliye
+      // prayikta/bhinn chapter me MCQ kam padte the (Test Paper
+      // pehle, ab DPP bhi — Batch B point 9 pura-MCQ DPP 50).
       // Bhinn ke vikalp makeAnswerDistractors sahi banata hai.
-      // DPP ka rasta hu-ba-hu purana hai.
       const fracOrRatio = /^-?\d+\s*[/:]\s*\d+$/.test(draft.answer.trim());
-      const numMatch = config.paperType === "test" && fracOrRatio
+      const numMatch = fracOrRatio
         ? null
         : draft.answer.trim().match(/^(-?\d+(?:\.\d+)?)\s*(\S{0,12})$/);
       const numericAnswer = Boolean(numMatch);
@@ -2377,14 +2436,24 @@ export function generateQuestions(args: {
         && !mcqOptionsEn) {
         // Options Hindi me atke hain aur anuvaad pakka nahi — English
         // paper me ye sawal subjective bane, aadha Hindi MCQ kabhi nahi.
-        if (forceMcq) { slotDead.add(tpl); continue; }
+        if (forceMcq) {
+          const fails = (slotFails.get(tpl) ?? 0) + 1;
+          slotFails.set(tpl, fails);
+          if (fails >= 3) slotDead.add(tpl);
+          continue;
+        }
         isMcq = false;
       }
       if (isMcq && !mcqOptionsSensible(mcqOptions, draft.answer)) {
         // Saaf 4 vikalp nahi bane: MCQ majboori ho to dusra template try
         // karo, warna ye sawal pen-solve bane — bekaar vikalp nahi ghusega.
         // Ye template is slot me dobara mat uthao (deadlock, upar dekho).
-        if (forceMcq) { slotDead.add(tpl); continue; }
+        if (forceMcq) {
+          const fails = (slotFails.get(tpl) ?? 0) + 1;
+          slotFails.set(tpl, fails);
+          if (fails >= 3) slotDead.add(tpl);
+          continue;
+        }
         isMcq = false;
       }
       const base: Omit<Question, "validation" | "status"> = {
@@ -2410,7 +2479,7 @@ export function generateQuestions(args: {
         duplicateAlreadyChecked: true,
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
-      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; if (draft.figure) figureMade++; if (isLengthyText(draft.textHi)) lengthyMade++; placed = true; }
+      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; if (draft.figure) figureMade++; if (isLengthyText(draft.textHi)) lengthyMade++; placedTexts.push(q); placedByPattern.set(patKey, [...(placedByPattern.get(patKey) ?? []), q]); placed = true; }
       else {
         // Wahi template baar-baar quarantine ho to is slot me chhod do,
         // warna fresh-template wala deadlock yahan bhi slot khaali rakhega.
@@ -2420,7 +2489,14 @@ export function generateQuestions(args: {
         if (out.filter((x) => x.status === 'quarantined').length < 5 && attempts % 23 === 0) { out.push(q); } // few quarantined visible; do not pollute bank checks
       }
     }
-    if (!placed) for (const t of slotDead) globalDead.add(t);
+    // Ek slot na bhare to uske saare slotDead hamesha ke liye band
+    // mat karo (Batch B point 8/9): slot-wajah se fail template
+    // agle slot me chal sakta hai. Sirf baar-baar pakka fail
+    // (10+) ya galat sub-topic wala hi global band hoga — warna
+    // fresh pattern bache hote hue bhi paper chhota ruk jata tha.
+    if (!placed) for (const t of slotDead)
+      if ((slotFails.get(t) ?? 0) >= 10 || slotHardDead.has(t))
+        globalDead.add(t);
   }
   const approvedQs = out.filter((q) => q.status === "approved");
   const approved = approvedQs.length;
@@ -2448,7 +2524,7 @@ export function generateQuestions(args: {
   return { questions: [...orderedApproved, ...out.filter((q) => q.status !== "approved")], insufficient, quality,
     message: insufficient
       ? `Not enough new (non-repeating) questions: needed ${count}, ready ${approved}. Old questions were NOT repeated silently — pick a new chapter/topic or add new patterns.`
-      : `${approved} questions ready — all checks passed (syllabus, answer, solution, duplicate). Pattern quality: ${uniquePatterns}/${approved} alag pattern, repeat ratio ${Math.round(quality.duplicatePatternRatio * 100)}%.`
+      : `${approved} questions ready — all checks passed (syllabus, answer, solution, duplicate). Pattern quality: ${uniquePatterns}/${approved} different patterns, repeat ratio ${Math.round(quality.duplicatePatternRatio * 100)}%.`
         + (mcqMade < mcqTarget
           ? ` Note: only ${mcqMade} of ${mcqTarget} MCQ could be made with clean options in this chapter; the rest are pen-solve.`
           : "") };
@@ -2501,7 +2577,9 @@ function templateMcqCapable(tpl: Template): boolean {
   let hit = templateMcqCache.get(tpl);
   if (hit === undefined) {
     const d = tpl(rng(999), 3);
-    if (isSubjectiveOnlyQuestion(d.textHi, d.textEn)
+    // Generator sawal par stripFaltu lagata hai — probe bhi wahi
+    // roop dekhe, warna capable template subjective gin liya jata tha.
+    if (isSubjectiveOnlyQuestion(stripFaltu(d.textHi), d.textEn)
       || d.answer.trim().length > 28) hit = false;
     else {
       // Vikalp sach me ban sakte hain ya nahi — bhinn/anupaat jawab
@@ -2516,6 +2594,35 @@ function templateMcqCapable(tpl: Template): boolean {
       hit = mcqOptionsSensible(opts, d.answer);
     }
     templateMcqCache.set(tpl, hit);
+  }
+  return hit;
+}
+
+// English MCQ ban sakta hai ya nahi (probe, cached): English sawal
+// + English vikalp dono pakke hon tabhi. Pura-MCQ English DPP 50
+// (Batch B point 9) me ye pehchan pehle se ho to chunav unhi
+// template par jayega jo sach me English MCQ de sakte hain —
+// slot subjective/Hindi-vikalp wale template par atkega nahi.
+const templateMcqEnCache = new Map<Template, boolean>();
+function templateMcqCapableEn(tpl: Template): boolean {
+  let hit = templateMcqEnCache.get(tpl);
+  if (hit === undefined) {
+    const d = tpl(rng(999), 3);
+    if (!hasUsableEnglishText(d.textEn)
+      || isSubjectiveOnlyQuestion(stripFaltu(d.textHi), d.textEn)
+      || d.answer.trim().length > 28) hit = false;
+    else {
+      const fracOrRatio = /^-?\d+\s*[/:]\s*\d+$/.test(d.answer.trim());
+      const num = fracOrRatio ? null
+        : d.answer.trim().match(/^(-?\d+(?:\.\d+)?)\s*(\S{0,12})$/);
+      const opts = [d.answer, ...(num
+        ? makeNumericDistractors(Number(num[1]), 7)
+            .map((x) => num[2] ? `${x} ${num[2]}` : x)
+        : makeAnswerDistractors(d.answer, 7))];
+      hit = mcqOptionsSensible(opts, d.answer)
+        && Boolean(englishOptions({ options: opts }));
+    }
+    templateMcqEnCache.set(tpl, hit);
   }
   return hit;
 }

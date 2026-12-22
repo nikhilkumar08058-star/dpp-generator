@@ -30,7 +30,7 @@ assert(r.reply.includes('English chuna par DPP Hindi'), 'problem samjha kar bata
 msgs = [...msgs, a(r.reply), u('haan, change kar do')];
 r = fallbackChat(msgs, ctx);
 assert.strictEqual(r.summaryReady, true, 'haan ke baad summary jayegi');
-assert(r.summary.includes('English chuna par DPP Hindi'), 'summary me problem hai');
+assert(r.summary.includes('English paper me Hindi'), 'summary me problem ki kism hai (hu-ba-hu baat nahi, Batch B point 12)');
 assert(r.summary.startsWith('[User ne haan bola, owner approval baaki]'), 'owner approval baaki nishan');
 
 // 3. User bole samajh nahi aaya to phir samjhao, summary nahi

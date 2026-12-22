@@ -104,8 +104,17 @@ export function patternShape(text: string): string {
   return shape;
 }
 /** Topic-free pattern identity — sub-topic badal jaye tab bhi wahi pattern. */
+const patternKeyCache = new Map<string, string>();
 export function patternKey(text: string): string {
-  return fingerprint(patternShape(text));
+  // Cache (Batch B point 10): generation me har koshish par poore
+  // paper ke pattern dobara fingerprint hote the — Test 100 dheema
+  // padta tha. Pehchan hu-ba-hu wahi, sirf dobara hisaab band.
+  const hit = patternKeyCache.get(text);
+  if (hit !== undefined) return hit;
+  const key = fingerprint(patternShape(text));
+  if (patternKeyCache.size > 10000) patternKeyCache.clear();
+  patternKeyCache.set(text, key);
+  return key;
 }
 export function structuralKey(text: string, topicId: string): string {
   // Pattern identity: numbers AND names/places abstracted — same sawal with
@@ -242,15 +251,29 @@ export function hasNearDuplicate(
     if (patternKey(q.textHi) === pk) return true;
     if (conceptAngleKey(q.textHi) === ck) return true;
   }
+  const shapeA = patternShape(text), coreA = coreShape(text);
+  const tokensA = tokenVector(shapeA);
   for (const q of clean) {
     // Lambai bahut alag ho to shape-milan 0.92 tak ja hi nahi sakta —
     // mehengi semantic jaanch chhod do (generation tez, Batch 2).
-    const la = patternShape(text).length, lb = patternShape(q.textHi).length;
+    const shapeB = patternShape(q.textHi);
+    const la = shapeA.length, lb = shapeB.length;
     if (Math.min(la, lb) / Math.max(la, lb) < 0.55) continue;
-    if (semanticSimilarity(patternShape(text), patternShape(q.textHi)) >= 0.92)
+    // Shabd-milan hi kam ho to cosine 0.92 tak ja hi nahi sakta —
+    // pehle sasta token-milan, phir hi bhaari hisaab (Batch B
+    // point 10: byaaj wale chapter me har koshish poore paper se
+    // semantic milan karti thi, Test 100 13 second leta tha).
+    const tokensB = tokenVector(shapeB);
+    let common = 0;
+    const [small, big] = tokensA.size <= tokensB.size
+      ? [tokensA, tokensB] : [tokensB, tokensA];
+    small.forEach((_v, k) => { if (big.has(k)) common++; });
+    if (common / Math.max(1, Math.min(tokensA.size, tokensB.size)) < 0.72)
+      continue;
+    if (semanticSimilarity(shapeA, shapeB) >= 0.92)
       return true;
     if (angleOf(text) === angleOf(q.textHi)
-      && semanticSimilarity(coreShape(text), coreShape(q.textHi)) >= 0.94)
+      && semanticSimilarity(coreA, coreShape(q.textHi)) >= 0.94)
       return true;
   }
   return false;

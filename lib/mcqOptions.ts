@@ -420,7 +420,7 @@ const HINDI_OPTION_WORDS: Record<string, string> = {
   "किग्रा": "kg", "ग्राम": "grams", "लीटर": "litres", "रुपये": "rupees",
   "रुपया": "rupee", "मिनट": "minutes", "घंटे": "hours", "घंटा": "hour",
   "सेकंड": "seconds", "दिन": "days", "महीने": "months", "वर्ष": "years",
-  "और": "and", "या": "or", "है": "is", "नहीं": "not",
+  "और": "and", "व": "and", "एवं": "and", "तथा": "and", "या": "or", "है": "is", "नहीं": "not",
   "से": "from", "पर": "on", "में": "in", "का": "of", "की": "of",
   "के": "of", "तक": "to", "बाद": "later", "लगभग": "approximately",
   "गुना": "times", "गुनी": "times", "बार": "times", "योग": "sum",

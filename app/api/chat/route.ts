@@ -1,6 +1,6 @@
 import { geminiModels } from "@/lib/geminiModels";
 import { NextResponse } from "next/server";
-import { fallbackChat, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
+import { fallbackChat, pakkiHaan, problemSaar, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
 import { scrubPrivateText } from "@/lib/privacyScrub";
 import {
   acquireAiSlot, checkAiRateLimit, clientIp, fetchWithTimeout,
@@ -61,7 +61,7 @@ Tumhara kaam:
 4. Kabhi mat bolo ki website badal di / change ho gaya. Saaf rakho: tum sirf problem ka saar team tak bhejoge, change team dekhegi.
 4b. PRIVACY — sabse sakht rule: website ke owner, banane wale, ya team ke kisi bhi vyakti ka naam ya koi bhi personal/internal detail user ko KABHI mat batao. User puche 'owner kaun hai', 'kisne banaya', 'naam batao' to seedha bolo: 'Main Talk Me hoon, main sirf aapki problem samajhne ke liye hoon — aap apni problem batao, uska saar team tak jayega.' Isse zyada kuch nahi. Tum sirf samne wale se detail loge, apni taraf ki koi detail nahi doge.
 5. SABSE ZAROORI NIYAM — PEHLE SAMJHAO, PHIR POOCHHO, PHIR BHEJO: Jab problem saaf samajh aa jaye, tab bhi seedha summaryReady=true KABHI mat karo. Pehle user ko sab cheez bahut achhe se, simple shabdon me samjha do: problem kya hai, kahan hai, kya hona chahiye tha, aur isko theek karne ke liye website me ye-ye changes karne honge (ek-ek karke saaf batao). Phir poochho: "To ye-ye changes karne honge — main isko fix karne ke liye bhej raha hoon, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do: haan, change kar do — tabhi main bhejunga." Is samjhane wale jawab me summaryReady=false rakho. User "bhej do" pehle hi bol de tab bhi pehle samjhao, bina samjhaye kabhi mat bhejo.
-6. User wahan se approval de ki haan change kar do (haan / change kar do / samajh gaya bhej do / yes), SIRF TAB summaryReady=true karo aur summary ki shuruaat me "[User ne haan bola, owner approval baaki]" likh kar sirf problem ka chhota saar likho. User bole samajh nahi aaya, to aur simple shabdon me phir samjhao, summaryReady=false rakho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem ka saar team tak jayega. Summary me kisi vyakti ka naam kabhi mat likho.
+6. User wahan se pakki approval de ki haan change kar do (haan / change kar do / bhej do / yes), SIRF TAB summaryReady=true karo. "theek hai", "ok", "samajh gaya" haan NAHI hai — woh bole to pakki haan maango, summaryReady=false rakho aur summary ki shuruaat me "[User ne haan bola, owner approval baaki]" likh kar sirf problem ka chhota saar likho. User bole samajh nahi aaya, to aur simple shabdon me phir samjhao, summaryReady=false rakho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem ka saar team tak jayega. Summary me kisi vyakti ka naam, email, phone ya user ki personal baat (ghar-parivar, paisa, bimari) hu-ba-hu kabhi mat likho — sirf dikkat ki kism apne shabdon me likho.
 7. Summary bhejne ke baad user ko batao ki sirf saar team tak gaya hai, puri baat-cheet nahi, aur ab team apni haan degi, uske baad hi fix hoga — bina team ki haan ke fix nahi hoga. Kisko gaya, ye naam lekar kabhi mat bolo.
 8. User ek ya kai photo/screenshot bheje (ek saath 5 tak) to SAB ko dhyaan se dekho, har photo me kya hai woh jod kar problem pakdo: screenshot me kya dikh raha hai (kaun sa page, chapter, level, error ya atka hua hissa) woh samajh kar problem pakdo, user ko batao tumhe photo me kya dikha, aur summary me likho ki photo/screenshot bheji thi aur usme kya tha. Photo sirf problem samajhne ke liye hai.
 
@@ -227,8 +227,9 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
         && (m.text.includes("fix karne ke liye bhej raha hoon")
           || m.text.includes("sending this for fixing")));
       const lastUser = [...messages].reverse().find((m) => m.role === "user")?.text ?? "";
-      const userHaan = /^\s*(haan|ha|yes|ok|okay|theek hai|thik hai|samajh gaya|samajh gayi|samajh aa gaya|bhej do|bhej dijiye|send it|send karo|change kar do|change kardo|kar do|fix kar do)\b/i.test(lastUser)
-        && !/nahi|nahin|not|no\b/i.test(lastUser);
+      // Pakki haan hi chalegi (Batch B point 12): "theek hai/ok/
+      // samajh gaya" haan nahi hai.
+      const userHaan = pakkiHaan(lastUser);
       const binaSamjhaye = Boolean(parsed.summaryReady && parsed.summary)
         && !(explainedBefore && userHaan);
       const replyText = binaSamjhaye
@@ -237,10 +238,14 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
       return {
         reply: replyText.slice(0, 2000),
         summaryReady: Boolean(parsed.summaryReady && parsed.summary) && !binaSamjhaye,
+        // Saar apne shabdon me (Batch B point 12): AI/user ki
+        // personal baat hu-ba-hu team tak nahi jayegi — sirf
+        // dikkat ki kism jayegi, naam/email/phone scrub ke saath.
         summary: !binaSamjhaye && typeof parsed.summary === "string" && parsed.summary.trim()
-          ? (scrubNames(parsed.summary).startsWith("[User ne haan bola")
-              ? scrubNames(parsed.summary)
-              : `[User ne haan bola, owner approval baaki] ${scrubNames(parsed.summary)}`).slice(0, 1000)
+          ? `[User ne haan bola, owner approval baaki] [${{ liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type]}] ${problemSaar(messages.filter((m) => m.role === "user").map((m) => m.text).join(" "), type)}`
+            + (typeof parsed.chapter === "string" && parsed.chapter ? ` | Chapter: ${scrubNames(parsed.chapter)}` : "")
+            + (typeof parsed.level === "string" && parsed.level ? ` | Level: ${parsed.level}` : "")
+            + (ctx.page ? ` | Page: ${ctx.page}` : "")
           : "",
         type,
         chapter: typeof parsed.chapter === "string" && parsed.chapter ? parsed.chapter.slice(0, 200) : ctx.chapter,

@@ -5,7 +5,7 @@ import { mathSegments } from "@/lib/mathText";
 import { figureSvg } from "@/lib/figure";
 import { stripFigureAnswer } from "@/lib/questionQuality";
 import { englishOptions, hasUsableEnglishText, optionsStacked } from "@/lib/mcqOptions";
-import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, DEFAULT_LAYOUT, PAGE_SIZE, paginateHeights, effectivePageCount, layoutCandidates, layoutScore, headerHtml, questionHtml, watermarkText, WATERMARK_STYLE, type PaperLayout, type PaperOptions } from "@/lib/pdf";
+import { answerKeyCandidates, answerKeyGridHtml, answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, DEFAULT_LAYOUT, PAGE_SIZE, paginateHeights, effectivePageCount, layoutCandidates, layoutScore, headerHtml, questionHtml, watermarkText, WATERMARK_STYLE, type PaperLayout, type PaperOptions } from "@/lib/pdf";
 // Preview PDF jaisa (Batch B point 15): A4 sheet par wahi page
 // tootna dikhe jo PDF me hoga. Naap PDF wale HTML se hota hai
 // (headerHtml/questionHtml), page baantna bhi wahi shared logic
@@ -148,6 +148,49 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measureKey, nameColor]);
 
+  // Answer Key preview asal naap se (Batch B point 11): pehle
+  // sirf andaza (estimate) tha, lambe jawab sheet ke neeche kat
+  // jate the — PDF sahi tha kyunki woh DOM naap kar scale karta
+  // hai. Ab preview bhi wahi naap/scale karega, jawab katega nahi.
+  const [akMeasured, setAkMeasured] = useState<{
+    layout: { columns: number; font: number; gap: number }; scale: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (!answerKey || !questions.length) { setAkMeasured(null); return; }
+    let live = true;
+    const run = () => {
+      if (!live) return;
+      try {
+        const stage = document.createElement("div");
+        stage.style.cssText =
+          `position:fixed;left:-10000px;top:0;width:${PAGE_SIZE.w - PAGE_SIZE.pad * 2}px;` +
+          `background:#fff;color:#000;font-family:'Noto Sans Devanagari','Nirmala UI',system-ui,sans-serif;`;
+        document.body.appendChild(stage);
+        try {
+          stage.innerHTML = headerHtml(title, true, options);
+          const headerH = stage.offsetHeight;
+          const avail = PAGE_SIZE.contentLimit - headerH;
+          let picked: { columns: number; font: number; gap: number } | null = null;
+          let smallest: { layout: { columns: number; font: number; gap: number }; h: number } | null = null;
+          for (const cand of answerKeyCandidates()) {
+            stage.innerHTML = answerKeyGridHtml(questions, cand, en, isTest);
+            const h = stage.offsetHeight;
+            if (!smallest || h < smallest.h) smallest = { layout: cand, h };
+            if (h <= avail) { picked = cand; break; }
+          }
+          const chosen = picked ?? smallest!.layout;
+          const akScale = !picked && smallest!.h > avail
+            ? avail / smallest!.h : 1;
+          if (live) setAkMeasured({ layout: chosen, scale: akScale });
+        } finally { stage.remove(); }
+      } catch { if (live) setAkMeasured(null); }
+    };
+    if (document.fonts?.ready) document.fonts.ready.then(run);
+    else run();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measureKey]);
+
   const layout = measured?.layout ?? DEFAULT_LAYOUT;
   const pages = measured?.pages
     ?? [questions.map((_, i) => i)];
@@ -210,14 +253,17 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
 
   // Answer Key hamesha ek A4 page.
   if (answerKey) {
-    const akLayout = answerKeyLayout(questions);
+    const akLayout = akMeasured?.layout ?? answerKeyLayout(questions, en, isTest);
+    const akScale = akMeasured?.scale ?? 1;
     const rows = Math.ceil(questions.length / akLayout.columns);
     return (
       <div ref={wrapRef}>
         <Sheet scale={scale}>
           <div style={{ fontSize: 16, fontWeight: 700, color: "#000" }}>{answerKeyHeading(title, options)}</div>
           <div style={{ height: 1, background: "#999", margin: "8px 0 14px" }} />
-          <div style={{ display: "flex", gap: 20, fontSize: akLayout.font, lineHeight: 1.35 }}>
+          <div style={{ display: "flex", gap: 20, fontSize: akLayout.font, lineHeight: 1.35,
+            ...(akScale < 1 ? { transform: `scale(${akScale})`,
+              transformOrigin: "top left", width: `${100 / akScale}%` } : {}) }}>
             {Array.from({ length: akLayout.columns }, (_, c) => (
               <div key={c} style={{ flex: 1, minWidth: 0 }}>
                 {questions.slice(c * rows, (c + 1) * rows).map((q, r) => (
@@ -259,7 +305,9 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       ))}
       {measured && pages.length > 1 && (
         <p style={{ textAlign: "center", fontSize: 13, color: "#475569", marginTop: 4 }}>
-          PDF ke kul {pages.length} page honge — preview me wahi page tootna dikh raha hai.
+          {options.uiLang === "en"
+            ? `The PDF will have ${pages.length} pages in all — the preview shows the same page breaks.`
+            : `PDF ke kul ${pages.length} page honge — preview me wahi page tootna dikh raha hai.`}
         </p>
       )}
     </div>
