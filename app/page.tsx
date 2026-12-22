@@ -25,6 +25,7 @@ import { mcqFirst, rotateDirections } from "@/lib/direction";
 import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
 import { questionOptionsOk, questionEnglishReady, englishOptions, englishOptionText, hasDevanagari, hasUsableEnglishText } from "@/lib/mcqOptions";
 import { questionFitsChapter } from "@/lib/mixTemplates";
+import { bankQuestionFitsSlice } from "@/lib/bankMatch";
 import { assignTestMarks, deriveMarksPlan, questionMarksOf, restoreTestMarks, totalMarksOf } from "@/lib/marks";
 import { questionQualityOk, stripFigureAnswer } from "@/lib/questionQuality";
 import { baseClassOfCustomName } from "@/lib/customClasses";
@@ -1919,10 +1920,31 @@ export default function Home() {
       }
       const deficits: { seg: PercentageSegment; sub?: PercentageSubSegment;
         lv: { key: LevelKey; pct: number; count: number };
-        missing: number; missingMcq: number }[] = [];
+        missing: number; missingMcq: number; pdfBacked: boolean }[] = [];
+      // PDF/photo diya hua hissa: sawal sirf PDF ke dayre se
+      // (CL03, Manish 22 Dec raat — "PDF ke bahar ka sawal nahi
+      // aana chahiye, jitna PDF me hai wahi aaye"). Aise hisse me
+      // aam template sawal bharna band hai; kami sirf PDF bank +
+      // PDF pattern par AI ke naye sawal se bharegi.
+      const pdfRecords = loadPhotoRecords().filter((r) =>
+        r.classNo === builderClass);
+      const isPdfBacked = (seg: PercentageSegment,
+        sub?: PercentageSubSegment) =>
+        pdfRecords.some((r) =>
+          normName(r.chapterName) === normName(seg.chapterName)
+          && (!sub || !r.subTopicName
+            || normName(r.subTopicName) === normName(sub.subName)))
+        || state.bank.some((q) => q.source === "gemini"
+          && q.hybridClassNo === builderClass
+          && bankQuestionFitsSlice(q, {
+            chapterId: sub?.chapterId ?? seg.chapterId,
+            chapterName: seg.chapterName,
+            subTopicId: sub?.topicId, subName: sub?.subName,
+            subOnlyTopicId: seg.topicId, subOnlyName: seg.subOnlyName }));
       for (let i = 0; i < flat.length; i++) {
         const { seg, sub, lv } = flat[i];
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
+        const pdfBacked = isPdfBacked(seg, sub);
         let bankPool = [...state.bank, ...prefilled].filter((q) => q && typeof q.textHi === "string"
           && q.source === "gemini"
           && q.status === "approved" && questionOptionsOk(q)
@@ -1932,15 +1954,15 @@ export default function Home() {
           && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
           && q.hybridClassNo === builderClass
           && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
-          && (q.chapterId === (sub?.chapterId ?? seg.chapterId)
-            || normName(q.hybridChapterName ?? "") === normName(seg.chapterName)
-            || normName(q.hybridSubTopicName ?? "") === normName(sub?.subName ?? ""))
-          && (!sub || q.topicId === sub.topicId
-            || normName(q.hybridSubTopicName ?? "") === normName(sub.subName))
-          // Chapter-naam bandish: bank sawal bhi sirf usi sub-topic ka.
-          && (sub || !seg.topicId || q.topicId === seg.topicId
-            || normName(q.hybridSubTopicName ?? "") === normName(seg.subOnlyName ?? "")
-            || normName(q.hybridChapterName ?? "") === normName(seg.chapterName))
+          // Chapter/sub-topic bandish pakki (CL03, Manish 22 Dec
+          // raat): pehle chapter pakka, phir sub-topic pakka.
+          // Dusre chapter ka bank sawal kabhi nahi ghusega, chahe
+          // sub-topic ka naam ek jaisa ho ya khaali ho.
+          && bankQuestionFitsSlice(q, {
+            chapterId: sub?.chapterId ?? seg.chapterId,
+            chapterName: seg.chapterName,
+            subTopicId: sub?.topicId, subName: sub?.subName,
+            subOnlyTopicId: seg.topicId, subOnlyName: seg.subOnlyName })
           // Topic-bandish: jo aakriti ka chapter add nahi, uska bank sawal is
           // chapter ke DPP me kabhi na ghuse (Manish 21 Dec).
           && questionFitsChapter(q.textHi,
@@ -1990,7 +2012,11 @@ export default function Home() {
         // server ko jata tha aur poora paper fatal galti se ruk
         // jata tha. Ab woh hissa bank + AI refill se bharega,
         // dusre sub-topic ke sawal tab bhi nahi ghusenge.
-        if (need > 0 && !seg.chapterId.startsWith("photo-chapter:")
+        // PDF diya hua hissa ho to template sawal bilkul nahi —
+        // woh PDF ke dayre se bahar ja sakta hai (CL03). Kami
+        // neeche AI refill se bharegi, PDF pattern par.
+        if (need > 0 && !pdfBacked
+          && !seg.chapterId.startsWith("photo-chapter:")
           && !(sub?.topicId ?? "").startsWith("photo-sub:")) {
           // Timeout + ek auto-retry (Home wale generate jaisa): Get me
           // pehle koi timeout nahi tha, ek hissa network par atke to
@@ -2104,7 +2130,7 @@ export default function Home() {
         if (got.length < lv.count) {
           deficits.push({ seg, sub, lv, missing: lv.count - got.length,
             missingMcq: Math.max(0, mcqWant
-              - got.filter((q) => q.type === "mcq").length) });
+              - got.filter((q) => q.type === "mcq").length), pdfBacked });
         }
         const taken = got.slice(0, lv.count);
         taken.forEach((q) => pickedIds.add(q.id));
@@ -2141,7 +2167,9 @@ export default function Home() {
         // 1) Usi hisse ka template ek baar aur (samay-seema ke saath).
         // Photo-sub hisse ka template rasta nahi hai — woh AI se
         // bharega, galat topicId bhej kar paper nahi rokega.
-        if (missing > 0 && !seg.chapterId.startsWith("photo-chapter:")
+        // PDF diya hissa ho to template yahan bhi band hai (CL03).
+        if (missing > 0 && !deficit.pdfBacked
+          && !seg.chapterId.startsWith("photo-chapter:")
           && !(sub?.topicId ?? "").startsWith("photo-sub:")) {
           try {
             setGenProgress(L(

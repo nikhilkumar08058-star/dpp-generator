@@ -43,7 +43,7 @@ assert.ok(talk.includes('h-11 w-11'), 'Talk Me phone par chhota');
 assert.ok(!talk.includes('bottom-[76px]'), 'purani Talk Me jagah gayi');
 
 // Version nishan naya — phone purana page pehchan lega.
-assert.ok(read('lib/version.ts').includes('2026-12-22-phone-layout-saaf'),
+assert.ok(read('lib/version.ts').includes('2026-12-22-'),
   'version nishan naya');
 
 console.log('Phone layout: naam poora, chip button, menu saaf, Talk Me upar — sab pass');

@@ -417,6 +417,15 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
 
   async function sendPhoto() {
     if (!photo || photoBusy) return;
+    // Chapter chune bina PDF/photo bheja to sawal kisi chapter me
+    // jud hi nahi payenge aur DPP bank se kuch se kuch banega
+    // (CL03, Manish 22 Dec raat). Chapter hai to pehle chuno.
+    if (mine.length && !photoFor) {
+      setPhotoMsg({ ok: false, text: L(
+        "First choose which chapter / sub-topic this is of, then tap Send — questions will be made from this PDF for that same chapter only.",
+        "Pehle chuno ye kis chapter / sub-topic ka hai, phir Bhejo dabao — is PDF se sawal usi chapter ke banege.") });
+      return;
+    }
     setPhotoBusy(true);
     setPhotoMsg(null);
     try {
@@ -507,6 +516,15 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
 
   async function sendPdf() {
     if (!pdf || photoBusy) return;
+    // Chapter chune bina PDF/photo bheja to sawal kisi chapter me
+    // jud hi nahi payenge aur DPP bank se kuch se kuch banega
+    // (CL03, Manish 22 Dec raat). Chapter hai to pehle chuno.
+    if (mine.length && !photoFor) {
+      setPhotoMsg({ ok: false, text: L(
+        "First choose which chapter / sub-topic this is of, then tap Send — questions will be made from this PDF for that same chapter only.",
+        "Pehle chuno ye kis chapter / sub-topic ka hai, phir Bhejo dabao — is PDF se sawal usi chapter ke banege.") });
+      return;
+    }
     setPhotoBusy(true);
     setPhotoMsg(null);
     try {

@@ -162,7 +162,7 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote 
 सबसे पहली और स्थायी (permanent) primary शर्त: पहले class समझो — ये paper ${classLabel} के बच्चे के लिए बन रहा है। हर सवाल उसी class के level पर बने: उसी class के concept पर IIT foundation / Olympiad / tricky सोच वाला सवाल, concept वही और हर सवाल का angle अलग। Class को देखते हुए सवाल student-friendly हो — बच्चे की सोच build up करनी है, डराना नहीं है। ऊपर की class का topic, भाषा या कठिनाई बिल्कुल नहीं, चाहे level advance/olympiad ही क्यों न हो।
 ${classLabel}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
 ${MJ05_AI_RULE}\n${body.mode === "photo" || body.mode === "pdf"
-  ? "साथ में chapter के page/photo हैं — उन्हें ध्यान से पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है, page में chapter के example (हल किए हुए उदाहरण) कौन-कौन से हैं और exercise के सवाल कौन-कौन से हैं, हर example सवाल कितना लंबा है, और PDF में किस-किस TYPE के सवाल हैं — lengthy (लंबे case/कहानी वाले), figure based (आकृति वाले), tricky, या सीधे। Base/reference हमेशा यही PDF है: PDF में जिस-जिस type के सवाल हैं, उसी type के सवाल बनाओ (नियम 17)। उसी concept/pattern पर सवाल बनाओ, example/exercise वाली शर्त नीचे नियम 12 में है।"
+  ? "साथ में chapter के page/photo हैं — उन्हें ध्यान से पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है, page में chapter के example (हल किए हुए उदाहरण) कौन-कौन से हैं और exercise के सवाल कौन-कौन से हैं, हर example सवाल कितना लंबा है, और PDF में किस-किस TYPE के सवाल हैं — lengthy (लंबे case/कहानी वाले), figure based (आकृति वाले), tricky, या सीधे। Base/reference हमेशा यही PDF है: PDF में जिस-जिस type के सवाल हैं, उसी type के सवाल बनाओ (नियम 17)। उसी concept/pattern पर सवाल बनाओ, example/exercise वाली शर्त नीचे नियम 12 में है। PDF/page के दायरे से बाहर का सवाल बिल्कुल नहीं — page में जितना है वही आएगा, उससे आगे का topic/concept बिल्कुल नहीं, चाहे वह उसी chapter का अगला हिस्सा ही क्यों न हो।"
   : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ। Chapter का नाम अध्यापक का अपना लिखा नाम हो सकता है — किताब के chapter नाम से अलग हो तो भी उसी विषय पर सवाल बनाओ, विषय बदलना बिल्कुल नहीं। Photo/PDF आया हो तो उसी pattern पर, न आया हो तो chapter नाम के विषय पर उसी class level के सवाल बनाओ। जो सवाल bank में पहले से हैं (नीचे avoid list) उन्हें दोबारा मत बनाओ। नियम 12 के हिसाब से बनाओ: Basic में exercise के बचे हुए सवाल हल्का modify करके ताकि पूरी exercise धीरे-धीरे एक बार cover हो जाए, Moderate में example जैसे सवाल (लंबाई example जैसी ही, concept हल्का change + angle change), Advance में exercise+example से बेहतर सवाल, Olympiad में exercise+example+Advance से बेहतर सवाल।"}
 ${body.note ? `अध्यापक का note: ${body.note}` : ""}
 ${!body.subTopicName && (body.subTopicNames ?? []).length ? `
@@ -176,7 +176,7 @@ ${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
 - advance: ${want.advance} सवाल (exercise + example को ध्यान में रख कर उनसे बेहतर सवाल, पर उसी class के level में — नियम 12)
 - olympiad: ${want.olympiad} सवाल (exercise + example + Advance तीनों को ध्यान में रख कर उनसे बेहतर, different Olympiad/IIT level सवाल, concept उसी class/chapter का ही — नियम 12)
 हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो। ये सारी शर्तें subjective और MCQ दोनों पर एक जैसी लागू हैं।${typeNeed}${marksNeed}${qualityNeed}
-${reference ? `\nPDF/bank pattern reference — अध्यापक के दिए PDF से बने ये सवाल pattern की दिशा हैं। इनका type/pattern/level देखकर उसी दिशा में real different सवाल बनाओ (नियम 16-17), copy या सिर्फ digit बदला बिल्कुल नहीं:\n${reference}` : ""}
+${reference ? `\nPDF/bank pattern reference — अध्यापक के दिए PDF से बने ये सवाल pattern की दिशा हैं। इनका type/pattern/level देखकर उसी दिशा में real different सवाल बनाओ (नियम 16-17), copy या सिर्फ digit बदला बिल्कुल नहीं। ये reference ही PDF का दायरा है — इन सवालों के concept से बाहर का कोई concept बिल्कुल नहीं आएगा, जितना PDF में है वही आएगा, आगे का topic बिल्कुल नहीं:\n${reference}` : ""}
 
 सख्त नियम:
 1. किताब/photo के सवाल COPY बिल्कुल नहीं। Concept वही, सवाल तुम्हारा अपना नया।
@@ -219,6 +219,9 @@ Subjective में options मत दो। Figure based सवाल मे�
 interface CheckContext {
   classLabel: string; chapterName: string; subTopicName: string;
   testMarksPlan?: { two: number; three: number; five: number };
+  // PDF dayra (CL03, Manish 22 Dec raat): reference sawal hi
+  // seema hai — unke concept se bahar ka sawal checker fail kare.
+  referenceTexts?: string[];
 }
 async function verifyDrafts(
   drafts: AiDraft[], ctx: CheckContext, deadline: number,
@@ -244,12 +247,12 @@ Har sawal ko KHUD hal karke dekho. Inme se ek bhi galti ho to sawal FAIL karo, d
 2. MCQ me ek se zyada vikalp sahi hai, ya sahi jawab vikalpo me hai hi nahi.
 3. Koi vikalp na-mumkin hai — jaise "12 aur 12 ke beech", "22 aur 12 ke beech" ulta kram, HCF/LCM 0, rinatmak lambai/kshetrafal, prayikta 1 se zyada, 360 degree se bada kon, ya digit badal-badal kar banaya ajeeb vikalp.
 4. Figure par jawab chhapa hai (figure ke label me wahi maan jo nikalna tha), ya figure ke naap sawal ke number se nahi milte, ya figure ka type sawal se alag hai.
-5. Sawal is chapter/sub-topic se bahar ke concept ka hai, ya upar ki class ka topic/bhasha/kathinai hai.
+5. Sawal is chapter/sub-topic se bahar ke concept ka hai, ya upar ki class ka topic/bhasha/kathinai hai.${ctx.referenceTexts?.length ? " Neeche PDF reference sawal diye hain — wahi PDF ka dayra hai. Jo sawal un reference ke concept se bahar ka hai (PDF me jitna hai usse aage ka topic), use FAIL karo, chahe woh chapter ke naam se milta ho." : ""}
 6. Level/tricky ka andaaz pasand na aaye to sirf is karan fail mat karo — jawab sahi, vishay sahi aur class level ke aas-paas ho to pass karo. Sirf tab fail karo jab sawal saaf taur par upar ki class ka ho.
 7. Sawal adhoora hai (number/data gayab), na-mumkin ganit hai (jaise 20, 5, 15 bhujao wala tribhuj), ya computer wale nishan hain (2^5, sqrt(), * guna, / wala bhinn) — nishan bachcho wale roop me hon: power upar chhoti, √, ×, ÷.
 8. Sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) hai. Chhoti faltu baat (jagah-kahani, generic hidayat) par fail mat karo.
 Lengthy sawal (example/case type, 4-6 line) bilkul chalega — lambai ke karan kabhi fail mat karo.
-Sawal:\n${list}\n
+${ctx.referenceTexts?.length ? `PDF reference sawal (yahi dayra hai):\n${ctx.referenceTexts.slice(0, 12).map((t, i) => `${i + 1}. ${String(t).slice(0, 200)}`).join("\n")}\n` : ""}Sawal:\n${list}\n
 Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
     const remaining = deadline - Date.now();
     if (remaining < 8_000) { reason = "timeout"; break; }
@@ -377,7 +380,8 @@ async function handleHybrid(body: HybridBody) {
   const classLabel = classLabelOf(body);
   const checkCtx: CheckContext = { classLabel, chapterName,
     subTopicName: String(body.subTopicName ?? ""),
-    testMarksPlan: body.testMarksPlan };
+    testMarksPlan: body.testMarksPlan,
+    referenceTexts: body.referenceTexts };
   // Poori mang ki samay-seema (Batch A, point 2): banana + jaanch
   // + top-up sab mila kar 165 second ke andar — nayi class ka
   // anjaan chapter 3 minute se zyada atkana band. Samay khatam
