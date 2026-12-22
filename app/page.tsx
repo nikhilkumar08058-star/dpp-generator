@@ -3047,7 +3047,7 @@ export default function Home() {
     <div className="mt-3 rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
       <p className="text-lg font-black text-brand">{L("How many questions?","Kitne sawal?")} <span className="text-2xl">{homeCount || "—"}</span></p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {[20,25,30,32,40,50].map((n) => (
+        {[5,10,15,20,25,30,32,40,50].map((n) => (
           <button key={n} onClick={() => setTeacherCount(n)} aria-pressed={homeCount===n}
             className={homeCount===n ? "btn-primary min-h-[48px] px-4 text-lg font-black" : "btn-ghost min-h-[48px] px-4 text-lg font-black"}>{n}</button>
         ))}
