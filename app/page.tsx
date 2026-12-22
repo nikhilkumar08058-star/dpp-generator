@@ -1920,7 +1920,13 @@ export default function Home() {
         const need = lv.count - fromBank.length;
         const needMcq = mcqWant - bankMcq;
         let got: Question[] = [...fromBank];
-        if (need > 0 && !seg.chapterId.startsWith("photo-chapter:")) {
+        // Sub-topic kitab se kahin na mile (photo-sub) to template
+        // wala rasta uske liye hai hi nahi — pehle galat topicId
+        // server ko jata tha aur poora paper fatal galti se ruk
+        // jata tha. Ab woh hissa bank + AI refill se bharega,
+        // dusre sub-topic ke sawal tab bhi nahi ghusenge.
+        if (need > 0 && !seg.chapterId.startsWith("photo-chapter:")
+          && !(sub?.topicId ?? "").startsWith("photo-sub:")) {
           // Timeout + ek auto-retry (Home wale generate jaisa): Get me
           // pehle koi timeout nahi tha, ek hissa network par atke to
           // DPP hamesha ke liye "ban raha hai" par ruk jata tha
@@ -2068,7 +2074,10 @@ export default function Home() {
           missingMcq -= takeMcq.length;
         };
         // 1) Usi hisse ka template ek baar aur (samay-seema ke saath).
-        if (missing > 0 && !seg.chapterId.startsWith("photo-chapter:")) {
+        // Photo-sub hisse ka template rasta nahi hai — woh AI se
+        // bharega, galat topicId bhej kar paper nahi rokega.
+        if (missing > 0 && !seg.chapterId.startsWith("photo-chapter:")
+          && !(sub?.topicId ?? "").startsWith("photo-sub:")) {
           try {
             setGenProgress(L(
               `Filling the shortfall from the same part only (${partName} · ${levelName})…`,

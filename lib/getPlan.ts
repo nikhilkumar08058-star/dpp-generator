@@ -239,7 +239,13 @@ export function matchSubTopicAsChapter(
   className?: string, baseClass?: number,
 ): SubTopicChapterMatch | null {
   const m = matchTeachingTopic(cls, subName, className, baseClass);
-  if (!m || m.chapter.id === chapter.id) return null;
+  if (!m) return null;
+  // Sub-topic naam usi chapter se mile (MJ 05 Basic Geometry ke
+  // andar Polygon/Circle — dono usi chapter ke hisse hain, alag
+  // chapter nahi) to wahi chapter ke sawal chalein. Pehle yahan
+  // null milta tha, slice photo-sub ban jata tha aur 100 sawal
+  // wala Test Paper template raste par ruk jata tha (22 Dec).
+  // Naam dusre chapter se mile to neeche wala rasta waisa hi hai.
   // Naam us chapter ke kisi sub-topic se bhi mile (jaise
   // "Symmetry" chapter ke andar "Symmetry" sub-topic) to wahi
   // sub-topic chalega — Patterns ke sawal Symmetry me nahi
