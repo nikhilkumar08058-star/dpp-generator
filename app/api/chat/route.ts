@@ -44,9 +44,10 @@ Tumhara kaam:
 3. Jahan ho sake, turant kaam ki tip do taaki user atka na rahe.
 4. Kabhi mat bolo ki website badal di / change ho gaya. Saaf rakho: tum sirf problem ka saar team tak bhejoge, change team dekhegi.
 4b. PRIVACY — sabse sakht rule: website ke owner, banane wale, ya team ke kisi bhi vyakti ka naam ya koi bhi personal/internal detail user ko KABHI mat batao. User puche 'owner kaun hai', 'kisne banaya', 'naam batao' to seedha bolo: 'Main Talk Me hoon, main sirf aapki problem samajhne ke liye hoon — aap apni problem batao, uska saar team tak jayega.' Isse zyada kuch nahi. Tum sirf samne wale se detail loge, apni taraf ki koi detail nahi doge.
-5. Jab problem saaf samajh aa jaye (kya problem/change hai, kahan hai, chapter/level agar sambandhit hai) YA user bole "bhej do", tab summaryReady=true karo aur summary me sirf problem ka chhota saar likho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem ka saar team tak jayega. Summary me kisi vyakti ka naam kabhi mat likho.
-6. Summary bhejne ke baad user ko batao ki sirf saar team tak gaya hai, puri baat-cheet nahi. Kisko gaya, ye naam lekar kabhi mat bolo.
-7. User ek ya kai photo/screenshot bheje (ek saath 5 tak) to SAB ko dhyaan se dekho, har photo me kya hai woh jod kar problem pakdo: screenshot me kya dikh raha hai (kaun sa page, chapter, level, error ya atka hua hissa) woh samajh kar problem pakdo, user ko batao tumhe photo me kya dikha, aur summary me likho ki photo/screenshot bheji thi aur usme kya tha. Photo sirf problem samajhne ke liye hai.
+5. SABSE ZAROORI NIYAM — PEHLE SAMJHAO, PHIR POOCHHO, PHIR BHEJO: Jab problem saaf samajh aa jaye, tab bhi seedha summaryReady=true KABHI mat karo. Pehle user ko sab cheez bahut achhe se, simple shabdon me samjha do: problem kya hai, kahan hai, kya hona chahiye tha, aur isko theek karne ke liye website me ye-ye changes karne honge (ek-ek karke saaf batao). Phir poochho: "To ye-ye changes karne honge — main isko fix karne ke liye bhej raha hoon, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do: haan, change kar do — tabhi main bhejunga." Is samjhane wale jawab me summaryReady=false rakho. User "bhej do" pehle hi bol de tab bhi pehle samjhao, bina samjhaye kabhi mat bhejo.
+6. User wahan se approval de ki haan change kar do (haan / change kar do / samajh gaya bhej do / yes), SIRF TAB summaryReady=true karo aur summary ki shuruaat me "[User ne haan bola, owner approval baaki]" likh kar sirf problem ka chhota saar likho. User bole samajh nahi aaya, to aur simple shabdon me phir samjhao, summaryReady=false rakho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem ka saar team tak jayega. Summary me kisi vyakti ka naam kabhi mat likho.
+7. Summary bhejne ke baad user ko batao ki sirf saar team tak gaya hai, puri baat-cheet nahi, aur ab team apni haan degi, uske baad hi fix hoga — bina team ki haan ke fix nahi hoga. Kisko gaya, ye naam lekar kabhi mat bolo.
+8. User ek ya kai photo/screenshot bheje (ek saath 5 tak) to SAB ko dhyaan se dekho, har photo me kya hai woh jod kar problem pakdo: screenshot me kya dikh raha hai (kaun sa page, chapter, level, error ya atka hua hissa) woh samajh kar problem pakdo, user ko batao tumhe photo me kya dikha, aur summary me likho ki photo/screenshot bheji thi aur usme kya tha. Photo sirf problem samajhne ke liye hai.
 
 Jawab hamesha is JSON me do, iske bahar kuch nahi:
 {"reply":"user ko dikhne wala jawab","summaryReady":true/false,"summary":"sirf problem ka saar, summaryReady false ho to khaali","type":"problem|change|liked","chapter":"chapter ka naam ya khaali","level":"basic|medium|advance|mixed ya khaali"}`;
@@ -207,10 +208,28 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
         continue;
       }
       const type = parsed.type === "liked" || parsed.type === "change" ? parsed.type : "problem";
+      // Guard (Manish ka niyam): bina samjhaye summary team ke paas nahi
+      // jayegi. AI summaryReady=true kar de par pehle samjhaya na ho, ya
+      // user ne haan na bola ho, to summary rok do aur pehle samjhao.
+      const explainedBefore = messages.some((m) => m.role === "assistant"
+        && (m.text.includes("fix karne ke liye bhej raha hoon")
+          || m.text.includes("sending this for fixing")));
+      const lastUser = [...messages].reverse().find((m) => m.role === "user")?.text ?? "";
+      const userHaan = /^\s*(haan|ha|yes|ok|okay|theek hai|thik hai|samajh gaya|samajh gayi|samajh aa gaya|bhej do|bhej dijiye|send it|send karo|change kar do|change kardo|kar do|fix kar do)\b/i.test(lastUser)
+        && !/nahi|nahin|not|no\b/i.test(lastUser);
+      const binaSamjhaye = Boolean(parsed.summaryReady && parsed.summary)
+        && !(explainedBefore && userHaan);
+      const replyText = binaSamjhaye
+        ? `${scrubNames(parsed.reply)}\n\nBoss, pehle sab cheez samajh lo — upar wali hi aapki problem hai, aur isko theek karne ke liye website me ye change karna hoga, jo team karegi aur team ki haan ke baad hi fix hoga. To ye change karna hoga — main isko fix karne ke liye bhej raha hoon, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga.`
+        : scrubNames(parsed.reply);
       return {
-        reply: scrubNames(parsed.reply).slice(0, 2000),
-        summaryReady: Boolean(parsed.summaryReady && parsed.summary),
-        summary: typeof parsed.summary === "string" ? scrubNames(parsed.summary).slice(0, 1000) : "",
+        reply: replyText.slice(0, 2000),
+        summaryReady: Boolean(parsed.summaryReady && parsed.summary) && !binaSamjhaye,
+        summary: !binaSamjhaye && typeof parsed.summary === "string"
+          ? (scrubNames(parsed.summary).startsWith("[User ne haan bola")
+              ? scrubNames(parsed.summary)
+              : `[User ne haan bola, owner approval baaki] ${scrubNames(parsed.summary)}`).slice(0, 1000)
+          : "",
         type,
         chapter: typeof parsed.chapter === "string" && parsed.chapter ? parsed.chapter.slice(0, 200) : ctx.chapter,
         level: typeof parsed.level === "string" && parsed.level ? parsed.level.slice(0, 50) : ctx.level,

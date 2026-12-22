@@ -114,6 +114,18 @@ const isGreetingOnly = (t: string) =>
 const wantsSend = (t: string) =>
   /bhej do|bhej dijiye|send it|send karo|bas itna|itna hi|summary|note kar lo|likh lo|done|ho gaya bas/i.test(t);
 
+// Manish ka niyam (22 Dec 2026): Talk Me pehle har cheez user ko achhe
+// se samjha dega, phir poochhega ye-ye changes karne honge, bhej dun?
+// User wahan se approval de ki haan change kar do, tabhi problem aage
+// jayegi. Uske baad Ren Manish se approval lega — bina Manish approval
+// fix nahi hoga. Bina samjhaye seedha fix ke liye kabhi nahi bhejna.
+export const EXPLAIN_MARKER = "fix karne ke liye bhej raha hoon";
+const userSamajhGaya = (t: string) =>
+  /^\s*(haan|ha|yes|ok|okay|theek hai|thik hai|samajh gaya|samajh gayi|samajh aa gaya|bhej do|bhej dijiye|send it|send karo|change kar do|change kardo|kar do|fix kar do)\b/i.test(t)
+  && !/nahi|nahin|not|no\b/i.test(t);
+const userNahiSamjha = (t: string) =>
+  /nahi samjha|nahin samjha|samajh nahi|samajh nahin|phir se samjha|dobara samjha|not understand|don't understand/i.test(t);
+
 
 const wantsTeach = (t: string) =>
   /website chalana sikhao|chalana sikha|kaise (generate|bana|chalau|use)|dpp kaise|generate karun|generate karna|roadmap|guide|sikhao|teach me|how to (generate|use|make)/i.test(t);
@@ -194,10 +206,26 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
     return { ...base, reply: [tip, followUp].filter(Boolean).join("\n\n") };
   }
 
-  // Problem is clear — make ONLY a short summary for the team. Casual baat stays here.
-  const clean = substantive.map((m) => m.text.trim()).join(" ").replace(/\s+/g, " ").slice(0, 600);
+  // Niyam: pehle user ko samjhao, phir bolo fix karne ke liye bhej raha
+  // hoon. User haan bole (samajh jaye) tabhi summary team ke paas jayegi.
+  const explainedBefore = messages.some(
+    (m) => m.role === "assistant"
+      && (m.text.includes(EXPLAIN_MARKER) || m.text.includes("sending this for fixing")));
+  const problemText = substantive
+    .filter((m) => !userSamajhGaya(m.text) && !userNahiSamjha(m.text))
+    .map((m) => m.text.trim()).join(" ").replace(/\s+/g, " ").slice(0, 400);
+  if (!explainedBefore || userNahiSamjha(last) || !userSamajhGaya(last)) {
+    const tip = tipFor(allUserText, hi);
+    const explain = hi
+      ? `Boss, pehle main aapko sab cheez achhe se samjha deta hoon. Aapki problem ye hai: ${problemText}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga. Kuch galat samjha hoon to woh bhi bata do.`
+      : `Boss, first let me explain everything clearly. Your problem is: ${problemText}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. To fix this, this change will have to be made on the website: the thing going wrong will be corrected so you get what you want. I cannot change the website myself; the team will make this change, and the fix will happen only after the team's approval. So these changes will have to be made — I am sending this for fixing, shall I send it? Only a short summary will go, not our full chat. If you have understood, say "yes, make the change", only then will I send it. If I understood anything wrong, tell me.`;
+    return { ...base, reply: [tip, explain].filter(Boolean).join("\n\n") };
+  }
+
+  // User samajh gaya aur haan bol diya — ab ONLY short summary team ke liye.
+  const clean = problemText.slice(0, 600);
   const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
-  const summary = `[${typeLabel}] ${clean}`
+  const summary = `[User ne haan bola, owner approval baaki] [${typeLabel}] ${clean}`
     + (photoBheji ? ` | ${userMsgs.reduce((n,m)=>n+(m.images?.length||m.imageCount||(m.image||m.hasImage?1:0)),0)} photo/screenshot bheji thi` : "")
     + (chapter ? ` | Chapter: ${chapter}` : "")
     + (level ? ` | Level: ${level}` : "")
@@ -205,7 +233,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   return {
     ...base, summaryReady: true, summary,
     reply: hi
-      ? "Pakad liya boss, baat saaf ho gayi. Maine sirf problem ka saar team tak bhej diya hai — hamari puri baat-cheet nahi jayegi. Website main khud nahi badal sakta, change team dekhegi. Aur kuch hai to khul ke bolo, main yahi hoon."
-      : "Got it clearly. I have sent only a short summary of the problem to our team — our full conversation stays here. I cannot change the website myself; the team will look at the change. Anything else, just say it freely.",
+      ? "Pakad liya boss, aapki haan mil gayi. Maine sirf problem ka saar team tak bhej diya hai — hamari puri baat-cheet nahi jayegi. Ab team apni haan degi, uske baad hi fix hoga. Aur kuch hai to khul ke bolo, main yahi hoon."
+      : "Got it, and thank you for your approval. I have sent only a short summary of the problem to our team — our full conversation stays here. Now the team will give its approval, and only after that will the fix happen. Anything else, just say it freely.",
   };
 }
