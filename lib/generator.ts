@@ -120,6 +120,12 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `a + (n−1)d = ${term} ⇒ ${a} + (n−1)${dd} = ${term} ⇒ n−1 = ${n - 1} ⇒ n = ${n}।` }; },
   ],
   ch06: [
+    (r, d) => { const k = pick(r, [2, 3, 4]); const de = 3 * k, bc = 5 * k;
+      return { topicId: "ch06-bpt", answer: `${de} सेमी`,
+        textHi: `आकृति में त्रिभुज ABC में DE ∥ BC है तथा AD/DB = 3/2 है। BC का नाप आकृति में दिया गया है। DE की लंबाई ज्ञात कीजिए।`,
+        textEn: `In the figure, DE is parallel to BC and AD/DB = 3/2. BC is marked. Find DE.`,
+        solutionHi: `△ADE ~ △ABC, AD/AB = 3/5, इसलिए DE = 3/5 × ${bc} = ${de} सेमी।`,
+        figure: { kind: "similar-triangles", labels: [`${bc} सेमी`, "DE = ?"] } }; },
     (r, d) => { const k = ri(r, 2, 5), de = 3 * k, bc = 5 * k;
       return { topicId: "ch06-bpt", answer: `${de} सेमी`,
         textHi: `त्रिभुज ABC में DE ∥ BC है, AD/DB = 3/2 और BC = ${bc} सेमी है। DE की लंबाई निकालिए और लिखिए कि कौन-सा प्रमेय लगा और क्यों।`,
@@ -132,6 +138,12 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `समकोण त्रिभुज में कर्ण² = ${a}² + ${b}² = ${a * a + b * b}, कर्ण = ${c} मीटर।` }; },
   ],
   ch07: [
+    (r, d) => { const t = pick(r, [[3, 4, 5], [6, 8, 10], [5, 12, 13]]);
+      return { topicId: "ch07-distance", answer: String(t[2]),
+        textHi: `आकृति में बिंदुओं A और B के निर्देशांक दिए गए हैं। A और B के बीच की दूरी ज्ञात कीजिए।`,
+        textEn: `In the figure, coordinates of A and B are marked. Find the distance AB.`,
+        solutionHi: `दूरी = √(${t[0]}² + ${t[1]}²) = ${t[2]}।`,
+        figure: { kind: "coordinate-distance", labels: [`A(0, 0)`, `B(${t[0]}, ${t[1]})`] } }; },
     (r, d) => { const x1 = ri(r, -5, 5), y1 = ri(r, -4, 6), dx = pick(r, [3, 6, 5, 8]), dy = pick(r, [4, 8, 12, 15]);
       const dist = Math.round(Math.sqrt(dx * dx + dy * dy));
       return { topicId: "ch07-distance", answer: String(dist),
@@ -146,6 +158,12 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `मध्य-बिंदु = ((${x1}+${x2})/2, (${y1}+${y2})/2) = (${mx}, ${my})। विभाजन सूत्र में m=n=1 रखने पर यही आता है।` }; },
   ],
   ch08: [
+    (r, d) => { const t = pick(r, [[3, 4, 5], [5, 12, 13], [8, 15, 17]]);
+      return { topicId: "ch08-ratios", answer: `sinθ=${t[0]}/${t[2]}, cosθ=${t[1]}/${t[2]}, tanθ=${t[0]}/${t[1]}`,
+        textHi: `आकृति के समकोण त्रिभुज में लंब और कर्ण के नाप दिए गए हैं। आधार निकालकर sinθ, cosθ और tanθ लिखिए, जहाँ θ आधार के साथ का कोण है।`,
+        textEn: `In the right triangle in the figure, perpendicular and hypotenuse are marked. Find the base and sin, cos, tan of the base angle.`,
+        solutionHi: `आधार = √(${t[2]}²−${t[0]}²) = ${t[1]}। sinθ = ${t[0]}/${t[2]}, cosθ = ${t[1]}/${t[2]}, tanθ = ${t[0]}/${t[1]}।`,
+        figure: { kind: "height-distance", labels: [`${t[0]} सेमी`, "θ"] } }; },
     (r, d) => { const [p, b, h] = pick(r, [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25]] as const);
       return { topicId: "ch08-ratios", answer: `sinθ=${p}/${h}, cosθ=${b}/${h}, tanθ=${p}/${b}`,
         textHi: `समकोण त्रिभुज में लंब ${p} सेमी और कर्ण ${h} सेमी है। आधार निकालकर sinθ, cosθ और tanθ के मान लिखिए, जहाँ θ आधार के साथ का कोण है।`,
@@ -159,6 +177,12 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `मानक त्रिभुज की भुजाओं के अनुपात से tan ${ang}° = ${val}। (30°–60° के लिए समबाहु त्रिभुज आधा, 45° के लिए समद्विबाहु समकोण त्रिभुज।)` }; },
   ],
   ch09: [
+    (r, d) => { const h = pick(r, [10, 15, 20, 30]);
+      return { topicId: "ch09-height-distance", answer: `${h} मीटर`,
+        textHi: `आकृति में मीनार के पाद से दूरी और शिखर का उन्नयन कोण दिया गया है। मीनार की ऊँचाई ज्ञात कीजिए।`,
+        textEn: `In the figure, the distance from the foot of the tower and the angle of elevation are marked. Find the height.`,
+        solutionHi: `tan45° = ऊँचाई/${h} = 1, इसलिए ऊँचाई = ${h} मीटर।`,
+        figure: { kind: "height-distance", labels: [`${h} मीटर`, "45°"] } }; },
     (r, d) => { const h = pick(r, [10, 15, 20, 30]), dist = h; // 45°
       return { topicId: "ch09-height-distance", answer: `${h} मीटर`,
         textHi: `मीनार के पाद से ${dist} मीटर दूर खड़े विद्यार्थी को शिखर का उन्नयन कोण 45° दिखता है। मीनार की ऊँचाई निकालिए और आकृति का वर्णन शब्दों में कीजिए।`,
@@ -171,6 +195,12 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `tan30° = ${h}/परछाई ⇒ परछाई = ${h}√3 ≈ ${round2(h * 1.732)} मीटर।` }; },
   ],
   ch10: [
+    (r, d) => { const t = pick(r, [[3, 5, 4], [5, 13, 12], [6, 10, 8], [8, 17, 15]]);
+      return { topicId: "ch10-tangent", answer: `${t[2]} सेमी`,
+        textHi: `आकृति में वृत्त की त्रिज्या और केंद्र से बाहरी बिंदु की दूरी के नाप दिए गए हैं। स्पर्श रेखा की लंबाई ज्ञात कीजिए।`,
+        textEn: `In the figure, the radius and the distance of the external point from the centre are marked. Find the tangent length.`,
+        solutionHi: `त्रिज्या स्पर्श रेखा पर लंब है, लंबाई = √(${t[1]}²−${t[0]}²) = ${t[2]} सेमी।`,
+        figure: { kind: "circle-tangent", labels: [`${t[0]} सेमी`, `${t[1]} सेमी`] } }; },
     (r, d) => { const rad = pick(r, [3, 5, 6, 8]), dist = pick(r, [5, 13, 10, 17].filter((x) => x > rad));
       const len = round2(Math.sqrt(dist * dist - rad * rad));
       return { topicId: "ch10-tangent", answer: `${len} सेमी`,
@@ -186,6 +216,13 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `किरण AX खींचकर बराबर चापों से बिंदु अंकित करें, अंतिम बिंदु को B से जोड़कर समांतर रेखाएँ खींचें — BPT से अनुपात ${ratio} मिलता है।` }; },
   ],
   ch12: [
+    (r, d) => { const t = pick(r, [[7, 90], [14, 60], [21, 120], [7, 180]]);
+      const area = round2((t[1] / 360) * (22 / 7) * t[0] * t[0]);
+      return { topicId: "ch12-sector", answer: `${area} सेमी²`,
+        textHi: `आकृति में त्रिज्यखंड की त्रिज्या और कोण के नाप दिए गए हैं। त्रिज्यखंड का क्षेत्रफल ज्ञात कीजिए (π = 22/7)।`,
+        textEn: `In the figure, the radius and angle of the sector are marked. Find its area (π = 22/7).`,
+        solutionHi: `क्षेत्रफल = (${t[1]}/360) × (22/7) × ${t[0]}² = ${area} सेमी²।`,
+        figure: { kind: "circle-sector", labels: [`${t[0]} सेमी`, `${t[1]}°`] } }; },
     (r, d) => { const rad = pick(r, [7, 14, 21]), ang = pick(r, [60, 90, 120, 180]);
       const area = round2((ang / 360) * (22 / 7) * rad * rad);
       return { topicId: "ch12-sector", answer: `${area} सेमी²`,
@@ -194,6 +231,13 @@ const TEMPLATES: Record<string, Template[]> = {
         solutionHi: `क्षेत्रफल = (${ang}/360) × (22/7) × ${rad}² = ${area} सेमी²। पूरे वृत्त का ${ang}/360 भाग है।` }; },
   ],
   ch13: [
+    (r, d) => { const t = pick(r, [[3.5, 8.5], [4.2, 10.2], [7, 16]]);
+      const vol = Math.round(((22 / 7) * t[0] * t[0] * (t[1] - t[0]) / 3 + (2 / 3) * (22 / 7) * t[0] ** 3) * 100) / 100;
+      return { topicId: "ch13-combination", answer: `${vol} सेमी³`,
+        textHi: `आकृति में ऊपर शंकु और नीचे अर्धगोले से बना ठोस दिखाया गया है। त्रिज्या और कुल ऊँचाई के नाप आकृति में दिए गए हैं। ठोस का आयतन ज्ञात कीजिए (π = 22/7)।`,
+        textEn: `In the figure, a solid made of a cone on a hemisphere is shown. Radius and total height are marked. Find its volume (π = 22/7).`,
+        solutionHi: `शंकु की ऊँचाई = ${t[1]} − ${t[0]} = ${Math.round((t[1] - t[0]) * 10) / 10} सेमी। आयतन = ⅓πr²h + ⅔πr³ = ${vol} सेमी³।`,
+        figure: { kind: "cone-hemisphere", labels: [`${t[0]} सेमी`, `${t[1]} सेमी`] } }; },
     (r, d) => { const rad = pick(r, [3, 5, 7]), h = pick(r, [10, 14, 20]);
       const vol = round2((22 / 7) * rad * rad * h);
       return { topicId: "ch13-combination", answer: `${vol} सेमी³`,
