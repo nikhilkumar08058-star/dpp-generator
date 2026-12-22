@@ -646,22 +646,25 @@ export function FeedbackAssistant(props: {
   return (
     <>
       {/* Floating chat button — neeche-dayein kone me gol agent button.
-          Phone par bottom-nav ke upar rehta hai, content nahi dhakta. */}
+          Phone par chhota aur bottom-nav ke saaf upar (Manish photo
+          22 Dec raat: bada button neeche ke Fix name/Remove dhak
+          raha tha). Page ke aakhir me itni khaali jagah hai ki
+          aakhiri button bhi scroll karke iske upar aa jata hai. */}
       {!open && (
         <button onClick={start}
           aria-label={L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}
-          className="sd-chat-btn group fixed bottom-[76px] right-2 z-50 flex flex-col items-center gap-0.5 lg:bottom-6 lg:right-6 lg:gap-1">
-          <span className="relative flex h-12 w-12 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-transform group-hover:scale-105 group-active:scale-95 lg:h-16 lg:w-16"
+          className="sd-chat-btn group fixed bottom-[calc(68px+env(safe-area-inset-bottom))] right-2 z-50 flex flex-col items-center gap-0.5 lg:bottom-6 lg:right-6 lg:gap-1">
+          <span className="relative flex h-11 w-11 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-transform group-hover:scale-105 group-active:scale-95 lg:h-16 lg:w-16"
             style={{ background: "#0A2E6E" }}>
             {/* Ek baar halki pulse — dhyaan jaye, pareshan na kare */}
             <span className="absolute inset-0 animate-ping rounded-full opacity-25"
               style={{ background: "#FFD93D", animationIterationCount: 1, animationDuration: "1.2s" }} />
-            <span className="scale-[0.72] lg:scale-100"><TalkMeAvatar size={52} /></span>
+            <span className="scale-[0.62] lg:scale-100"><TalkMeAvatar size={52} /></span>
             {/* Chat bubble nishan — saaf pata chale ye chatbot hai */}
-            <span className="absolute -left-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full text-[13px] shadow ring-2 ring-white"
+            <span className="absolute -left-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full text-[11px] shadow ring-2 ring-white lg:h-6 lg:w-6 lg:text-[13px]"
               style={{ background: "#FFD93D" }} aria-hidden="true">💬</span>
           </span>
-          <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white shadow lg:px-2.5 lg:text-xs"
+          <span className="rounded-full px-1.5 py-px text-[9px] font-bold leading-tight text-white shadow lg:px-2.5 lg:py-0.5 lg:text-xs"
             style={{ background: "#0A2E6E" }}>Talk Me</span>
         </button>
       )}

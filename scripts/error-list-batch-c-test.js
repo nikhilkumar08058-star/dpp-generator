@@ -239,7 +239,10 @@ const hasHindi = (s) => /[ऀ-ॿ]/.test(s ?? '');
 
 // ---- Point 18: version + RD Sharma ----
 {
-  assert.strictEqual(V.APP_VERSION, '2026-12-22-error-list-batch-c');
+  // Version nishan har naye roop par badalta hai (phone-layout fix
+  // 22 Dec raat ke baad '2026-12-22-phone-layout-saaf') — jaanch ye
+  // hai ki nishan date se shuru ho aur label usi se bane.
+  assert.ok(/^2026-12-22-/.test(V.APP_VERSION), 'P18 version nishan 22 Dec ka');
   assert.strictEqual(V.APP_VERSION_LABEL, '22 Dec 2026');
   const page = read('app/page.tsx');
   assert.ok(!page.includes('RS Aggarwal'), 'P18 RS Aggarwal kahin nahi');

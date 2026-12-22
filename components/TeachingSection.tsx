@@ -578,7 +578,7 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
   return (
     <div className="space-y-3">
       {/* Roz ki class ki photo — sabse upar, bada aur saaf button */}
-      <div className="card space-y-3">
+      <div className="card card-tight space-y-3">
         <h3 className="text-lg font-black text-brand">
           {L("Send today's class photo or chapter PDF", "Aaj ki class ki photo ya chapter ka PDF bhejo")}</h3>
         <p className="text-sm text-slate-600">{L(
@@ -714,23 +714,23 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
       </div>
 
       {/* Teacher ke apne topic/sub-topic */}
-      <div className="card space-y-3">
+      <div className="card card-tight space-y-3">
         <h3 className="text-lg font-black text-brand">
           {L(`My topics — ${clsLabel}`, `Mere topic — ${clsLabel}`)}</h3>
         <p className="text-sm text-slate-600">{L(
           "Add a topic when you start it — like Real Numbers now, Polynomials when you reach it. Add as many times as you want.",
           "Jab topic shuru karo tab add karo — jaise abhi Real Numbers, Polynomial par jao tab woh. Jitni baar chaaho add kar sakte ho.")}</p>
-        <div className="flex flex-wrap gap-2">
-          <input className="input min-w-0 flex-1" value={newTopic}
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input min-w-0 flex-[1_1_170px]" value={newTopic}
             placeholder={L("Topic name, e.g. Real Numbers", "Topic ka naam, jaise Real Numbers")}
             onChange={(e) => setNewTopic(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") addTopic(); }} />
-          <select className="input w-auto" value={newTopicStatus} aria-label={L("Topic status", "Topic ka status")}
+          <select className="input input-compact max-w-[46%] shrink-0" value={newTopicStatus} aria-label={L("Topic status", "Topic ka status")}
             onChange={(e) => setNewTopicStatus(e.target.value as TopicStatus)}>
             {(Object.keys(TOPIC_LABEL) as TopicStatus[]).map((k) =>
               <option key={k} value={k}>{TOPIC_LABEL[k][lang]}</option>)}
           </select>
-          <button type="button" className="btn-primary px-5 font-black" onClick={addTopic}>
+          <button type="button" className="btn-primary chip shrink-0 font-black" onClick={addTopic}>
             + {L("Add topic", "Topic add karo")}</button>
         </div>
         {topicMsg && (
@@ -770,30 +770,44 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
           const open = openIds.has(t.id);
           return (
             <div key={t.id} className="rounded-2xl border p-3" style={{ borderColor: "#DCE6F5" }}>
-              <div className="flex flex-wrap items-center gap-2">
+              {/* Naam ko pehle poori jagah (Manish photo 22 Dec raat:
+                  "Geometry" badge ke dabav me "Geomet/ry" toot raha
+                  tha). Naam apni asal chaudaai lega, badge jagah mile
+                  to saath rahenge, na mile to dusri line me chale
+                  jayenge — naam kabhi dabega nahi. Lamba naam shabdon
+                  par tootega, akshar beech me nahi — break-words sirf
+                  tab kaam karega jab ek hi shabd poori line se bhi
+                  lamba ho. */}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <button type="button" aria-expanded={open} onClick={() => toggleOpen(t.id)}
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                  <span aria-hidden="true" className="text-lg font-black text-brand">{open ? "▼" : "▶"}</span>
-                  <span className="min-w-0 break-words text-lg font-bold text-brand">{t.name}</span>
-                  <span className="badge shrink-0 whitespace-nowrap bg-slate-100">{t.subs.length} {L("sub-topics", "sub-topic")}</span>
+                  className="flex min-w-0 max-w-full flex-[0_1_auto] items-center gap-2 text-left">
+                  <span aria-hidden="true" className="shrink-0 text-base font-black text-brand">{open ? "▼" : "▶"}</span>
+                  <span className="min-w-0 break-words text-[17px] font-bold leading-snug text-brand [word-break:normal]">{t.name}</span>
                 </button>
-                <span className={`badge ${t.status === "completed" ? "bg-green-200" : t.status === "ongoing" ? "bg-amber-200" : "bg-slate-200"}`}>
+                <span className="badge shrink-0 whitespace-nowrap bg-slate-100">{t.subs.length} {L("sub-topics", "sub-topic")}</span>
+                <span className={`badge shrink-0 whitespace-nowrap ${t.status === "completed" ? "bg-green-200" : t.status === "ongoing" ? "bg-amber-200" : "bg-slate-200"}`}>
                   {TOPIC_BADGE[t.status][lang]}</span>
               </div>
               {open && (<>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                {/* Chapter ke teen option: Not Started / Ongoing /
-                    Completed — sub-topic jaisa (Batch 1). */}
+              {/* Status ke teen chip ek hi kataar me, Fix name/Remove
+                  chhote chip dusri kataar me (Manish photo: bade
+                  button teen line gher rahe the, sub-topic bahut
+                  neeche ja raha tha). Chip par chhota English naam,
+                  poora matlab aria-label aur upar wale badge me. */}
+              <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {(Object.keys(TOPIC_LABEL) as TopicStatus[]).map((k) => (
                   <button key={k} type="button" aria-pressed={t.status === k}
-                    className={t.status === k ? "btn-primary px-3 py-2 text-sm font-black" : "btn-ghost px-3 py-2 text-sm font-black"}
+                    aria-label={TOPIC_LABEL[k][lang]}
+                    className={t.status === k ? "btn-primary chip font-black" : "btn-ghost chip font-black"}
                     onClick={() => patchTopic(t.id, (x) => ({ ...x, status: k }))}>
-                    {TOPIC_LABEL[k][lang]}</button>
+                    {TOPIC_LABEL[k].en}</button>
                 ))}
-                <button type="button" className="btn-ghost min-h-[48px] px-3 py-2 text-sm font-black"
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <button type="button" className="btn-ghost chip font-black"
                   onClick={() => setRenameAsk({ kind: "topic", topicId: t.id, draft: t.name })}>
                   ✎ {L("Fix name", "Naam sudharo")}</button>
-                <button type="button" className="btn-ghost min-h-[48px] px-3 py-2 text-sm"
+                <button type="button" className="btn-ghost chip font-semibold text-red-700"
                   onClick={() => setDeleteAsk({ kind: "topic", topic: t,
                     index: mine.findIndex((x) => x.id === t.id) })}>
                   {L("Remove", "Hatao")}</button>
@@ -824,24 +838,26 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
               )}
               <div className="mt-2 space-y-2">
                 {t.subs.map((s) => (
-                  <div key={s.id} className="flex flex-wrap items-center gap-2 border-t pt-2">
-                    <span className="min-w-0 flex-1">{s.name}</span>
-                    <span className={`badge ${SUB_COLOR[s.status]}`}>{SUB_LABEL[s.status][lang]}</span>
-                    <select className="input w-auto" value={s.status} aria-label={`${s.name} status`}
+                  <div key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t pt-2">
+                    <span className="min-w-0 flex-1 basis-[150px] break-words font-semibold [word-break:normal]">{s.name}</span>
+                    <span className={`badge shrink-0 whitespace-nowrap ${SUB_COLOR[s.status]}`}>{SUB_LABEL[s.status][lang]}</span>
+                    <div className="flex w-full flex-wrap items-center gap-1.5">
+                    <select className="input input-compact min-w-0 flex-1" value={s.status} aria-label={`${s.name} status`}
                       onChange={(e) => patchTopic(t.id, (x) => ({
                         ...x, subs: x.subs.map((y) => y.id === s.id
                           ? { ...y, status: e.target.value as SubStatus } : y) }))}>
                       {(Object.keys(SUB_LABEL) as SubStatus[]).map((k) =>
                         <option key={k} value={k}>{SUB_LABEL[k][lang]}</option>)}
                     </select>
-                    <button type="button" className="btn-ghost min-h-[48px] px-3 py-2 text-sm font-black"
+                    <button type="button" className="btn-ghost chip shrink-0 font-black"
                       onClick={() => setRenameAsk({ kind: "sub", topicId: t.id, subId: s.id, draft: s.name })}>
                       ✎ {L("Fix name", "Naam sudharo")}</button>
-                    <button type="button" className="btn-ghost min-h-[48px] px-3 py-2 text-sm"
+                    <button type="button" className="btn-ghost chip shrink-0 font-semibold text-red-700"
                       onClick={() => setDeleteAsk({ kind: "sub", topicId: t.id,
                         topicName: t.name, sub: s,
                         index: t.subs.findIndex((y) => y.id === s.id) })}>
                       {L("Remove", "Hatao")}</button>
+                    </div>
                     {deleteAsk?.kind === "sub" && deleteAsk.sub.id === s.id && (
                       <div role="alertdialog" className="w-full rounded-2xl border-2 border-red-500 bg-red-50 p-3">
                         <p className="font-black text-red-800">{L(
@@ -861,18 +877,18 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
                 ))}
               </div>
 
-              <div className="mt-3 flex flex-wrap gap-2">
-                <input className="input min-w-0 flex-1" value={draft.name}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input className="input min-w-0 flex-[1_1_150px]" value={draft.name}
                   placeholder={L("Sub-topic name", "Sub-topic ka naam")}
                   onChange={(e) => setSubDraft((d) => ({ ...d, [t.id]: { ...draft, name: e.target.value } }))}
                   onKeyDown={(e) => { if (e.key === "Enter") addSub(t.id); }} />
-                <select className="input w-auto" value={draft.status}
+                <select className="input input-compact max-w-[46%] shrink-0" value={draft.status}
                   aria-label={L("Sub-topic status", "Sub-topic ka status")}
                   onChange={(e) => setSubDraft((d) => ({ ...d, [t.id]: { ...draft, status: e.target.value as SubStatus } }))}>
                   {(Object.keys(SUB_LABEL) as SubStatus[]).map((k) =>
                     <option key={k} value={k}>{SUB_LABEL[k][lang]}</option>)}
                 </select>
-                <button type="button" className="btn-gold px-4 font-black" onClick={() => addSub(t.id)}>
+                <button type="button" className="btn-gold chip shrink-0 font-black" onClick={() => addSub(t.id)}>
                   + {L("Add sub-topic", "Sub-topic add karo")}</button>
               </div>
               </>)}

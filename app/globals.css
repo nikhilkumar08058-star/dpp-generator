@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* Brand palette lives in lib/theme.ts (poster navy + gold). */
-body { background: #F4F7FC; color: #12233F; @apply antialiased; }
+body { background: #F4F7FC; color: #12233F; @apply antialiased; overflow-x: clip; }
 /* Button dabane layak bade (Batch C, point 23): har button kam se
    kam 48px uncha — phone par ungli se aaram se dabega. */
 .btn { @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-gold; }
@@ -15,6 +15,19 @@ body { background: #F4F7FC; color: #12233F; @apply antialiased; }
 .card { @apply rounded-2xl border bg-white p-5 shadow-card; border-color: #DCE6F5; }
 .input { @apply min-h-[48px] w-full rounded-xl border px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-brand-bright; border-color: #C9D8F2; }
 .badge { @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+/* Chhote chip button (Manish photo 22 Dec raat): chapter card ke
+   status/Fix name/Remove button 48px wale bade button the, phone par
+   teen line gher kar sub-topic neeche dhakel dete the. Chip 40px ka
+   hai — ungli se dabega bhi, jagah bhi kam lega. Ye class .btn ke
+   baad hai isliye uski unchai/padding par yehi chalegi. */
+.chip { min-height: 40px; padding: 6px 10px; font-size: 13px; line-height: 1.2; border-radius: 9999px; }
+/* Chhota box/select (sub-topic status, topic status) — .input ka
+   poora-chauda 48px roop phone par poori line gher leta tha. */
+.input-compact { min-height: 40px; width: auto; padding: 6px 8px; font-size: 14px; }
+/* Teaching card phone par halka padding — andar ke naam/button ko
+   zyada jagah mile, naam akshar beech me na toote. */
+.card-tight { padding: 16px; }
+@media (min-width: 640px) { .card-tight { padding: 20px; } }
 .hero { background: linear-gradient(135deg, #06204E 0%, #0A2E6E 55%, #0B3D91 100%); }
 .logo-main { color: #fff; font-weight: 900; letter-spacing: .04em; line-height: 1; }
 .logo-sub { color: #FFD93D; font-weight: 700; letter-spacing: .55em; }
@@ -40,8 +53,14 @@ body { background: #F4F7FC; color: #12233F; @apply antialiased; }
 .nav-item { @apply flex items-center gap-3 rounded-xl px-4 py-3 font-semibold text-left w-full transition min-h-[48px]; }
 .nav-item:hover { background: #E8EFFA; }
 .nav-item.active { background: linear-gradient(135deg,#0B3D91,#0A2E6E); color:#fff; box-shadow: 0 6px 16px rgba(10,46,110,.25); }
-.bottom-nav { @apply fixed bottom-0 left-0 right-0 z-40 flex justify-around border-t bg-white/95 backdrop-blur px-1 py-1 lg:hidden; border-color:#DCE6F5; }
-.bottom-nav button { @apply flex flex-col items-center gap-0.5 rounded-xl px-2 py-2 text-[11px] font-semibold min-w-[56px] min-h-[52px] justify-center; }
+/* Neeche menu (Manish photo 22 Dec raat): 6 button min-w-[56px] ke
+   saath tang phone par jagah se bahar ja rahe the — Home aadha kata,
+   Teaching naam kata dikha. Ab har button barabar hissa lega
+   (flex-1, min-w-0), naam ek line me poora dikhega, aur phone ke
+   neeche wali safe jagah (gesture bar) ke upar menu rahega. */
+.bottom-nav { @apply fixed bottom-0 left-0 right-0 z-40 flex border-t bg-white/95 backdrop-blur px-1 pt-1 lg:hidden; border-color:#DCE6F5; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+.bottom-nav button { @apply flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-semibold leading-tight min-h-[52px]; }
+.bottom-nav button > span:last-child { max-width: 100%; white-space: nowrap; }
 .bottom-nav button.active { background:#0A2E6E; color:#FFD93D; }
 .stat-card { @apply card flex flex-col gap-1; }
 .progress-track { @apply h-3 w-full overflow-hidden rounded-full; background:#E8EFFA; }

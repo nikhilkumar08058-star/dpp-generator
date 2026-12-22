@@ -4013,7 +4013,7 @@ export default function Home() {
           Schedule/Results milte hi nahi the. Kaam ke 5 tab seedhe,
           baaki "More" dabane par upar khulenge. */}
       {showMoreMenu && (
-        <div className="fixed bottom-[84px] right-2 z-40 w-64 rounded-2xl border bg-white p-2 shadow-xl lg:hidden"
+        <div className="fixed bottom-[calc(68px+env(safe-area-inset-bottom))] right-2 z-40 w-64 rounded-2xl border bg-white p-2 shadow-xl lg:hidden"
           style={{ borderColor: "#DCE6F5" }} role="menu"
           aria-label={L("More pages", "Aur page")}>
           {visibleTabs
@@ -4037,8 +4037,8 @@ export default function Home() {
           .map((t) => (
           <button key={t.id} onClick={() => { setTab(t.id); setShowMoreMenu(false); }}
             className={tab === t.id || (t.id === "print" && tab === "download") ? "active" : ""}>
-            <span aria-hidden className="text-lg leading-none">{t.icon}</span>
-            {t.id === "print" ? "Preview" : t.label.split(" ")[0]}
+            <span aria-hidden className="text-base leading-none">{t.icon}</span>
+            <span>{t.id === "print" ? "Preview" : t.label.split(" ")[0]}</span>
           </button>
         ))}
         {visibleTabs.some((t) => ["schedule", "results"].includes(t.id)) && (
@@ -4046,8 +4046,8 @@ export default function Home() {
             aria-expanded={showMoreMenu}
             aria-label={L("More — Schedule and Results", "Aur — Schedule aur Results")}
             className={showMoreMenu || tab === "schedule" || tab === "results" ? "active" : ""}>
-            <span aria-hidden className="text-lg leading-none">⋯</span>
-            {L("More", "Aur")}
+            <span aria-hidden className="text-base leading-none">⋯</span>
+            <span>{L("More", "Aur")}</span>
           </button>
         )}
       </nav>}
