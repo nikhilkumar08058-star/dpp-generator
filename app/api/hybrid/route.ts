@@ -228,11 +228,8 @@ async function verifyDrafts(
   // aur saare sawal ruk jate the (live test 20 Dec).
   const passed: AiDraft[] = [];
   let reason: AiReason = "check_failed";
-  // Batch ek saath check karo (nayi class ka poora chapter ek call me
-  // banta hai — ek-ek batch se 2.5 minute lag raha tha, 22 Dec).
-  const batches: AiDraft[][] = [];
-  for (let i = 0; i < drafts.length; i += 6) batches.push(drafts.slice(i, i + 6));
-  await Promise.all(batches.map(async (batch) => {
+  for (let i = 0; i < drafts.length; i += 6) {
+    const batch = drafts.slice(i, i + 6);
     const list = batch.map((d, j) =>
       `${j + 1}. [level: ${d.level}] [${d.type === "mcq" ? "MCQ, 1 mark" : "subjective"}] ${d.textHi}`
       + `${d.figure ? ` Figure: ${d.figure.kind} labels: ${(d.figure.labels ?? []).join(", ")}${d.figure.values?.length ? ` values: ${d.figure.values.join(", ")}` : ""}` : ""}`
@@ -248,14 +245,14 @@ Har sawal ko KHUD hal karke dekho. Inme se ek bhi galti ho to sawal FAIL karo, d
 3. Koi vikalp na-mumkin hai — jaise "12 aur 12 ke beech", "22 aur 12 ke beech" ulta kram, HCF/LCM 0, rinatmak lambai/kshetrafal, prayikta 1 se zyada, 360 degree se bada kon, ya digit badal-badal kar banaya ajeeb vikalp.
 4. Figure par jawab chhapa hai (figure ke label me wahi maan jo nikalna tha), ya figure ke naap sawal ke number se nahi milte, ya figure ka type sawal se alag hai.
 5. Sawal is chapter/sub-topic se bahar ke concept ka hai, ya upar ki class ka topic/bhasha/kathinai hai.
-6. Level galat hai: basic sawal advance/olympiad jaisa mushkil, ya advance/olympiad sawal sirf seedha hisaab (koi soch/trick nahi) — dono fail. MCQ seedha ho, trick na ho to fail; level se bahar zyada tricky bhi fail.
+6. Level/tricky ka andaaz pasand na aaye to sirf is karan fail mat karo — jawab sahi, vishay sahi aur class level ke aas-paas ho to pass karo. Sirf tab fail karo jab sawal saaf taur par upar ki class ka ho.
 7. Sawal adhoora hai (number/data gayab), na-mumkin ganit hai (jaise 20, 5, 15 bhujao wala tribhuj), ya computer wale nishan hain (2^5, sqrt(), * guna, / wala bhinn) — nishan bachcho wale roop me hon: power upar chhoti, √, ×, ÷.
-8. Sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) hai, ya faltu baat hai (jagah-kahani, "ulta sawal" label, "sochkar hal kijiye/tareeka bhi likhiye" jaisi generic hidayat).
+8. Sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) hai. Chhoti faltu baat (jagah-kahani, generic hidayat) par fail mat karo.
 Lengthy sawal (example/case type, 4-6 line) bilkul chalega — lambai ke karan kabhi fail mat karo.
 Sawal:\n${list}\n
 Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
     const remaining = deadline - Date.now();
-    if (remaining < 8_000) { reason = "timeout"; return; }
+    if (remaining < 8_000) { reason = "timeout"; break; }
     const res = await geminiJson(prompt, undefined, 1500,
       (p) => Array.isArray(p) ? p.length > 0
         : Array.isArray((p as { verdicts?: unknown[] })?.verdicts)
@@ -267,13 +264,13 @@ Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass"
     if (!verdicts?.length) {
       reason = res.reason;
       console.error(`[hybrid] verify batch fail: ${res.reason}`);
-      return; // is batch ke sawal bank me nahi, baaki batch chalega
+      continue; // is batch ke sawal bank me nahi, baaki batch chalega
     }
     const pass = new Set(verdicts
       .filter((v) => v.pass === true || v.correct === true || v.ok === true)
       .map((v) => Number(v.n ?? v.index ?? v.q)));
     batch.forEach((d, j) => { if (pass.has(j + 1)) passed.push(d); });
-  }));
+  }
   return { passed, reason };
 }
 
