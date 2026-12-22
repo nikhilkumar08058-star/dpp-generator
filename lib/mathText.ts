@@ -20,7 +20,11 @@ const esc = (s: string) =>
  */
 export function cleanDecimalNumbers(s: string): string {
   return (s ?? "").replace(
-    /(?<![\d.])(?:-?\d+\.\d+|-?\.\d+)(?![\d.])/g,
+    // Vaakya wala bindu ("= 5.333. Where...") number ka hissa
+    // nahi hai — woh dashamlav bhi gol hoga. Date/version
+    // ("22.12.2026") phir bhi nahi chhuega, kyunki bindu ke
+    // baad ank hai (Batch B).
+    /(?<![\d.])(?:-?\d+\.\d+|-?\.\d+)(?!\d)(?!\.\d)/g,
     (m, offset: number, whole: string) => {
       // Pattern dashamlav (0.1010010001… / 1.41421356...) na chhuo.
       const after = whole.slice(offset + m.length, offset + m.length + 3);

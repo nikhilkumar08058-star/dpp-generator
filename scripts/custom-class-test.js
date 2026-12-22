@@ -30,7 +30,9 @@ assert.strictEqual(C.classDisplayName(10, C.loadCustomClasses()), 'Class 10');
 assert.strictEqual(C.createCustomClass('class 11'), null, 'duplicate roka');
 assert.strictEqual(C.createCustomClass('Class 10'), null, 'Class 10 dobara nahi');
 assert.strictEqual(C.createCustomClass(''), null, 'khaali naam nahi');
-const batch = C.createCustomClass('Olympiad Batch');
+// Batch B point 16: bina level chune class nahi banegi.
+assert.strictEqual(C.createCustomClass('Olympiad Batch'), null, 'bina level class nahi');
+const batch = C.createCustomClass('Olympiad Batch', 10);
 assert.ok(batch && batch.id !== c11.id, 'Olympiad Batch alag class');
 
 // 2. Teaching record class-wise alag + session reset nayi class par bhi.

@@ -142,7 +142,11 @@ export default function Home() {
       URL.revokeObjectURL(old);
   };
   const lastPlanRef = useRef<{ segments: PercentageSegment[]; total: number; mcq: number; subjective: number; testPlan?: TestMarksPlan; paperDate?: string; paperPages?: number } | null>(null);
-  const [revisionMix, setRevisionMix] = useState(true); // 24 current + 6 previous (of 30)
+  // Batch B point 9: pichle chapter ke revision sawal chup-chaap
+  // kabhi nahi ghusenge — Home one-tap me sirf wahi chapter jo
+  // teacher ne dabाया. Revision mix ka koi button hi nahi tha,
+  // phir bhi har DPP me 20% pichla chapter aa raha tha.
+  const [revisionMix] = useState(false);
   // Teacher controls (Talk Me demands): language, MCQ split, pages,
   // Test Paper, 50-50 mix, logo/watermark. Saved on this device.
   const [qLang, setQLang] = useState<"hi" | "en">("hi");
@@ -188,6 +192,14 @@ export default function Home() {
     ...customClasses.map((c) => ({ id: c.id, name: c.name })),
   ];
   const makeCustomClass = () => {
+    // Batch B point 16: level chune bina class nahi banegi — naam
+    // me class number ho (Class 11) to wahi level pakka hai.
+    if (!newClassBase && !baseClassOfCustomName(newClassName)) {
+      setNewClassError(L(
+        "First choose which class level this class is — then tap Make class. Without the level, questions can come at the wrong level.",
+        "Pehle chuno ki ye class kis class ke level ki hai — phir Class banao dabao. Level bina sawal galat level ke aa sakte hain."));
+      return;
+    }
     const err = customClassNameError(newClassName, customClasses);
     if (err) {
       setNewClassError(err === "empty"
@@ -1083,7 +1095,7 @@ export default function Home() {
     // so it applies only to whole-chapter DPPs.
     const completedOthers = completedSameClass.filter((id) => id !== effChapter);
     const use5050 = mix5050 && !weekly && !over && selTopic === "all" && completedOthers.length > 0;
-    const useRevisionMix = !use5050 && revisionMix && !weekly && (over ? true : dppType === "topic" && selTopic === "all") && previousChapters.length > 0;
+    const useRevisionMix = !use5050 && revisionMix && !weekly && !over && dppType === "topic" && selTopic === "all" && previousChapters.length > 0;
     const revisionCount = use5050 ? Math.floor(safeCount / 2)
       : useRevisionMix ? Math.round(safeCount * 0.2) : 0; // 6 of 30
     const mainCount = safeCount - revisionCount;
@@ -2129,8 +2141,10 @@ export default function Home() {
   // purane DPP record me chipki ginti (jaise 2) dobara nahi atkayegi
   // (Manish 20 Dec raat: 3 set kiya phir bhi 2 wala error aaya).
   const latestGetPages = (): number | undefined => {
+    // Batch B point 10: page ginti sirf isi baithak (session) ki —
+    // purani saved ginti agli baithak me wapas nahi aayegi.
     try {
-      const raw = localStorage.getItem("dpp-get-percentage-v7");
+      const raw = sessionStorage.getItem("dpp-session-paper-v1");
       const n = raw ? Number(JSON.parse(raw)?.paperPages) : NaN;
       return Number.isInteger(n) && n >= 1 && n <= 20 ? n : undefined;
     } catch { return undefined; }
@@ -2426,7 +2440,7 @@ export default function Home() {
           options={{ ...paperOptions, language: dpp.config.language ?? qLang,
             paperType: dpp.config.paperType ?? "dpp",
             testMarks: dpp.config.testMarks, testMinutes: dpp.config.testMinutes,
-            paperDate: dpp.config.paperDate, targetPages: undefined,
+            paperDate: dpp.config.paperDate, targetPages: dpp.config.targetPages,
             ...metaForDpp(dpp) }} />
       </>)}
       <div className="card space-y-2">
@@ -2737,7 +2751,7 @@ export default function Home() {
     { id: "bank", label: `${tr(lang, "bank")} (${state.bank.length})`, icon: "▤", who: ["teacher"] },
     { id: "schedule", label: tr(lang, "schedule"), icon: "◷", who: ["teacher"] },
     { id: "results", label: tr(lang, "results"), icon: "◔", who: ["student", "teacher"] },
-    { id: "print", label: tr(lang, "print"), icon: "⎙", who: ["teacher"] },
+    { id: "print", label: L("Preview / DPP PDF", "Preview / DPP PDF"), icon: "👁", who: ["teacher"] },
   ];
   const visibleTabs = tabs.filter((t) => t.who.includes(access));
   useEffect(() => {
@@ -3381,8 +3395,11 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "progress" && isTeacher && (
-        <section className="space-y-3">
+      {/* Batch B point 7: Teaching hamesha mounted rahega, dusre
+          tab par sirf chhupa rahega — chuni photo/PDF, note aur
+          chapter chunav tab badalne par gayab nahi hoga. */}
+      {isTeacher && (
+        <section className={tab === "progress" ? "space-y-3" : "hidden"}>
           <p className="text-sm text-slate-600">{L("Add your own topic and its sub-topics here, class by class. Only topics you add will show here.","Yahan apna topic aur uske sub-topic khud add karo, har class ke alag. Yahan sirf tumhare add kiye topic dikhenge.")}</p>
           <label className="font-semibold">{L("Class","Class")}
             <select className="input mt-1" value={progressClass} onChange={(e) => setTeacherClass(Number(e.target.value))}>
@@ -3630,7 +3647,7 @@ export default function Home() {
                       : L("Exact PDF page count will show as soon as the PDF is made.",
                           "PDF kitne page ka hoga, PDF bante hi saaf dikhega.")}
                 </p>
-                <PrintPaper title={printDpp.title} questions={restoreTestMarks(printQuestions, printDpp.config)} answerKey={showKey} options={{ ...paperOptions, language: printDpp.config.language ?? qLang, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: undefined, ...metaForDpp(printDpp) }} />
+                <PrintPaper title={printDpp.title} questions={restoreTestMarks(printQuestions, printDpp.config)} answerKey={showKey} options={{ ...paperOptions, language: printDpp.config.language ?? qLang, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: printDpp.config.targetPages, ...metaForDpp(printDpp) }} />
                 {!showKey && previewBlock(printDpp, printQuestions, false)}
               </>
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
@@ -3742,10 +3759,20 @@ export default function Home() {
           ? chapterById(selChapter)?.nameEn : "") ?? ""}
         level={difficultyPreset} />
       {/* Phone bottom navigation */}
+      {/* Phone neeche menu (Batch B point 8): Preview pakka dikhe —
+          pehle pehle 5 tab hi aate the, Preview (7va) phone par
+          milta hi nahi tha. Phone par kaam ke 5: Home, Teaching,
+          Get, Preview, Bank. */}
       {<nav className="bottom-nav" aria-label="Main">
-        {visibleTabs.slice(0, 5).map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "active" : ""}>
-            <span aria-hidden className="text-lg leading-none">{t.icon}</span>{t.label.split(" ")[0]}
+        {visibleTabs
+          .filter((t) => ["home", "progress", "builder", "print", "bank"].includes(t.id))
+          .sort((a, b) => ["home", "progress", "builder", "print", "bank"].indexOf(a.id)
+            - ["home", "progress", "builder", "print", "bank"].indexOf(b.id))
+          .map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)}
+            className={tab === t.id || (t.id === "print" && tab === "download") ? "active" : ""}>
+            <span aria-hidden className="text-lg leading-none">{t.icon}</span>
+            {t.id === "print" ? "Preview" : t.label.split(" ")[0]}
           </button>
         ))}
       </nav>}

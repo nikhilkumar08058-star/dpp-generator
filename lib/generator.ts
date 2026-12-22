@@ -13,6 +13,7 @@ import { THINKING_EXTRA_H } from "./thinking-extra-h";
 import { THINKING_EXTRA_I } from "./thinking-extra-i";
 import { CLASS_TEMPLATES, CLASS_MIX_TEMPLATES } from "./classes";
 import { CLASS10_MIX } from "./mixTemplates";
+import { CLASS10_SUB_TEMPLATES } from "./class10SubTemplates";
 import { applyFigureRule, isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
 import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText, englishFixApplies, isSubjectiveOnlyQuestion } from "./mcqOptions";
@@ -1847,6 +1848,7 @@ export function generateQuestions(args: {
       // RD sub-topic me badal kar eligibility check karo.
       const mappedTid = chapter.topicMap?.[tid] ?? tid;
       const topic = chapter.topics.find((t) => t.id === mappedTid);
+      if (/^rd10-/.test(tid) && !topic) return false;
       if (enrichmentTopicIds.has(tid)) {
         if (topicIds) return topicIds.includes(tid);
         return config.layer === "enrichment" && !!topic;
@@ -1861,9 +1863,12 @@ export function generateQuestions(args: {
       return topic.commonCore || !chapterHasCore;
     });
     const classTpls = eligible((CLASS_TEMPLATES[tplChapterId] ?? []) as Template[]);
+    // Class 10 ke kam sub-topic ke template (Batch B point 12):
+    // base aur think dono pool me, taaki har level par aayein.
+    const subTpls = eligible((CLASS10_SUB_TEMPLATES[tplChapterId] ?? []) as Template[]);
     pools.set(chapter.id, {
-      base: [...eligible(TEMPLATES[tplChapterId] ?? []), ...classTpls],
-      think: [...eligible(THINKING_TEMPLATES[tplChapterId] ?? []), ...classTpls],
+      base: [...eligible(TEMPLATES[tplChapterId] ?? []), ...classTpls, ...subTpls],
+      think: [...eligible(THINKING_TEMPLATES[tplChapterId] ?? []), ...classTpls, ...subTpls],
       // Mixing (Manish 21 Dec): lengthy + figure based sawal.
       mix: eligible([...(CLASS10_MIX[tplChapterId] ?? []),
         ...(CLASS_MIX_TEMPLATES[chapter.id] ?? [])] as Template[]),
@@ -2010,8 +2015,8 @@ export function generateQuestions(args: {
       const { base: basePool, think: thinkPool } = pools.get(chapter.id)!;
       // Thinking share scales with level: Basic mostly direct, Advance/
       // Olympiad mostly thinking-angle (user complaint: digit-change only).
-      const thinkShare = difficulty >= 5 ? 0.85 : difficulty === 4 ? 0.75
-        : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.12;
+      const thinkShare = difficulty >= 5 ? 0.9 : difficulty === 4 ? 0.8
+        : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.05;
       const candidates = (pool: Template[], levelBand = true) => {
         const aliveAll = pool.filter((t) => !slotDead.has(t));
         // Core seema poori ho chuke template pehle hi chhodo, taaki
@@ -2032,7 +2037,14 @@ export function generateQuestions(args: {
         if (levelBand && !bandRelaxed && chosen.length > 8) {
           const sorted = [...chosen].sort((x, y) =>
             templateLevelScore(x) - templateLevelScore(y));
-          const cut = Math.max(4, Math.floor(sorted.length * 0.6));
+          // Band sakht (Batch B point 14): Basic sabse halke
+          // 40%, Olympiad sabse bhaari 40% — farak asal dikhe.
+          // Pool chhota ho to band kam se kam 6 template rakhega,
+          // taaki sawal ginti na ghate.
+          const share = difficulty === 1 || difficulty === 5 ? 0.4
+            : difficulty === 2 || difficulty === 4 ? 0.55 : 0.6;
+          const cut = Math.min(sorted.length,
+            Math.max(6, Math.floor(sorted.length * share)));
           const band = difficulty <= 2 ? sorted.slice(0, cut)
             : difficulty >= 4 ? sorted.slice(sorted.length - cut)
             : sorted.slice(Math.floor(sorted.length * 0.2),
@@ -2051,7 +2063,12 @@ export function generateQuestions(args: {
       // ikatthe na hon.
       const slotsLeftNow = count - slotIdx;
       const needLengthy = lengthyMade < lengthyTarget;
-      const mixLengthy = freshMix.filter((t) => templateIsLengthy(t));
+      // Lengthy hisaab sirf mix pool se nahi — base/think ke
+      // lambe shabdik template bhi gine jayein, warna naye
+      // chhote template pool me bharne par lengthy hisaab
+      // adhoora reh jata tha (Batch B).
+      const mixLengthy = [...new Set([...freshMix, ...freshThink, ...freshBase])]
+        .filter((t) => templateIsLengthy(t));
       let tpl: Template;
       const sweepPool = [...new Set([...freshThink, ...freshBase, ...freshMix])];
       if (slotAttempts > 80 && sweepPool.length)
@@ -2194,8 +2211,8 @@ export function generateQuestions(args: {
         isMcq = false;
       }
       const mcqOptions = isMcq ? shuffle(r, [draft.answer,
-        ...(numMatch ? makeNumericDistractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
-          : makeAnswerDistractors(draft.answer))]) : undefined;
+        ...(numMatch ? makeNumericDistractors(Number(numMatch[1]), Math.floor(r() * 1000)).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
+          : makeAnswerDistractors(draft.answer, Math.floor(r() * 1000)))]) : undefined;
       const mcqOptionsEn = isMcq && englishFixApplies(config.classNo)
         ? englishOptions({ options: mcqOptions }) : null;
       if (isMcq && config.language === "en" && englishFixApplies(config.classNo)
@@ -2322,10 +2339,18 @@ function templateLevelScore(tpl: Template): number {
   let hit = templateScoreCache.get(tpl);
   if (hit === undefined) {
     const d = tpl(rng(999), 4);
+    // Level ka asal farak (Batch B point 14): soch wala angle
+    // (galti/kathan/anumaan/tulna/ulta/kyon), do-hissa sawal aur
+    // lambe hal ko bhaari gino, taaki Basic me seedha halka sawal
+    // aur Olympiad me sach me soch wala sawal pehle aaye.
+    const thinkAngle = /गलती पकड़|कथन की जाँच|अनुमान|कौन-सा मान बड़ा|उल्टा|सिद्ध|क्यों|दो विद्यार्थियों/.test(d.textHi);
+    const twoPart = (d.textHi.match(/\?/g) ?? []).length > 1
+      || /और [^।?]{0,40}भी (बताइए|निकालिए)/.test(d.textHi);
     hit = d.textHi.length / 55
       + d.solutionHi.split(/[।\n]/).filter((x) => x.trim()).length * 0.7
       + (d.figure ? 1.5 : 0)
-      + (/गलती पकड़|कथन|क्यों|उल्टा|सिद्ध|अनुमान/.test(d.textHi) ? 2 : 0)
+      + (thinkAngle ? 3 : 0)
+      + (twoPart ? 1.5 : 0)
       + Math.max(0, (d.textHi.match(/\?/g) ?? []).length - 1) * 1.2;
     templateScoreCache.set(tpl, hit);
   }

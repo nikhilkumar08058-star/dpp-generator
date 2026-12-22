@@ -107,6 +107,10 @@ export function createCustomClass(name: string, baseClass?: number): CustomClass
   if (customClassNameError(name, store.classes)) return null;
   const base = Number.isInteger(baseClass) && (baseClass as number) >= 3
     && (baseClass as number) <= 12 ? baseClass : baseClassOfCustomName(name);
+  // Batch B point 16: nayi class bina level chune nahi banegi.
+  // Level ya to teacher chune, ya naam me saaf class number ho
+  // (Class 11 / MJ 09) — warna sawal galat level ke ban sakte hain.
+  if (!base) return null;
   const created: CustomClass = { id: store.nextId, name: cleanName(name),
     createdAt: new Date().toISOString(), ...(base ? { baseClass: base } : {}) };
   saveStore({ nextId: store.nextId + 1, classes: [...store.classes, created] });

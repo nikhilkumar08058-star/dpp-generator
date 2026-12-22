@@ -1,6 +1,6 @@
 import type { Chapter, Difficulty } from "./types";
 import { skillMixTemplates, allowedSolids, type MixTemplate } from "./mixTemplates";
-import { deepSkillTemplates } from "./deepTemplates";
+import { deepSkillTemplates, patternSkillTemplates } from "./deepTemplates";
 // Class 3-9 NCERT Maths: real main chapters, computed-answer templates.
 export interface ClassDraft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string }
 type R = () => number; export type ClassTemplate = (r: R, d: Difficulty) => ClassDraft;
@@ -216,6 +216,15 @@ function solidExtra4Templates(kind: string, topicId: string): ClassTemplate[] {
 
 function skillTemplates(skill: string, topicId: string, cls: number,
   chapterName = "", subName = ""): ClassTemplate[] {
+  // Sub-topic bandish (Batch B point 13): sub-topic ke naam se
+  // pakka skill — Patterns wale sub-topic me sirf pattern sawal,
+  // Symmetry/Reflection wale me sirf symmetry sawal, chapter ka
+  // aam skill dusre sub-topic me nahi ghusega.
+  if (/pattern/i.test(subName)) skill = "pattern";
+  else if (/symmetr|reflection/i.test(subName)) skill = "symmetry";
+  if (skill === "pattern")
+    return [...patternSkillTemplates(topicId, cls),
+      ...deepSkillTemplates(skill, topicId, cls)] as ClassTemplate[];
   const m = cls <= 5 ? 1 : cls <= 7 ? 2 : 3; // size scale by class
   const T: Record<string, ClassTemplate[]> = {
     place: [
@@ -651,7 +660,9 @@ function skillTemplates(skill: string, topicId: string, cls: number,
       });
     }
   }
-  const base = T[skill] ?? T.addsub;
+  // Anjaan skill par jod-ghataav ke sawal chup-chaap nahi —
+  // bandish tooti to sawal kam imaandari se, galat sawal nahi.
+  const base = T[skill] ?? [];
   // Jagah-kahani aur generic hidayat chipkana band (Manish 21 Dec):
   // woh pattern change nahi hai, sawal bhatakta hai. Sawal saaf,
   // book jaisa — asli pattern/angle template ke andar hi hoga.
@@ -666,13 +677,25 @@ const RAW: Record<number, [string,string,string][]> = {"3": [["Numbers up to 100
 // sawal book se copy nahi, apne templates usi sub-topic/level par.
 const RD_RAW: Record<number, [string,string,string][]> = {"6": [["Knowing Our Numbers", "place", "Indian and International Number System|Place Value and Face Value|Comparison and Ordering|Estimation and Roman Numerals"], ["Playing with Numbers", "factor", "Factors and Multiples|Prime and Composite Numbers|Divisibility Rules|HCF and LCM"], ["Whole Numbers", "addsub", "Successor and Predecessor|Number Line|Properties of Whole Numbers|Patterns in Whole Numbers"], ["Operations on Whole Numbers", "muldiv", "Addition and Subtraction|Multiplication and Division|BODMAS|Word Problems"], ["Negative Numbers and Integers", "integer", "Integers on Number Line|Ordering of Integers|Addition of Integers|Subtraction of Integers"], ["Fractions", "frac", "Types of Fractions|Equivalent Fractions|Comparison of Fractions|Addition and Subtraction of Fractions"], ["Decimals", "decimal", "Decimal Place Value|Comparison of Decimals|Addition and Subtraction of Decimals|Multiplication and Division of Decimals"], ["Introduction to Algebra", "algebra", "Variables and Constants|Algebraic Expressions|Equations|Use of Variables in Rules"], ["Ratio, Proportion and Unitary Method", "ratio", "Ratio|Proportion|Unitary Method|Word Problems"], ["Basic Geometrical Concepts", "shape", "Point, Line and Line Segment|Ray and Intersecting Lines|Parallel Lines|Curves and Polygons"], ["Angles", "angle", "Types of Angles|Measuring Angles|Complementary and Supplementary Angles|Angles on a Straight Line"], ["Triangles", "triangle", "Types of Triangles|Angle Sum Property|Exterior Angle|Sides and Angles Relation"], ["Quadrilaterals", "angle", "Types of Quadrilaterals|Properties of Parallelogram|Rectangle, Square and Rhombus|Trapezium and Kite"], ["Circles", "circle", "Centre, Radius and Diameter|Chord and Arc|Sector and Segment|Circumference"], ["Pair of Lines and Transversal", "angle", "Parallel Lines and Transversal|Corresponding Angles|Alternate Angles|Interior Angles"], ["Understanding Three Dimensional Shapes", "solid", "Cube and Cuboid|Cylinder, Cone and Sphere|Prism and Pyramid|Faces, Edges and Vertices"], ["Symmetry", "symmetry", "Line Symmetry|Symmetry in Shapes|Reflection|Multiple Lines of Symmetry"], ["Basic Geometrical Tools", "shape", "Ruler and Compass|Set Squares|Protractor|Divider"], ["Geometrical Constructions", "angle", "Construction of Line Segments|Construction of Angles|Perpendicular Lines|Angle Bisector"], ["Mensuration", "area", "Perimeter of Shapes|Area of Rectangle and Square|Area by Counting Squares|Word Problems"], ["Data Handling – I (Presentation of Data)", "data", "Collection of Data|Organisation of Data|Frequency Table|Tally Marks"], ["Data Handling – II (Pictographs)", "data", "Reading Pictographs|Drawing Pictographs|Interpretation|Word Problems"], ["Data Handling – III (Bar Graphs)", "graph", "Reading Bar Graphs|Drawing Bar Graphs|Interpretation|Comparison of Data"]], "7": [["Integers", "integer", "Addition of Integers|Subtraction of Integers|Multiplication of Integers|Division of Integers"], ["Fractions", "frac", "Types of Fractions|Multiplication of Fractions|Division of Fractions|Word Problems"], ["Decimals", "decimal", "Multiplication of Decimals|Division of Decimals|Decimal Word Problems|Estimation"], ["Rational Numbers", "rational", "Rational Numbers on Number Line|Equivalent Rational Numbers|Comparison|Standard Form"], ["Operations on Rational Numbers", "rational", "Addition and Subtraction|Multiplication|Division|Word Problems"], ["Exponents", "power", "Exponents and Powers|Laws of Exponents|Standard Form|Large Numbers"], ["Algebraic Expressions", "algebra", "Terms and Coefficients|Like and Unlike Terms|Addition and Subtraction|Value of Expression"], ["Linear Equations in One Variable", "equation", "Solving Equations|Transposition Method|Word Problems|Checking Solution"], ["Ratio and Proportion", "ratio", "Ratio in Simplest Form|Proportion|Comparison of Ratios|Word Problems"], ["Unitary Method", "ratio", "Direct Unitary Method|Inverse Situations|Time and Work Type Problems|Word Problems"], ["Percentage", "percent", "Percentage of a Quantity|Converting Fractions and Decimals|Increase and Decrease|Word Problems"], ["Profit and Loss", "percent", "Cost Price and Selling Price|Profit Percent|Loss Percent|Word Problems"], ["Simple Interest", "interest", "Simple Interest Formula|Amount|Finding Principal, Rate and Time|Word Problems"], ["Lines and Angles", "angle", "Complementary and Supplementary Angles|Angles on a Straight Line|Vertically Opposite Angles|Parallel Lines and Transversal"], ["Properties of Triangles", "triangle", "Angle Sum Property|Exterior Angle Property|Pythagoras Theorem|Median and Altitude"], ["Congruence", "triangle", "Congruent Figures|SSS and SAS Criteria|ASA and RHS Criteria|Word Problems"], ["Constructions", "angle", "Construction of Angles|Triangles with SSS|Triangles with SAS|Right Triangles"], ["Symmetry", "symmetry", "Line Symmetry|Rotational Symmetry|Symmetry in Shapes|Reflection"], ["Visualising Solid Shapes", "solid", "Faces, Edges and Vertices|Nets of Solids|Drawing Solids|Cross-Sections"], ["Mensuration – I", "area", "Perimeter and Area|Area of Parallelogram|Area of Triangle|Area of Circle"], ["Mensuration – II", "area", "Area of Trapezium|Area of Quadrilateral|Circumference of Circle|Word Problems"], ["Data Handling – I (Collection and Organisation of Data)", "data", "Collection of Data|Organisation of Data|Frequency Distribution|Tally Marks"], ["Data Handling – II (Central Values)", "data", "Mean|Median|Mode|Range"], ["Data Handling – III (Construction of Bar Graphs)", "graph", "Reading Bar Graphs|Drawing Bar Graphs|Double Bar Graphs|Interpretation"], ["Data Handling – IV (Probability)", "prob", "Chance and Probability|Equally Likely Outcomes|Probability of an Event|Word Problems"]], "8": [["Rational Numbers", "rational", "Properties of Rational Numbers|Rational Numbers on Number Line|Between Two Rational Numbers|Word Problems"], ["Powers", "power", "Laws of Exponents|Negative Exponents|Standard Form|Scientific Notation"], ["Squares and Square Roots", "square", "Square Numbers|Properties of Squares|Square Root by Prime Factorisation|Square Root by Division Method"], ["Cubes and Cube Roots", "cube", "Cube Numbers|Properties of Cubes|Cube Root by Prime Factorisation|Estimation"], ["Playing with Numbers", "factor", "Divisibility Rules|Numbers in General Form|Games with Numbers|Letters for Digits"], ["Algebraic Expressions and Identities", "algebra", "Addition and Subtraction|Multiplication of Expressions|Standard Identities|Application of Identities"], ["Factorisations", "algebra", "Factorisation by Common Factors|Factorisation by Regrouping|Factorisation Using Identities|Factorisation of Quadratic Expressions"], ["Division of Algebraic Expressions", "algebra", "Division of Monomials|Division of Polynomial by Monomial|Division of Polynomial by Polynomial|Word Problems"], ["Linear Equations in One Variable", "equation", "Solving Linear Equations|Equations Reducible to Linear Form|Word Problems|Age and Number Problems"], ["Direct and Inverse Variations", "ratio", "Direct Variation|Inverse Variation|Time and Work|Word Problems"], ["Time and Work", "ratio", "Work Done in One Day|Combined Work|Pipes and Cisterns Type|Word Problems"], ["Percentage", "percent", "Percentage Increase and Decrease|Finding Original Value|Word Problems|Applications"], ["Profit, Loss, Discount and Value Added Tax (VAT)", "percent", "Profit and Loss Percent|Discount|Marked Price|VAT and GST Type Problems"], ["Compound Interest", "interest", "Compound Interest Formula|Amount Year by Year|Rate Compounded Half-Yearly|Word Problems"], ["Understanding Shapes – I (Polygons)", "angle", "Polygon Types|Interior Angle Sum|Exterior Angle Sum|Regular Polygons"], ["Understanding Shapes – II (Quadrilaterals)", "angle", "Angle Sum of Quadrilateral|Parallelogram Properties|Diagonals|Word Problems"], ["Understanding Shapes – III (Special Types of Quadrilaterals)", "angle", "Rhombus|Rectangle and Square|Kite and Trapezium|Isosceles Trapezium"], ["Practical Geometry (Constructions)", "angle", "Constructing Quadrilaterals|Four Sides and Diagonal|Three Sides and Two Angles|Special Quadrilaterals"], ["Visualising Shapes", "solid", "3D Shapes|Views of Solids|Nets|Euler's Formula"], ["Mensuration – I (Area of a Trapezium and a Polygon)", "area", "Area of Trapezium|Area of General Quadrilateral|Area of Polygon|Word Problems"], ["Mensuration – II (Volumes and Surface Areas of a Cuboid and a Cube)", "solid", "Surface Area of Cuboid and Cube|Volume of Cuboid and Cube|Word Problems|Capacity"], ["Mensuration – III (Surface Area and Volume of a Right Circular Cylinder)", "solid", "Curved Surface Area of Cylinder|Total Surface Area|Volume of Cylinder|Word Problems"], ["Data Handling – I (Classification and Tabulation of Data)", "data", "Raw and Grouped Data|Frequency Distribution|Class Intervals|Tally Marks"], ["Data Handling – II (Graphical Representation of Data as Histograms)", "graph", "Histograms|Reading Histograms|Drawing Histograms|Interpretation"], ["Data Handling – III (Pictorial Representation of Data as Pie Charts or Circle Graphs)", "data", "Pie Charts|Central Angles|Drawing Pie Charts|Interpretation"], ["Data Handling – IV (Probability)", "prob", "Probability of an Event|Equally Likely Outcomes|Cards and Dice|Word Problems"], ["Introduction to Graphs", "graph", "Cartesian Plane|Plotting Points|Line Graphs|Applications of Graphs"]], "9": [["Number System", "rational", "Rational and Irrational Numbers|Real Numbers on Number Line|Decimal Expansions|Representing Real Numbers"], ["Exponents of Real Numbers", "power", "Laws of Exponents|Integral Exponents|Rational Exponents|Simplification"], ["Rationalisation", "rational", "Rationalising the Denominator|Conjugate|Simplifying Surds|Word Problems"], ["Algebraic Identities", "algebra", "Standard Identities|Cubic Identities|Factorisation Using Identities|Application"], ["Factorisation of Algebraic Expressions", "algebra", "Common Factors|Regrouping|Difference of Squares|Quadratic Expressions"], ["Factorisation of Polynomials", "algebra", "Factor Theorem|Remainder Theorem|Factorising Cubic Polynomials|Roots and Factors"], ["Introduction to Euclid's Geometry", "angle", "Euclid's Definitions|Axioms and Postulates|Equivalent Versions of Fifth Postulate|Theorems"], ["Lines and Angles", "angle", "Angles on a Straight Line|Parallel Lines and Transversal|Angle Sum of Triangle|Exterior Angle"], ["Triangle and Its Angles", "triangle", "Angle Sum Property|Exterior Angle Theorem|Inequalities in Triangle|Word Problems"], ["Congruent Triangles", "triangle", "SAS Congruence|ASA Congruence|SSS Congruence|RHS Congruence"], ["Coordinate Geometry", "coord", "Cartesian Plane|Coordinates of a Point|Quadrants|Plotting Points"], ["Heron's Formula", "area", "Area by Heron's Formula|Equilateral Triangle Area|Quadrilateral Area|Word Problems"], ["Linear Equations in Two Variables", "equation", "Solution of Linear Equation|Graph of Linear Equation|Parallel to Axes|Word Problems"], ["Quadrilaterals", "angle", "Angle Sum Property|Parallelogram Properties|Mid-Point Theorem|Intercept Theorem"], ["Area of Parallelograms and Triangles", "area", "Figures on Same Base|Area of Parallelogram|Area of Triangle|Median Divides Triangle"], ["Circles", "circle", "Chord Properties|Angle Subtended by Arc|Cyclic Quadrilaterals|Equal Chords"], ["Constructions", "angle", "Basic Constructions|Construction of Triangles|Angle Bisector|Perpendicular Bisector"], ["Surface Area and Volume of a Cuboid and Cube", "solid", "Surface Area of Cuboid|Surface Area of Cube|Volume|Word Problems"], ["Surface Area and Volume of a Right Circular Cylinder", "solid", "Curved Surface Area|Total Surface Area|Volume of Cylinder|Hollow Cylinder"], ["Surface Area and Volume of a Right Circular Cone", "solid", "Slant Height|Curved Surface Area of Cone|Volume of Cone|Word Problems"], ["Surface Area and Volume of a Sphere", "solid", "Surface Area of Sphere|Volume of Sphere|Hemisphere|Word Problems"], ["Tabular Representation of Statistical Data", "data", "Frequency Distribution|Class Intervals|Cumulative Frequency|Tally Marks"], ["Graphical Representation of Statistical Data", "graph", "Bar Graphs|Histograms|Frequency Polygons|Interpretation"], ["Measures of Central Tendency", "data", "Mean|Median|Mode|Range"], ["Probability", "prob", "Empirical Probability|Trials and Outcomes|Probability of an Event|Word Problems"]]};
 
+// "X and Patterns" chapter ke do alag sub-topic (Batch B point
+// 13): Patterns chune to Symmetry/Shape ke sawal na aayein, aur
+// ulta bhi. Pehle ek hi main topic tha, isliye Patterns chunne
+// par bhi symmetry ke sawal aa jate the.
+const PATTERN_CHAPTER_SUBS: Record<string, [string, string]> = {
+  "Shapes and Patterns": ["Shapes", "Patterns"],
+  "Symmetry and Patterns": ["Symmetry", "Patterns"],
+};
 export const CLASS_CHAPTERS: Chapter[] = [
   ...Object.entries(RAW).flatMap(([cls, list]) =>
     list.map(([nameEn, nameHi], i) => {
       const id = `c${cls}-${String(i + 1).padStart(2, "0")}`;
+      const subs = PATTERN_CHAPTER_SUBS[nameEn];
       return { id, classNo: Number(cls), biharNo: i + 1, ncertNo: i + 1, nameHi, nameEn,
         unit: `Class ${cls} Maths`, unitMarks: 0, source: "NCERT" as const,
-        topics: [{ id: `${id}-main`, nameHi, nameEn, layer: "ncert" as const, commonCore: true }] };
+        topics: subs
+          ? subs.map((sub, j) => ({ id: `${id}-t${j + 1}`, nameHi: sub,
+              nameEn: sub, layer: "ncert" as const, commonCore: true }))
+          : [{ id: `${id}-main`, nameHi, nameEn, layer: "ncert" as const, commonCore: true }] };
     })),
   ...Object.entries(RD_RAW).flatMap(([cls, list]) =>
     list.map(([nameEn, , subs], i) => {
@@ -689,7 +712,12 @@ export const CLASS_TEMPLATES: Record<string, ClassTemplate[]> = {};
 for (const [cls, list] of Object.entries(RAW)) {
   list.forEach(([nameEn, , skill], i) => {
     const id = `c${cls}-${String(i + 1).padStart(2, "0")}`;
-    CLASS_TEMPLATES[id] = skillTemplates(skill, `${id}-main`, Number(cls), nameEn);
+    const subs = PATTERN_CHAPTER_SUBS[nameEn];
+    CLASS_TEMPLATES[id] = subs
+      ? subs.flatMap((sub, j) => skillTemplates(
+          sub === "Patterns" ? "pattern" : skill,
+          `${id}-t${j + 1}`, Number(cls), nameEn, sub))
+      : skillTemplates(skill, `${id}-main`, Number(cls), nameEn);
   });
 }
 // RD Sharma: har sub-topic ke apne templates (usi skill/level par), taaki
@@ -708,7 +736,12 @@ export const CLASS_MIX_TEMPLATES: Record<string, MixTemplate[]> = {};
 for (const [cls, list] of Object.entries(RAW)) {
   list.forEach(([nameEn, , skill], i) => {
     const id = `c${cls}-${String(i + 1).padStart(2, "0")}`;
-    CLASS_MIX_TEMPLATES[id] = skillMixTemplates(skill, `${id}-main`, Number(cls), nameEn);
+    const subs = PATTERN_CHAPTER_SUBS[nameEn];
+    CLASS_MIX_TEMPLATES[id] = subs
+      ? subs.flatMap((sub, j) => skillMixTemplates(
+          sub === "Patterns" ? "pattern" : skill,
+          `${id}-t${j + 1}`, Number(cls), nameEn, sub))
+      : skillMixTemplates(skill, `${id}-main`, Number(cls), nameEn);
   });
 }
 for (const [cls, list] of Object.entries(RD_RAW)) {

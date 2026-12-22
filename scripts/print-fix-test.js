@@ -53,8 +53,12 @@ assert.ok(!src.includes('font-weight:900') && !src.includes('#dde6f2'),
   'mota/bhaari watermark reh gaya');
 const pp = fs.readFileSync(path.join(__dirname, '..', 'components', 'PrintPaper.tsx'), 'utf8');
 assert.ok(pp.includes('WATERMARK_STYLE'), 'preview watermark wahi halka roop nahi');
-assert.ok(pp.includes('PAPER_MARGINS.top') && pp.includes('PAPER_MARGINS.bottom'),
+// Preview A4 sheet par hai (Batch B point 15): margin PAGE_SIZE
+// se aata hai, jo pdf.ts ke PAD_TOP/PAD_BOTTOM (20px) se banta hai.
+assert.ok(pp.includes('PAGE_SIZE.padTop') && pp.includes('PAGE_SIZE.padBottom'),
   'preview margin PDF jaisa minimum nahi');
+assert.ok(src.includes('padTop: PAD_TOP') && src.includes('padBottom: PAD_BOTTOM'),
+  'PAGE_SIZE margin PDF wala nahi');
 assert.ok(!src.includes('rgba(30,64,120,0.055)'), 'ghis wala watermark rang reh gaya');
 
 console.log('print-fix-test: sab pass');

@@ -24,8 +24,10 @@ assert.strictEqual(C.createCustomClass('MJ 09').baseClass, 9);
 assert.strictEqual(C.createCustomClass('Class 8 Evening').baseClass, 8);
 assert.strictEqual(C.createCustomClass('Class 11').baseClass, 11);
 // Purani class ka level baad me set.
-const ol = C.createCustomClass('Olympiad Batch');
-assert.strictEqual(C.baseClassOfCustom(ol), undefined);
+// Batch B point 16: bina level chune nayi class nahi banegi.
+assert.strictEqual(C.createCustomClass('Olympiad Batch'), null);
+const ol = C.createCustomClass('Olympiad Batch', 9);
+assert.strictEqual(C.baseClassOfCustom(ol), 9);
 C.setCustomClassBase(ol.id, 10);
 assert.strictEqual(C.baseClassOfCustom(C.loadCustomClasses().find(c => c.id === ol.id)), 10);
 

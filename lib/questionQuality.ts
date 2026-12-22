@@ -33,7 +33,7 @@ export function incompleteProblem(text: string, figure?: FigureSpec): string | n
   if (/(त्रिज्या|व्यास|लंबाई|चौड़ाई|ऊँचाई|भुजा|परिमाप|क्षेत्रफल|आयतन)\s+(सेमी|मीटर|किमी|मिमी|वर्ग सेमी|घन सेमी)/.test(t))
     return "naap ka number gayab hai";
   if (/(सेमी|मीटर|किमी|मिमी|किग्रा|ग्राम|लीटर)\s+(है|हैं|थी|था)/.test(t)
-    && !/\d\s*(सेमी|मीटर|किमी|मिमी|किग्रा|ग्राम|लीटर)/.test(t))
+    && !/\d\s*(वर्ग\s*|घन\s*)?(सेमी|मीटर|किमी|मिमी|किग्रा|ग्राम|लीटर)/.test(t))
     return "naap ka number gayab hai";
   // "आकृति में" bola par figure hi nahi — data gayab.
   if (/(आकृति|चित्र|figure|diagram)\s*(में|देख|से)/i.test(t) && !figure
@@ -206,8 +206,10 @@ export function impossibleProblem(text: string, answer: string): string | null {
       return "tribhuj ke konon ka yog na-mumkin hai";
     if (angles.some((v) => v <= 0 || v >= 180)) return "tribhuj ka kon na-mumkin hai";
   }
-  // Prayikta 0 se 1 ke beech hi hoti hai.
-  if (/प्रायिकता|probability/i.test(t)) {
+  // Prayikta 0 se 1 ke beech hi hoti hai. "Prayikta ka 52 guna"
+  // wala sawal isse bahar hai — wahan jawab guna hokar 1 se bada
+  // hona hi sahi hai (Batch B point 12).
+  if (/प्रायिकता|probability/i.test(t) && !/गुना|times/i.test(t)) {
     const f = a.match(/^(-?\d+)\s*\/\s*(\d+)$/);
     if (f && (Number(f[1]) < 0 || Number(f[1]) > Number(f[2])))
       return "prayikta 1 se zyada na-mumkin hai";

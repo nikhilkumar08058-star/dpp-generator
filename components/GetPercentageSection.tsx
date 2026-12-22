@@ -41,6 +41,11 @@ const PLAN_KEY = "dpp-get-percentage-v7";
 // Teacher ka usi session me bhara hua refresh par na ude, isliye sirf
 // sessionStorage me — tab band karke nayi baithak = box khaali.
 const SESSION_MARKS_KEY = "dpp-session-test-marks-v1";
+// Batch B point 10: date/page ginti bhi khaali-box niyam par —
+// purani saved date/page agli baithak me wapas nahi aayegi, box
+// khaali khulega. Isi baithak me bhara hua refresh/tab par na
+// ude, isliye sirf sessionStorage me.
+const SESSION_PAPER_KEY = "dpp-session-paper-v1";
 const OLD_PLAN_KEYS = ["dpp-get-percentage-v1", "dpp-get-percentage-v2", "dpp-get-percentage-v3", "dpp-get-percentage-v4", "dpp-get-percentage-v5", "dpp-get-percentage-v6"];
 const EMPTY_ENTRY: Entry = { pct: null, basic: null, moderate: null, advance: null, olympiad: null };
 const LEVEL_LABEL: Record<LevelKey, string> = {
@@ -117,10 +122,10 @@ export function GetPercentageSection(props: {
       if (raw) { const x = JSON.parse(raw);
         if (x && typeof x === "object") { setPlan(x.byClass ?? {});
           if (x.split) setSplit({ mcq: x.split.mcq ?? null, subjective: x.split.subjective ?? null });
-          // x.marks/x.minutes purani saved setting se NAHI lagenge —
-          // marks/time box khaali khulenge (neeche sirf isi session ka).
-          if (typeof x.paperDate === "string") setPaperDate(x.paperDate);
-          if (x.paperPages != null) setPaperPages(x.paperPages); } }
+          // x.marks/x.minutes/x.paperDate/x.paperPages purani saved
+          // setting se NAHI lagenge — box khaali khulenge (Batch B
+          // point 10; neeche sirf isi session ka bhara hua aayega).
+          } }
     } catch { /* khaali shuru */ }
     try {
       const rawSession = sessionStorage.getItem(SESSION_MARKS_KEY);
@@ -129,17 +134,27 @@ export function GetPercentageSection(props: {
         if (x?.marks) setMarks({ two: num(x.marks.two), three: num(x.marks.three), five: num(x.marks.five) });
         setMinutes(num(x?.minutes)); }
     } catch { /* session record na mile to marks/time khaali hi khulenge */ }
+    try {
+      const rawPaper = sessionStorage.getItem(SESSION_PAPER_KEY);
+      if (rawPaper) { const x = JSON.parse(rawPaper);
+        if (typeof x?.paperDate === "string") setPaperDate(x.paperDate);
+        if (Number.isInteger(x?.paperPages) && x.paperPages >= 1 && x.paperPages <= 20)
+          setPaperPages(x.paperPages); }
+    } catch { /* session record na mile to date/page khaali hi khulenge */ }
     setLoaded(true);
   }, []);
   useEffect(() => {
     if (!loaded) return;
     try {
       sessionStorage.setItem(SESSION_MARKS_KEY, JSON.stringify({ marks, minutes }));
+      sessionStorage.setItem(SESSION_PAPER_KEY,
+        JSON.stringify({ paperDate, paperPages }));
     } catch { /* session save na ho to bhi paper chalega */ }
-    // marks/minutes local saved plan me NAHI jayenge, warna agli baithak
-    // me purane bhare hue khud lag jayenge (khaali-box niyam).
+    // marks/minutes/date/page local saved plan me NAHI jayenge, warna
+    // agli baithak me purane bhare hue khud lag jayenge (khaali-box
+    // niyam, Batch B point 10). Purana record bhi isi save se saaf.
     const ok = safeSetItem(localStorage, PLAN_KEY,
-      JSON.stringify({ byClass: plan, split, paperDate, paperPages }));
+      JSON.stringify({ byClass: plan, split }));
     setSaveError(ok ? "" : L(
       "Your filled percentage could not be saved on this device (storage may be full). It will work now, but may not stay after refresh. Download data backup from the top and free some space.",
       "Bhara hua percentage is device par save nahi ho paya (jagah bhari ho sakti hai). Abhi chalega, par refresh ke baad nahi bachega. Upar se Data download karke backup rakho aur kuch jagah khaali karo."));

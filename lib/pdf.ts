@@ -71,6 +71,72 @@ export const PAPER_MARGINS = {
   contentLimit: PAGE_CONTENT_LIMIT,
 } as const;
 
+// A4 sheet ka poora naap — Preview bhi yahi sheet dikhata hai.
+export const PAGE_SIZE = {
+  w: PAGE_W, h: PAGE_H, pad: PAD, padTop: PAD_TOP,
+  padBottom: PAD_BOTTOM, footerBottom: FOOTER_BOTTOM,
+  footerSpace: FOOTER_SPACE, contentLimit: PAGE_CONTENT_LIMIT,
+} as const;
+
+export interface PaperLayout {
+  font: number; lh: number; gap: number; headerScale: number;
+}
+export const DEFAULT_LAYOUT: PaperLayout =
+  { font: 17, lh: 1.65, gap: 18, headerScale: 1 };
+
+/** Header + sawal unchaiyon se page baanto (PDF aur Preview ek). */
+export function paginateHeights(
+  headerH: number, qHeights: number[], limit = PAGE_CONTENT_LIMIT,
+): number[][] {
+  const pages: number[][] = [];
+  let current: number[] = [];
+  let used = headerH; // pehla page header ke saath
+  qHeights.forEach((h, i) => {
+    if (current.length && used + h > limit) {
+      pages.push(current);
+      current = [];
+      used = 0;
+    }
+    current.push(i);
+    used += h;
+  });
+  if (current.length || !pages.length) pages.push(current);
+  return pages;
+}
+
+/** Asal PDF page ginti (lamba akela sawal slice me katega). */
+export function effectivePageCount(
+  pages: number[][], headerH: number, qHeights: number[],
+): number {
+  let effective = 0;
+  pages.forEach((pg, p) => {
+    const contentH = (p === 0 ? headerH : 0)
+      + pg.reduce((sum, qi) => sum + (qHeights[qi] ?? 60), 0);
+    effective += Math.max(1,
+      Math.ceil((contentH + PAD_TOP + FOOTER_SPACE) / PAGE_H));
+  });
+  return effective;
+}
+
+/** Page ginti set ho to layout khoj ke candidate (PDF/Preview ek). */
+export function layoutCandidates(): PaperLayout[] {
+  const out: PaperLayout[] = [];
+  for (let font = 21; font >= 11; font -= 0.5) {
+    const lh = font >= 17 ? 1.6 : font >= 14 ? 1.5 : 1.38;
+    for (let gap = 60; gap >= 6; gap -= 2)
+      for (const headerScale of [0.9, 0.8, 0.7, 0.6, 0.55])
+        out.push({ font, lh, gap, headerScale });
+  }
+  return out;
+}
+
+/** Sahi page walon me sabse padhne layak layout ka score. */
+export function layoutScore(layout: PaperLayout): number {
+  return Math.abs(layout.font - 17) * 10
+    + Math.abs(layout.gap - 18) * 0.3
+    + (1 - layout.headerScale) * 6;
+}
+
 // Hindi medium me Roman/English shabd nahi (Manish 21 Dec printed
 // photo: "19 cm bhuja wale ghan ka kul prishth kshetraphal
 // nikaaliye" Roman Hindi chhap gaya tha — purane bank ke sawal).
@@ -535,28 +601,10 @@ async function buildOnce(args: {
       const qHeights = answerKey ? qContent
         : qContent.map((h) => h + layout.gap);
       const heights = [headerH, ...qHeights];
-      const pages: number[][] = []; // question indexes per page
-      let current: number[] = [];
-      let used = headerH; // first page carries the header
-      questions.forEach((_, i) => {
-        const h = heights[i + 1] ?? 60;
-        if (current.length && used + h > limit) {
-          pages.push(current);
-          current = [];
-          used = 0;
-        }
-        current.push(i);
-        used += h;
-      });
-      if (current.length || !pages.length) pages.push(current);
+      const pages = paginateHeights(headerH, qHeights, limit);
       // Ek akela sawal page se lamba ho to asal PDF me woh slices me
       // katega — page ginti me woh bhi gino, andaza galat na ho.
-      let effective = 0;
-      pages.forEach((pg, p) => {
-        const contentH = (p === 0 ? headerH : 0)
-          + pg.reduce((sum, qi) => sum + (heights[qi + 1] ?? 60), 0);
-        effective += Math.max(1, Math.ceil((contentH + PAD_TOP + FOOTER_SPACE) / PAGE_H));
-      });
+      const effective = effectivePageCount(pages, headerH, qHeights);
       return { layout, heights, headerH, pages, effective };
     };
     let chosen: ReturnType<typeof tryLayout>;
@@ -589,12 +637,8 @@ async function buildOnce(args: {
       // bareek kadam (2px) rakh sakte hain — lambe PDF-bank sawalo
       // par bhi beech wali page ginti (jaise 30 sawal = 3 page)
       // chhootegi nahi, exact fit milega.
-      for (let font = 21; font >= 11; font -= 0.5) {
-        const lh = font >= 17 ? 1.6 : font >= 14 ? 1.5 : 1.38;
-        for (let gap = 60; gap >= 6; gap -= 2)
-          for (const headerScale of [0.9, 0.8, 0.7, 0.6, 0.55])
-            candidates.push(tryLayout({ font, lh, gap, headerScale }));
-      }
+      for (const cand of layoutCandidates())
+        candidates.push(tryLayout(cand));
       const exact = candidates.filter((c) => c.effective === target);
       if (!exact.length) {
         const minPages = Math.min(...candidates.map((c) => c.effective));
@@ -613,8 +657,7 @@ async function buildOnce(args: {
       // Header sikudne ki keemat font sikudne se kam rakho: pehle
       // header chhota ho, sawal padhne layak bade rahein.
       const score = (c: ReturnType<typeof tryLayout>) =>
-        Math.abs(c.layout.font - 17) * 10 + Math.abs(c.layout.gap - 18) * 0.3
-        + (1 - c.layout.headerScale) * 6;
+        layoutScore(c.layout);
       exact.sort((a, b) => score(a) - score(b));
       chosen = exact[0];
     } else {

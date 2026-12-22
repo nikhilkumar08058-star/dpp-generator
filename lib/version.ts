@@ -3,4 +3,4 @@
 // naya version aa gaya hai. Refresh teacher ke dabane par hi hoga,
 // bina poochhe kabhi nahi (Batch 4, Problem 23) — aadha bhara kaam
 // refresh se udna nahi chahiye.
-export const APP_VERSION = "2026-12-22-batch-a-50-sawal";
+export const APP_VERSION = "2026-12-22-batch-b-point-7-16";

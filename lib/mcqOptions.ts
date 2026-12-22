@@ -112,6 +112,16 @@ export function optionProblem(option: string): string | null {
   // HCF/LCM kabhi 0 ya rinatmak nahi.
   const hcfLcm = o.match(new RegExp(`(?:HCF|LCM)\\s*=?\\s*(${NUM})`, "i"));
   if (hcfLcm && Number(hcfLcm[1]) <= 0) return "HCF/LCM 0 ya rinatmak na-mumkin hai";
+  // HCF hamesha LCM ko poora baantta hai — "HCF 7, LCM 72" jaisa
+  // vikalp na-mumkin hai (Batch B point 11 jaanch me pakda gaya).
+  const hcfPair = o.match(new RegExp(`HCF\\s*=?\\s*(${NUM})`, "i"));
+  const lcmPair = o.match(new RegExp(`LCM\\s*=?\\s*(${NUM})`, "i"));
+  if (hcfPair && lcmPair) {
+    const h = Number(hcfPair[1]), l = Number(lcmPair[1]);
+    if (!(h > 0 && l > 0 && Number.isInteger(h) && Number.isInteger(l)
+      && l % h === 0))
+      return "HCF, LCM ko poora nahi baantta — na-mumkin vikalp hai";
+  }
   // Har me shunya wala bhinn, 360 degree se bada kon na-mumkin.
   if (/\/\s*0(?!\d)/.test(o)) return "har me shunya na-mumkin hai";
   const deg = o.match(new RegExp(`^(${NUM})\\s*°`));
@@ -144,6 +154,43 @@ export function mcqOptionsProblem(options: string[] | undefined, answer: string)
     const p = optionProblem(o);
     if (p) return p;
   }
+  return mcqTrickyProblem(clean.options, clean.answer);
+}
+
+/**
+ * MCQ tricky hai ya nahi (Batch B point 11): sirf pehla number
+ * badal-badal kar bane vikalp, ya jawab ke ±1/±2 wale vikalp —
+ * bachcha bina soche kaat deta hai, aisa MCQ nahi chalega.
+ * Har galat vikalp kisi aam galti jaisa ho. Ye jaanch template,
+ * AI aur purane bank — teeno par lagti hai (mcqOptionsProblem se).
+ */
+export function mcqTrickyProblem(options: string[], answer: string): string | null {
+  const numsOf = (x: string) => [...x.matchAll(/-?\d+(?:\.\d+)?/g)]
+    .map((m) => Number(m[0]));
+  const ansNums = numsOf(answer);
+  const distractors = options.filter(
+    (o) => normalizeOption(o) !== normalizeOption(answer));
+  if (distractors.length !== 3) return null; // dohraaya upar pakda gaya
+  // Shudh sankhya jawab: teeno vikalp ±1/±2 ke andar = tricky nahi.
+  if (ansNums.length === 1 && Math.abs(ansNums[0]) > 10) {
+    const dNums = distractors.map(numsOf);
+    if (dNums.every((d) => d.length === 1
+      && Math.abs(d[0] - ansNums[0]) <= 2))
+      return "vikalp sirf ±1/±2 hain, tricky nahi hain";
+  }
+  // Do ya zyada number wala jawab: teeno galat vikalp me sirf
+  // pehla number badla ho, baaki number jawab jaise hi hon —
+  // sirf pehla number badalna band (Batch B point 11).
+  if (ansNums.length >= 2) {
+    const onlyFirst = distractors.every((o) => {
+      const d = numsOf(o);
+      return d.length === ansNums.length
+        && d[0] !== ansNums[0]
+        && d.slice(1).every((v, i) => v === ansNums[i + 1]);
+    });
+    if (onlyFirst)
+      return "vikalp sirf pehla number badal kar bane hain, tricky nahi hain";
+  }
   return null;
 }
 
@@ -174,7 +221,7 @@ const fmt = (x: number) => cleanDecimalNumbers(String(x));
  * vikalp rinatmak/0 na bane. 3 saaf vikalp na banein to kam lautao —
  * bulane wala MCQ nahi banayega, bekaar vikalp nahi ghusayega.
  */
-export function makeAnswerDistractors(rawAns: string): string[] {
+export function makeAnswerDistractors(rawAns: string, seed = 0): string[] {
   // Jawab pehle gol karo — vikalp gol jawab se banein, taaki gol
   // karne ke baad koi vikalp jawab ke barabar na ho jaye.
   const ans = cleanDecimalNumbers(rawAns);
@@ -218,23 +265,62 @@ export function makeAnswerDistractors(rawAns: string): string[] {
     }
     if (out.length >= 3) return out.slice(0, 3);
   }
-  // Aam jawab: pehle/aakhiri number me chhota badlav, jaanch ke saath.
+  // Aam jawab (Batch B point 11): har galat vikalp alag jagah /
+  // alag aam galti se bane — sirf pehla number badal-badal kar
+  // teeno vikalp kabhi nahi. Pehle har number-jagah se ek-ek,
+  // phir do jagah ek saath badla hua, phir bache hue.
   const nums = [...ans.matchAll(new RegExp(NUM, "g"))];
   if (nums.length) {
-    const vary = (idx: number) => {
-      const m = nums[idx];
-      const v = Number(m[0]);
-      // Tricky vikalp: aam galti wale number, sirf ±1/±2 nahi.
-      for (const dv of [...makeNumericDistractors(v).map(Number),
-        v + 2, v - 2, v + 3, v - 3]) {
-        if (v > 0 && dv <= 0) continue; // dhanatmak jawab ka vikalp 0/rinatmak nahi
-        if (v === 0 && dv < 0) continue;
-        push(ans.slice(0, m.index) + fmt(dv) + ans.slice((m.index ?? 0) + m[0].length));
-        if (out.length >= 3) return;
-      }
+    const replaceAt = (idx: number, dv: number, base = ans,
+      baseNums = nums) => {
+      const m = baseNums[idx];
+      return base.slice(0, m.index) + fmt(dv)
+        + base.slice((m.index ?? 0) + m[0].length);
     };
-    vary(0);
-    if (out.length < 3 && nums.length > 1) vary(nums.length - 1);
+    const okVal = (v: number, dv: number) =>
+      !(v > 0 && dv <= 0) && !(v === 0 && dv < 0) && dv !== v;
+    const candidatesAt = (idx: number) => {
+      const v = Number(nums[idx][0]);
+      return [...makeNumericDistractors(v, seed + idx * 13).map(Number),
+        v + 3, v - 3, v + 2, v - 2]
+        .filter((dv) => okVal(v, dv));
+    };
+    // Jagah ka kram seed se ghumao — har sawal me wahi pehla
+    // number pehle na badle.
+    const order = nums.map((_, i) => i);
+    const rot = order.length ? Math.abs(Math.trunc(seed)) % order.length : 0;
+    const places = [...order.slice(rot), ...order.slice(0, rot)];
+    // Round 1: har jagah se ek vikalp.
+    for (const idx of places) {
+      if (out.length >= 3) break;
+      for (const dv of candidatesAt(idx)) {
+        const before = out.length;
+        push(replaceAt(idx, dv));
+        if (out.length > before) break;
+      }
+    }
+    // Round 2: do jagah ek saath badla vikalp (do-hissa jawab me
+    // dono hisse galat wala aam-galti vikalp).
+    if (out.length < 3 && nums.length > 1) {
+      const i = places[0], j = places[places.length - 1];
+      const ci = candidatesAt(i), cj = candidatesAt(j);
+      outer: for (const di of ci) for (const dj of cj) {
+        const step1 = replaceAt(i, di);
+        const stepNums = [...step1.matchAll(new RegExp(NUM, "g"))];
+        if (stepNums.length !== nums.length) continue;
+        const before = out.length;
+        push(replaceAt(j, dj, step1, stepNums));
+        if (out.length > before) break outer;
+      }
+    }
+    // Round 3: phir bhi kam hon to har jagah ke bache ummeedvaar.
+    for (const idx of places) {
+      if (out.length >= 3) break;
+      for (const dv of candidatesAt(idx)) {
+        push(replaceAt(idx, dv));
+        if (out.length >= 3) break;
+      }
+    }
   }
   return out.slice(0, 3);
 }
@@ -247,7 +333,7 @@ export function makeAnswerDistractors(rawAns: string): string[] {
  *  (0-1) 1 se bada nahi, kon jaisa jawab (0-180) 360 se bada nahi,
  *  aur vikalp jawab ke aas-paas ke dayre me rahe (bahut door ka
  *  ajeeb number bachcha turant kaat deta hai — tricky nahi hota). */
-export function makeNumericDistractors(rawN: number): string[] {
+export function makeNumericDistractors(rawN: number, seed = 0): string[] {
   // Jawab 2 ank tak gol karke hi vikalp banao (5.5555 -> 5.56 ke
   // vikalp), warna gol karne par vikalp jawab se takra sakta hai.
   const n = Number(fmt(rawN));
@@ -279,8 +365,28 @@ export function makeNumericDistractors(rawN: number): string[] {
        n + digitSum, n - digitSum, n + Math.max(2, Math.round(Math.abs(n) / 10)),
        n - Math.max(2, Math.round(Math.abs(n) / 10)), n + 1, n - 1]
     : [n * 2, n / 2, 1 - n, n + 0.25, n - 0.25, n + 0.1, n - 0.1, n + 1];
-  const rot = Math.abs(Math.trunc(n * 7)) % 3;
+  const rot = Math.abs(Math.trunc(n * 7) + Math.trunc(seed)) % pool.length;
   const ordered = [...pool.slice(rot), ...pool.slice(0, rot)];
+  // Tricky mix pakka (Batch B point 11): ek kareebi vikalp
+  // (jawab ke 25% ke andar — sochna pade), ek jawab se bada aur
+  // ek chhota (bachcha sabse bada/chhota kaat kar na jeete),
+  // baaki aam-galti wale. Chhote jawab par jo mumkin ho wahi.
+  const valid = ordered.filter((v) => {
+    const y = Number(fmt(v));
+    return Number.isFinite(y) && y !== n && !(n > 0 && y <= 0)
+      && !(n === 0 && y < 0) && !(n > 0 && n < 1 && y > 1)
+      && !(n > 0 && n <= 180 && y >= 360)
+      && !(Math.abs(n) >= 5 && (Math.abs(y) < Math.abs(n) / 5
+        || Math.abs(y) > Math.abs(n) * 5));
+  }).map((v) => Number(fmt(v)));
+  const close = valid.find((y) => Math.abs(n) >= 8
+    && Math.abs(y - n) <= Math.max(3, Math.abs(n) * 0.25)
+    && Math.abs(y - n) > 2);
+  if (close !== undefined) push(close);
+  const above = valid.find((y) => y > n && !out.includes(fmt(y)));
+  if (above !== undefined && out.length < 3) push(above);
+  const below = valid.find((y) => y < n && !out.includes(fmt(y)));
+  if (below !== undefined && out.length < 3) push(below);
   for (const v of ordered) { push(v); if (out.length === 3) break; }
   // Phir bhi kam padein to kareebi number (aakhiri rasta).
   for (const v of [n + 2, n - 2, n + 3, n - 3, n + 10, n + 5]) {

@@ -35,6 +35,101 @@ const two = (d: Difficulty, hi1: string, en1: string, ans1: string,
       answer: `${ans1}, ${ans2}` }
   : { textHi: hi1, textEn: en1, answer: ans1 };
 
+
+/** Patterns ke apne sawal (Batch B point 13): Patterns chune to
+ *  sirf pattern wale sawal — Symmetry ke sawal is pool me hain
+ *  hi nahi. Number pattern, aakriti pattern, teeli (matchstick)
+ *  pattern — sab class 3-6 ke level par, jawab hisaab se pakka. */
+export function patternSkillTemplates(
+  topicId: string, cls: number,
+): DeepTemplate[] {
+  const m = cls <= 3 ? 1 : cls <= 5 ? 2 : 3;
+  return [
+    (r, d) => { const start = ri(r, 2, 15 * m), step = ri(r, 2, 6 + d);
+      const seq = [0, 1, 2, 3].map((i) => start + i * step);
+      return { topicId, answer: String(start + 4 * step),
+        textHi: `Pattern देखिए: ${seq.join(", ")}, … अगली संख्या कितनी होगी?`,
+        textEn: `Look at the pattern: ${seq.join(", ")}, … What is the next number?`,
+        solutionHi: `हर बार ${step} बढ़ रहा है। अगली संख्या ${seq[3]} + ${step} = ${start + 4 * step}।` }; },
+    (r, d) => { const start = ri(r, 30, 60 * m), step = ri(r, 3, 9);
+      const seq = [0, 1, 2, 3].map((i) => start - i * step);
+      return { topicId, answer: String(start - 4 * step),
+        textHi: `Pattern देखिए: ${seq.join(", ")}, … अगली संख्या कितनी होगी?`,
+        textEn: `Look at the pattern: ${seq.join(", ")}, … What is the next number?`,
+        solutionHi: `हर बार ${step} घट रहा है। अगली संख्या ${seq[3]} − ${step} = ${start - 4 * step}।` }; },
+    (r, d) => { const start = ri(r, 2, 6), k = pick(r, [2, 3]);
+      const seq = [0, 1, 2, 3].map((i) => start * k ** i);
+      return { topicId, answer: String(start * k ** 4),
+        textHi: `Pattern देखिए: ${seq.join(", ")}, … अगली संख्या कितनी होगी?`,
+        textEn: `Look at the pattern: ${seq.join(", ")}, … What is the next number?`,
+        solutionHi: `हर बार ${k} गुना हो रहा है। अगली संख्या ${seq[3]} × ${k} = ${start * k ** 4}।` }; },
+    (r, d) => { const n = ri(r, 3, 6 + d);
+      const seq = [n, n + 1, n + 2, n + 3].map((x) => x * x);
+      return { topicId, answer: String((n + 4) * (n + 4)),
+        textHi: `Pattern देखिए: ${seq.join(", ")}, … अगली संख्या कितनी होगी?`,
+        textEn: `Look at the pattern: ${seq.join(", ")}, … What is the next number?`,
+        solutionHi: `ये वर्ग संख्याएँ हैं: ${n}², ${n + 1}², ${n + 2}², ${n + 3}²। अगली ${n + 4}² = ${(n + 4) * (n + 4)}।` }; },
+    (r, d) => { const start = ri(r, 2, 12 * m), step = ri(r, 3, 8);
+      const seq = [start, start + step, start + 2 * step, start + 3 * step];
+      return { topicId, answer: String(seq[2]),
+        textHi: `Pattern में एक संख्या गायब है: ${seq[0]}, ${seq[1]}, ?, ${seq[3]}। गायब संख्या कितनी है?`,
+        textEn: `One number is missing in the pattern: ${seq[0]}, ${seq[1]}, ?, ${seq[3]}. What is it?`,
+        solutionHi: `हर बार ${step} बढ़ रहा है, इसलिए गायब संख्या ${seq[1]} + ${step} = ${seq[2]}।` }; },
+    (r, d) => { const a = ri(r, 2, 9), b = a + ri(r, 2, 6);
+      const seq = [a, b, a, b, a];
+      return { topicId, answer: String(b),
+        textHi: `Pattern देखिए: ${seq.join(", ")}, … अगली संख्या कितनी होगी?`,
+        textEn: `Look at the pattern: ${seq.join(", ")}, … What is the next number?`,
+        solutionHi: `${a} और ${b} बारी-बारी से आ रहे हैं। ${a} के बाद ${b} आएगा।` }; },
+    (r, d) => { const shapes = pick(r, [
+        ["गोला", "वर्ग", "त्रिभुज"], ["तारा", "चाँद", "गोला"],
+        ["वर्ग", "गोला", "गोला"], ["त्रिभुज", "त्रिभुज", "वर्ग"]] as const);
+      const en: Record<string, string> = { "गोला": "circle", "वर्ग": "square",
+        "त्रिभुज": "triangle", "तारा": "star", "चाँद": "moon" };
+      const shown = [...shapes, ...shapes].join(", ");
+      const shownEn = [...shapes, ...shapes].map((x) => en[x]).join(", ");
+      return { topicId, answer: shapes[0],
+        textHi: `आकृतियों का pattern देखिए: ${shown}, … अगली आकृति कौन-सी होगी?`,
+        textEn: `Look at the shape pattern: ${shownEn}, … What is the next shape?`,
+        solutionHi: `${shapes.join(", ")} का क्रम दोहराया जा रहा है, इसलिए अगली आकृति ${shapes[0]} होगी।` }; },
+    (r, d) => { const per = ri(r, 3, 6), figures = ri(r, 4, 8 + d);
+      // Teeli pattern: har nayi aakriti me per teeliyan badhti hain,
+      // pehli me per+1 (jaise varg jodne par 4, 7, 10...).
+      const sticks = (n: number) => per * n + 1;
+      return { topicId, answer: String(sticks(figures)),
+        textHi: `तीलियों से pattern बनाया गया है। पहली आकृति में ${sticks(1)} तीलियाँ, दूसरी में ${sticks(2)} और तीसरी में ${sticks(3)} तीलियाँ लगीं। ${figures}वीं आकृति में कितनी तीलियाँ लगेंगी?`,
+        textEn: `A pattern is made with matchsticks. Figure 1 uses ${sticks(1)} sticks, figure 2 uses ${sticks(2)} and figure 3 uses ${sticks(3)}. How many sticks will figure ${figures} use?`,
+        solutionHi: `हर नई आकृति में ${per} तीलियाँ बढ़ती हैं। ${figures}वीं आकृति में ${per} × ${figures} + 1 = ${sticks(figures)} तीलियाँ लगेंगी।` }; },
+    (r, d) => { const start = ri(r, 1, 10), inc = ri(r, 2, 5);
+      // Badhti badhat: +inc, +(inc+1), +(inc+2)...
+      const seq = [start, start + inc, start + 2 * inc + 1, start + 3 * inc + 3];
+      const next = seq[3] + inc + 3;
+      return { topicId, answer: String(next),
+        textHi: `Pattern देखिए: ${seq.join(", ")}, … अगली संख्या कितनी होगी?`,
+        textEn: `Look at the pattern: ${seq.join(", ")}, … What is the next number?`,
+        solutionHi: `बढ़त हर बार एक बढ़ रही है: +${inc}, +${inc + 1}, +${inc + 2}। अगली बढ़त +${inc + 3}, इसलिए अगली संख्या ${seq[3]} + ${inc + 3} = ${next}।` }; },
+    (r, d) => { const odd = pick(r, [true, false]);
+      const start = odd ? pick(r, [1, 3, 5, 7]) : pick(r, [2, 4, 6, 8]);
+      const seq = [0, 1, 2, 3].map((i) => start + 2 * i);
+      return { topicId, answer: String(start + 8),
+        textHi: `Pattern देखिए: ${seq.join(", ")}, … अगली संख्या कितनी होगी? ये संख्याएँ ${odd ? "विषम" : "सम"} क्यों कहलाती हैं?`,
+        textEn: `Look at the pattern: ${seq.join(", ")}, … What is the next number?`,
+        solutionHi: `हर बार 2 बढ़ रहा है, अगली संख्या ${seq[3]} + 2 = ${start + 8}। ये ${odd ? "विषम" : "सम"} संख्याएँ हैं।` }; },
+    (r, d) => { const tiles = ri(r, 3, 6), rows = ri(r, 4, 9);
+      const perRow = tiles + 2;
+      return { topicId, answer: String(perRow * rows),
+        textHi: `फ़र्श के pattern में हर पंक्ति में ${tiles} नीली और 2 सफ़ेद टाइलें हैं। ऐसी ${rows} पंक्तियों में कुल कितनी टाइलें लगेंगी?`,
+        textEn: `In a floor pattern, each row has ${tiles} blue and 2 white tiles. How many tiles are needed for ${rows} such rows?`,
+        solutionHi: `एक पंक्ति में ${tiles} + 2 = ${perRow} टाइलें। ${rows} पंक्तियों में ${perRow} × ${rows} = ${perRow * rows} टाइलें।` }; },
+    (r, d) => { const start = ri(r, 3, 12), step = ri(r, 2, 7), n = ri(r, 6, 10);
+      const nth = start + (n - 1) * step;
+      return { topicId, answer: String(nth),
+        textHi: `Pattern ${start}, ${start + step}, ${start + 2 * step}, … में ${n}वीं संख्या कितनी होगी?`,
+        textEn: `In the pattern ${start}, ${start + step}, ${start + 2 * step}, … what is the ${n}th number?`,
+        solutionHi: `हर बार ${step} बढ़ता है। ${n}वीं संख्या = ${start} + ${n - 1} × ${step} = ${nth}।` }; },
+  ];
+}
+
 export function deepSkillTemplates(
   skill: string, topicId: string, cls: number,
 ): DeepTemplate[] {
@@ -2173,6 +2268,12 @@ function skillCore(skill: string, r: R, m: number): Core {
       return { hi: `${s} सेमी भुजा वाले घन का आयतन`,
         en: `volume of cube side ${s} cm`, ans: s ** 3,
         sol: `आयतन = ${s}³ = ${s ** 3} घन सेमी।` }; }
+    case "pattern": { const start = ri(r, 2, 20 * m), step = ri(r, 2, 9);
+      const seq = [0, 1, 2, 3].map((i) => start + i * step);
+      return { hi: `pattern ${seq.join(", ")}, … की अगली संख्या`,
+        en: `next number in the pattern ${seq.join(", ")}, …`,
+        ans: start + 4 * step,
+        sol: `हर बार ${step} बढ़ रहा है, अगली संख्या ${seq[3]} + ${step} = ${start + 4 * step} है।` }; }
     case "symmetry": { const n = pick(r, [3, 4, 5, 6, 8]);
       return { hi: `नियमित ${n}-भुज की सममिति रेखाओं की संख्या`,
         en: `lines of symmetry in regular ${n}-gon`, ans: n,

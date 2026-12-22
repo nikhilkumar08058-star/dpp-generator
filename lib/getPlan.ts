@@ -240,9 +240,16 @@ export function matchSubTopicAsChapter(
 ): SubTopicChapterMatch | null {
   const m = matchTeachingTopic(cls, subName, className, baseClass);
   if (!m || m.chapter.id === chapter.id) return null;
-  const topicId = m.chapter.topics.length === 1
-    ? m.chapter.topics[0].id : `chapter-fallback:${m.chapter.id}`;
-  return { chapter: m.chapter, topicId, matchedName: m.matchedName };
+  // Naam us chapter ke kisi sub-topic se bhi mile (jaise
+  // "Symmetry" chapter ke andar "Symmetry" sub-topic) to wahi
+  // sub-topic chalega — Patterns ke sawal Symmetry me nahi
+  // ghusenge (Batch B point 13). Na mile to poora chapter.
+  const sub = matchTeachingSubTopic(m.chapter, subName);
+  const topicId = sub ? sub.topicId
+    : m.chapter.topics.length === 1
+      ? m.chapter.topics[0].id : `chapter-fallback:${m.chapter.id}`;
+  return { chapter: m.chapter, topicId,
+    matchedName: sub ? sub.matchedName : m.matchedName };
 }
 
 /**

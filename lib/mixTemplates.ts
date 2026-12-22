@@ -349,6 +349,10 @@ CLASS10_MIX.ch06.push(
  *  lengthy case type. topicId teacher ke chapter ka hi lagega. */
 export function skillMixTemplates(skill: string, topicId: string, cls: number,
   chapterName = "", subName = ""): MixTemplate[] {
+  // Sub-topic bandish (Batch B point 13): Patterns sub-topic me
+  // symmetry wala figure sawal kabhi nahi, aur ulta bhi.
+  if (/pattern/i.test(subName)) skill = "pattern";
+  else if (/symmetr|reflection/i.test(subName)) skill = "symmetry";
   const m = cls <= 5 ? 1 : cls <= 7 ? 2 : 3;
   const geo: Record<string, MixTemplate[]> = {
     circle: [
@@ -623,6 +627,15 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
     return geo[skill];
   }
   const lengthy: Record<string, MixTemplate[]> = {
+    // Patterns ka lengthy sawal (Batch B point 13) — symmetry
+    // wala figure sawal Patterns me kabhi nahi ghusega.
+    pattern: [(r) => { const start = ri(r, 3, 9), step = ri(r, 2, 6), n = ri(r, 7, 12);
+      const nth = start + (n - 1) * step;
+      const seq = [0, 1, 2, 3].map((i) => start + i * step).join(", ");
+      return { topicId, answer: `${nth}`,
+        textHi: `एक बगीचे में फूलों की क्यारियाँ pattern में लगाई गई हैं। पहली क्यारी में ${start} फूल, दूसरी में ${start + step}, तीसरी में ${start + 2 * step} और चौथी में ${start + 3 * step} फूल हैं, यानी क्रम ${seq}, … चल रहा है। इसी pattern से ${n}वीं क्यारी में कितने फूल होंगे? पहले यह निकालिए कि हर क्यारी में कितने फूल बढ़ रहे हैं, फिर ${n}वीं क्यारी तक की बढ़त जोड़कर उत्तर निकालिए और बताइए कि pattern का नियम शब्दों में क्या है।`,
+        textEn: `Flower beds follow the pattern ${seq}, … How many flowers will bed ${n} have?`,
+        solutionHi: `हर क्यारी में ${step} फूल बढ़ते हैं। ${n}वीं क्यारी = ${start} + ${n - 1} × ${step} = ${nth} फूल।` }; }],
     frac: [(r) => { const den = pick(r, [4, 5, 8]), num = ri(r, 1, den - 1), whole = den * ri(r, 6, 15) * m;
       return { topicId, answer: `खर्च ${whole * num / den} रुपये, बचत ${whole - whole * num / den} रुपये`,
         textHi: `${pick(r, NAMES)} के पास ${whole} रुपये थे। उसने अपने रुपयों का ${num}/${den} भाग किताबों पर खर्च किया और बचे हुए रुपये बचत में रख दिए। किताबों पर कितने रुपये खर्च हुए और बचत में कितने रुपये गए, दोनों निकालिए। पहले एक भाग निकालकर फिर ${num} भाग लेने का तरीका भी निकालिए।`,
