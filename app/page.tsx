@@ -91,7 +91,9 @@ export default function Home() {
   const [selChapter, setSelChapter] = useState("rd10-01");
   const [selTopic, setSelTopic] = useState("all"); // "all" = whole chapter
   const [difficultyPreset, setDifficultyPreset] = useState("medium");
-  const [config, setConfig] = useState<DppConfig>(DEFAULT_CONFIG);
+  // Khaali-box niyam: sawal-ginti pehle se bhari nahi aayegi (30 chipka
+  // nahi rahega) — teacher khud chune, tabhi paper banega.
+  const [config, setConfig] = useState<DppConfig>({ ...DEFAULT_CONFIG, count: 0 });
   const [busy, setBusy] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
   const [genProgress, setGenProgress] = useState("");
@@ -246,12 +248,15 @@ export default function Home() {
       `${target.name} hata di gayi, uske record ke saath. Baaki class surakshit hain.`));
     window.scrollTo({ top: 0 });
   };
-  const [homeCount, setHomeCount] = useState(30);
+  const [homeCount, setHomeCount] = useState(0); // khaali box — teacher khud bharega
   // Ek hi sawal-ginti Home aur Get dono jagah (Manish 20 Dec 20:54):
   // pehle Home ka count alag, Get ka config.count alag tha aur Get wala
   // save bhi nahi hota tha — 50 choose karne par bhi Get purane 30 par
   // laut jata tha. Ab jo ginti teacher chune wahi dono jagah, aur
-  // homeCount teacher-settings me save hota hai, reload par bhi wahi.
+  // homeCount/paperType purani saved setting se NAHI aayenge (khaali-box
+  // niyam): nayi baithak (naya session) me count khaali, paper DPP.
+  // Teacher ka usi session me bhara/chuna hua refresh par na ude, isliye
+  // sirf sessionStorage me rakha hai — tab band = saaf.
   const setTeacherCount = (n: number) => {
     setHomeCount(n); setConfig((c) => ({ ...c, count: n })); };
   const [marksText, setMarksText] = useState("Rahul, 42\nPriya, 48\nAmit, 35");
@@ -274,20 +279,25 @@ export default function Home() {
     const loadedCustom = loadCustomClasses();
     setCustomClasses(loadedCustom);
     try {
+      const sp = sessionStorage.getItem("dpp-session-paper-type-v1");
+      if (sp === "dpp" || sp === "test") setPaperType(sp);
+      const sc = Number(sessionStorage.getItem("dpp-session-count-v1"));
+      if (Number.isFinite(sc) && sc > 0)
+        setTeacherCount(Math.min(100, Math.max(5, Math.round(sc))));
+    } catch { /* session record na mile to khaali/DPP hi khulega */ }
+    try {
       const savedUiLang = localStorage.getItem("dpp-ui-lang-v1");
       if (savedUiLang === "en" || savedUiLang === "wa") setLangState(savedUiLang);
       const raw = localStorage.getItem("dpp-teacher-settings");
       if (raw) { const x = JSON.parse(raw);
         if (!savedUiLang && (x.uiLang === "en" || x.uiLang === "wa"))
           setLangState(x.uiLang);
-        if (x.paperType === "dpp" || x.paperType === "test")
-          setPaperType(x.paperType);
+        // paperType purani setting se nahi lagega — default DPP hai,
+        // usi session ka chuna hua upar sessionStorage se aata hai.
         if (x.qLang) setQLang(x.qLang); if (x.logoDataUrl) setLogoDataUrl(x.logoDataUrl);
         if (x.watermark) setWatermark(x.watermark); if (x.instituteName) setInstituteName(x.instituteName); if (x.customTopics) setCustomTopics(x.customTopics); if (x.sessionStart) setSessionStart(x.sessionStart); if (x.sessionEnd) setSessionEnd(x.sessionEnd);
-        // Khaali ginti (0) bhi teacher ka command hai — reload par
-        // chup-chaap 30 nahi banna chahiye.
-        if (typeof x.homeCount === "number")
-          setTeacherCount(x.homeCount === 0 ? 0 : Math.min(100, Math.max(5, x.homeCount)));
+        // homeCount bhi purani setting se nahi — khaali box khulega,
+        // usi session ka bhara hua upar sessionStorage se aata hai.
         if ((x.builderClass>=3&&x.builderClass<=10)
           || loadedCustom.some((c) => c.id === x.builderClass))
           setTeacherClass(x.builderClass);
@@ -298,8 +308,13 @@ export default function Home() {
   useEffect(() => {
     // Load se pehle default value save karke purani settings mat mitao.
     if (!settingsLoaded) return;
+    try {
+      sessionStorage.setItem("dpp-session-paper-type-v1", paperType);
+      if (homeCount > 0) sessionStorage.setItem("dpp-session-count-v1", String(homeCount));
+      else sessionStorage.removeItem("dpp-session-count-v1");
+    } catch { /* session save na ho to bhi paper chalega */ }
     const ok = safeSetItem(localStorage, "dpp-teacher-settings",
-      JSON.stringify({ qLang, uiLang: lang, paperType, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass }));
+      JSON.stringify({ qLang, uiLang: lang, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, builderClass }));
     if (!ok) setSaveError(L(
       "Settings could not be saved on this device (storage may be full). They will work now, but may not stay after refresh. Download data backup from the top and free some space.",
       "Settings is device par save nahi ho payi (jagah bhari ho sakti hai). Abhi chalegi, par refresh ke baad nahi bachegi. Upar se Data download karke backup rakho aur kuch jagah khaali karo."));
@@ -494,7 +509,8 @@ export default function Home() {
       if (!raw) return;
       const x = JSON.parse(raw);
       if (x.uiLang === "en" || x.uiLang === "wa") setLang(x.uiLang);
-      if (x.paperType === "dpp" || x.paperType === "test") setPaperType(x.paperType);
+      // Sync wali purani setting se bhi paperType nahi lagega (khaali-box
+      // niyam) — is session ka chuna hua hi rahega, warna DPP.
       if (x.qLang) setQLang(x.qLang);
       setLogoDataUrl(typeof x.logoDataUrl === "string" ? x.logoDataUrl : "");
       setWatermark(typeof x.watermark === "string" ? x.watermark : "");
@@ -502,8 +518,7 @@ export default function Home() {
       if (x.customTopics) setCustomTopics(x.customTopics);
       if (x.sessionStart) setSessionStart(x.sessionStart);
       if (x.sessionEnd) setSessionEnd(x.sessionEnd);
-      if (typeof x.homeCount === "number")
-        setTeacherCount(x.homeCount === 0 ? 0 : Math.min(100, Math.max(5, x.homeCount)));
+      // homeCount sync se bhi nahi lagega — count box khaali/session wala.
       if ((x.builderClass >= 3 && x.builderClass <= 10)
         || loadedCustom.some((c) => c.id === x.builderClass))
         setTeacherClass(x.builderClass);
@@ -951,6 +966,21 @@ export default function Home() {
   const justGeneratedDpp = state.dpps.find((d) => d.id === justGeneratedId);
   const justGeneratedQuestions = justGeneratedDpp
     ? justGeneratedDpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
+  // Paper ka sahi naam usi paper ke record se (config.paperType) —
+  // Test Paper par "DPP taiyaar" kabhi nahi bolega, DPP par pehle jaisa.
+  const isTestPaper = (d?: Dpp | null) => d?.config.paperType === "test";
+  const readyLabel = (d?: Dpp | null) => isTestPaper(d)
+    ? L("Your Test Paper is ready!", "Tumhara Test Paper taiyaar hai!")
+    : L("Your DPP is ready!", "Tumhara DPP taiyaar hai!");
+  const downloadLabel = (d?: Dpp | null) => isTestPaper(d)
+    ? L("Download Test Paper PDF", "Test Paper PDF download karo")
+    : L("Download DPP PDF", "DPP PDF download karo");
+  // Home ka "pichla paper" sirf abhi chuni class ka — nayi class kholte
+  // hi purani class ka paper upar nahi dikhega.
+  const chosenClass = selClass ?? builderClass;
+  const homeLastDpp = [...currentSessionDpps].reverse()
+    .find((d) => classOfDpp(d) === chosenClass
+      && d.questionIds.some((id) => state.bank.some((q) => q.id === id)));
   // After Generate, take the user straight to the ready/download section —
   // on a phone it was below the fold, so users could not tell the DPP was made.
   useEffect(() => {
@@ -969,6 +999,9 @@ export default function Home() {
   // neeche chhupa na rahe, naya insaan turant dekhe.
   useEffect(() => {
     if (tab !== "download") return;
+    // Generation poora hokar download page khula hai — peeche ka purana
+    // status text yahan/aur kahin chipka nahi rahega.
+    setMsg("");
     const timers = [0, 120, 400].map((ms) => setTimeout(
       () => downloadRef.current?.scrollIntoView({ behavior: "auto", block: "start" }), ms));
     return () => timers.forEach(clearTimeout);
@@ -2118,6 +2151,8 @@ export default function Home() {
       }
       return next;
     });
+    const clearTranslationMsg = () => setMsg((cur) =>
+      /English translation is being made|English anuvaad ban raha hai/.test(cur) ? "" : cur);
     if (jobs.length) {
       // Anuvaad chhote tukdo me (Batch 3, Problem 35): bada English
       // DPP (40+ sawal) ek AI call me atakta tha. Har tukda alag,
@@ -2139,10 +2174,12 @@ export default function Home() {
             vals = texts;
           else reason = aiReasonLine(data);
         }
-        if (!vals.length)
+        if (!vals.length) {
+          clearTranslationMsg();
           throw new Error(L(
             `English translation could not be made right now because ${reason || "AI did not reply"}, so the PDF was not made with Hindi options. Please try once more in a little while.`,
             `English anuvaad abhi nahi ban paya kyunki ${reason || "AI ka jawab nahi aaya"}, isliye Hindi options wala PDF nahi banaya gaya. Thodi der me ek baar phir try karo.`));
+        }
         got.push(...vals);
       }
       let at = 0;
@@ -2152,10 +2189,14 @@ export default function Home() {
         else out[j.qi][j.field] = vals[0];
       }
     }
-    if (out.some((q) => !questionEnglishReady(q)))
+    if (out.some((q) => !questionEnglishReady(q))) {
+      clearTranslationMsg();
       throw new Error(L(
         "English version of some questions is not ready, so the PDF was not made with Hindi options. Please try once more in a little while.",
         "Kuch sawalo ka English roop taiyaar nahi hai, isliye Hindi options wala PDF nahi banaya gaya. Thodi der me ek baar phir try karo."));
+    }
+    // Anuvaad taiyaar — "ban raha hai" wala banner band.
+    clearTranslationMsg();
     // English roop bank record me save — History dobara khule to wahi mile.
     const byId = new Map(out.map((q) => [q.id, q]));
     update((st) => {
@@ -2753,7 +2794,7 @@ export default function Home() {
 
   const countSelector = (
     <div className="mt-3 rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
-      <p className="text-lg font-black text-brand">{L("How many questions?","Kitne sawal?")} <span className="text-2xl">{homeCount}</span></p>
+      <p className="text-lg font-black text-brand">{L("How many questions?","Kitne sawal?")} <span className="text-2xl">{homeCount || "—"}</span></p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {[20,25,30,32,40,50,100].map((n) => (
           <button key={n} onClick={() => setTeacherCount(n)} aria-pressed={homeCount===n}
@@ -2847,7 +2888,7 @@ export default function Home() {
       </header>
       {!ready && <p role="status" className="mb-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-3 font-bold text-brand">⏳ {L("Website is loading… buttons will work in a moment.","Website khul rahi hai… ek pal me button kaam karenge.")}</p>}
       {genBusy && !flow && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L("Building your DPP… please wait, download button is coming.","Tumhara DPP ban raha hai… thoda ruko, download button aa raha hai.")}{genProgress ? ` ${genProgress}` : ""}</p>}
-      {msg && tab !== "download" && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
+      {msg && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {saveError && (
         <p role="alert" className="mb-3 rounded-lg border-2 border-red-500 bg-red-50 px-3 py-3 font-bold text-red-800">
           ⚠ {saveError}
@@ -2966,12 +3007,12 @@ export default function Home() {
                 </button>
               </div>
             )}
-            {isTeacher && printDpp && printQuestions.length > 0 && (
+            {isTeacher && homeLastDpp && (
               <div className="mt-3 flex flex-wrap gap-2">
-                <button className="btn-primary flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false)}>
-                  {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download last DPP PDF again","Pichla DPP PDF dobara download karo")} (${printDpp.title})`}</button>
-                <button className="btn-ghost flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(true, printDpp)}>
-                  {pdfBusy === "key" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Answer Key PDF of the same DPP (teacher)","Usi DPP ki Answer Key PDF (teacher)")} (${printDpp.title})`}</button>
+                <button className="btn-primary flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false, homeLastDpp)}>
+                  {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${isTestPaper(homeLastDpp) ? L("Download last Test Paper PDF again","Pichla Test Paper PDF dobara download karo") : L("Download last DPP PDF again","Pichla DPP PDF dobara download karo")} (${homeLastDpp.title})`}</button>
+                <button className="btn-ghost flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(true, homeLastDpp)}>
+                  {pdfBusy === "key" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${isTestPaper(homeLastDpp) ? L("Answer Key PDF of the same Test Paper (teacher)","Usi Test Paper ki Answer Key PDF (teacher)") : L("Answer Key PDF of the same DPP (teacher)","Usi DPP ki Answer Key PDF (teacher)")} (${homeLastDpp.title})`}</button>
               </div>
             )}
           </div>
@@ -3244,8 +3285,10 @@ export default function Home() {
             <div className="text-7xl" aria-hidden>{lastMade.pdfError ? "⚠️" : "✅"}</div>
             <h2 className="text-3xl font-black text-brand sm:text-4xl">
               {lastMade.pdfError
-                ? L("DPP is ready — PDF stopped","DPP taiyaar hai — PDF ruk gaya")
-                : L("Your DPP is ready!","Tumhara DPP taiyaar hai!")}</h2>
+                ? (isTestPaper(lastMade.dpp)
+                    ? L("Test Paper is ready — PDF stopped","Test Paper taiyaar hai — PDF ruk gaya")
+                    : L("DPP is ready — PDF stopped","DPP taiyaar hai — PDF ruk gaya"))
+                : readyLabel(lastMade.dpp)}</h2>
             <p className="text-xl font-bold text-slate-800">{lastMade.dpp.title}</p>
             <p className="font-semibold text-slate-600">
               {lastMade.questions.length} {L("questions","sawal")}
@@ -3265,7 +3308,9 @@ export default function Home() {
                 disabled={Boolean(pdfBusy)}
                 onClick={() => { void downloadLastMade(false, lastMade.pageFitPages); }}>
                 {pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
-                  : `⬇ ${L(`Make this DPP in ${lastMade.pageFitPages} pages`,`Yahi DPP ${lastMade.pageFitPages} page par banao`)}`}</button>
+                  : `⬇ ${isTestPaper(lastMade.dpp)
+                      ? L(`Make this Test Paper in ${lastMade.pageFitPages} pages`,`Yahi Test Paper ${lastMade.pageFitPages} page par banao`)
+                      : L(`Make this DPP in ${lastMade.pageFitPages} pages`,`Yahi DPP ${lastMade.pageFitPages} page par banao`)}`}</button>
             )}
             {/* Download button preview ke UPAR bhi — lamba preview scroll
                 kiye bina mile. PDF taiyaar ho to seedha link (click =
@@ -3273,25 +3318,25 @@ export default function Home() {
             {lastMade.fallbackUrl && !lastMade.pdfError ? (
               <a href={lastMade.fallbackUrl} download={lastMade.fallbackName}
                 className="btn-gold flex w-full py-6 text-2xl font-black sm:text-3xl">
-                ⬇ {L("Download DPP PDF","DPP PDF download karo")}</a>
+                ⬇ {downloadLabel(lastMade.dpp)}</a>
             ) : (
               <button className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl"
                 disabled={Boolean(pdfBusy) || pdfPreparing} onClick={() => { void downloadLastMade(false); }}>
                 {pdfPreparing ? `⏳ ${L("PDF is getting ready… one moment","PDF taiyaar ho raha hai… ek pal ruko")}`
                   : pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
-                  : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
+                  : `⬇ ${downloadLabel(lastMade.dpp)}`}</button>
             )}
             {previewBlock(lastMade.dpp, lastMade.questions, true)}
             {lastMade.fallbackUrl && !lastMade.pdfError ? (
               <a href={lastMade.fallbackUrl} download={lastMade.fallbackName}
                 className="btn-gold flex w-full py-6 text-2xl font-black sm:text-3xl">
-                ⬇ {L("Download DPP PDF","DPP PDF download karo")}</a>
+                ⬇ {downloadLabel(lastMade.dpp)}</a>
             ) : (
               <button className="btn-gold w-full py-6 text-2xl font-black sm:text-3xl"
                 disabled={Boolean(pdfBusy) || pdfPreparing} onClick={() => { void downloadLastMade(false); }}>
                 {pdfPreparing ? `⏳ ${L("PDF is getting ready… one moment","PDF taiyaar ho raha hai… ek pal ruko")}`
                   : pdfBusy === "dpp" ? `⏳ ${L("PDF is downloading…","PDF download ho raha hai…")}`
-                  : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
+                  : `⬇ ${downloadLabel(lastMade.dpp)}`}</button>
             )}
             <p className="text-slate-600">{L(
               "If download did not start, tap the big yellow button above.",
@@ -3303,14 +3348,16 @@ export default function Home() {
             <button className="btn-ghost w-full py-5 text-xl font-black"
               disabled={busy || Boolean(pdfBusy)}
               onClick={() => { if (lastMade.level === "Teacher % plan" && lastPlanRef.current) void generatePercentage(lastPlanRef.current.segments, lastPlanRef.current.total, lastPlanRef.current.mcq, lastPlanRef.current.subjective, lastPlanRef.current.testPlan, lastPlanRef.current.paperDate, lastPlanRef.current.paperPages); else void oneTapDpp(lastMade.chapterId, lastMade.level); }}>
-              ↻ {L("Make a NEW DPP (new questions)","NAYA DPP banao (naye sawal)")}</button>
+              ↻ {isTestPaper(lastMade.dpp)
+                ? L("Make a NEW Test Paper (new questions)","NAYA Test Paper banao (naye sawal)")
+                : L("Make a NEW DPP (new questions)","NAYA DPP banao (naye sawal)")}</button>
             <button className="btn-ghost w-full py-5 text-xl font-black" onClick={() => setTab("home")}>
               ⌂ {L("Back to Home — all chapters","Home par wapas — saare chapter")}</button>
             <button className="py-2 font-semibold text-brand underline"
               onClick={() => { setPrintDppId(lastMade.dpp.id); setTab("print"); }}>
               {L("See the paper on screen","Paper screen par dekho")}</button>
           </>) : (<>
-            <h2 className="text-3xl font-black text-brand">{L("No DPP yet","Abhi koi DPP nahi bana")}</h2>
+            <h2 className="text-3xl font-black text-brand">{L("No paper yet","Abhi koi paper nahi bana")}</h2>
             <p className="text-lg text-slate-600">{L("Go Home and tap a level in front of a chapter.","Home par jao aur chapter ke saamne level dabao.")}</p>
             <button className="btn-gold w-full py-6 text-2xl font-black" onClick={() => setTab("home")}>
               ⌂ {L("Back to Home","Home par wapas")}</button>
@@ -3341,13 +3388,15 @@ export default function Home() {
             "Chhota rasta: 1) Class, 2) DPP ya Test Paper (Test ke marks wahin saamne aayenge), 3) chapter percentage + level, 4) kitne sawal + MCQ/Subjective, phir Generate. Date/page step 5 me chaaho to. Tumhara command, kuch fixed nahi — har box khaali hai, tum bharoge.")}</p>
           {justGeneratedDpp && (
             <div role="status" className="rounded-2xl border-2 border-green-600 bg-green-50 p-4">
-              <p className="text-xl font-black text-green-800">✓ {L("Your DPP is ready!","Tumhara DPP taiyaar hai!")}</p>
+              <p className="text-xl font-black text-green-800">✓ {readyLabel(justGeneratedDpp)}</p>
               <p className="mt-1 font-semibold text-green-900">{justGeneratedDpp.title} · {justGeneratedQuestions.length} {L("questions","sawal")}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn-gold flex-1 py-3 text-lg" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false, justGeneratedDpp)}>
-                  {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
+                  {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${downloadLabel(justGeneratedDpp)}`}</button>
                 <button className="btn-primary flex-1 py-3" onClick={() => { setPrintDppId(justGeneratedDpp.id); setTab("print"); }}>
-                  {L("See DPP first (preview)","Pehle DPP dekho (preview)")}</button>
+                  {isTestPaper(justGeneratedDpp)
+                    ? L("See Test Paper first (preview)","Pehle Test Paper dekho (preview)")
+                    : L("See DPP first (preview)","Pehle DPP dekho (preview)")}</button>
               </div>
             </div>
           )}
@@ -3518,10 +3567,10 @@ export default function Home() {
         <section className="space-y-3">
           {printDpp && printQuestions.length > 0 && (
             <div ref={readyRef} id="dpp-ready" className="card scroll-mt-4 border-2 bg-green-50" style={{ borderColor: "#16a34a" }}>
-              <h2 className="text-2xl font-black text-green-800">✓ {L("Your DPP is ready!","Tumhara DPP taiyaar hai!")} — {printDpp.title}</h2>
+              <h2 className="text-2xl font-black text-green-800">✓ {readyLabel(printDpp)} — {printDpp.title}</h2>
               <p className="mb-3 text-sm text-slate-600">{printQuestions.length} {L("questions. Download the PDF file and send it to students or print it. Answer key is a separate file for the teacher.","sawal. PDF file download karke students ko bhejo ya print karo. Answer key teacher ke liye alag file hai.")}</p>
               <button className="btn-gold w-full py-4 text-xl" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false)}>
-                {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download DPP PDF","DPP PDF download karo")}`}</button>
+                {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${downloadLabel(printDpp)}`}</button>
               <button className="btn-ghost mt-2 w-full py-3" disabled={busy} onClick={() => generate()}>
                 {busy ? L("Building new questions…","Naye sawal ban rahe hain…") : `↻ ${L("Make a NEW DPP again (new questions, never repeat)","Dobara NAYA DPP banao (naye sawal, repeat kabhi nahi)")}`}</button>
               <button className="btn-primary mt-2 w-full py-3 text-lg" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(true)}>

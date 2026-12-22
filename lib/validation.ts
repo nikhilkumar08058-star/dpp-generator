@@ -1,7 +1,7 @@
 import type { Question, ValidationReport, ValidationCheck } from "./types";
 import { checkDuplicate } from "./duplicates";
 import { topicById } from "./syllabus";
-import { mcqOptionsProblem } from "./mcqOptions";
+import { isSubjectiveOnlyQuestion, mcqOptionsProblem } from "./mcqOptions";
 import { questionQualityProblem } from "./questionQuality";
 
 // Validation pipeline (blueprint §5B): auto-approve ONLY if every mandatory check passes.
@@ -31,7 +31,11 @@ export function validateQuestion(
   checks.push({ name: "question_quality", passed: !qualityProblem,
     detail: qualityProblem ?? "Sawal poora, ganit mumkin, jawab saare hisso ka" });
   if (q.type === "mcq") {
-    const problem = mcqOptionsProblem(q.options, q.answer);
+    // Tarika/karan/samjhaiye wala sawal MCQ me kabhi nahi
+    // (Manish 22 Dec 2026) — woh subjective sawal hai.
+    const problem = isSubjectiveOnlyQuestion(q.textHi, q.textEn)
+      ? "tarika/karan likhne wala sawal MCQ me nahi aayega"
+      : mcqOptionsProblem(q.options, q.answer);
     checks.push({ name: "mcq_options", passed: !problem,
       detail: problem ?? "4 alag samajhdari wale vikalp, jawab unme hai" });
   }

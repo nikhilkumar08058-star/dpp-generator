@@ -45,6 +45,120 @@ export function incompleteProblem(text: string, figure?: FigureSpec): string | n
   return null;
 }
 
+
+/**
+ * Ajeeb bade number (Manish 22 Dec 2026): 1550 bachcho ki class
+ * jaisa sawal DPP me kabhi nahi. Class me bachche ~100 se zyada
+ * nahi, umar 100 saal se zyada nahi, ajeeb bade naap nahi.
+ * School ke kul bachche (1550) ya teen kakshao ke kul yog jaisi
+ * sahi baat nahi rukegi — sirf ek kaksha/ek vyakti wali ajeeb
+ * ginti rukegi. Hindi-English dono, sab classes.
+ */
+export function absurdNumberProblem(text: string): string | null {
+  const t = text ?? "";
+  const num = (s: string) => Number(s.replace(/,/g, ""));
+  const scan = (re: RegExp, limit: number, label: string,
+    skip?: (m: RegExpMatchArray) => boolean): string | null => {
+    for (const m of t.matchAll(re)) {
+      if (skip?.(m)) continue;
+      const v = num(m[1]);
+      if (Number.isFinite(v) && v > limit) return `${label} (${m[1]})`;
+    }
+    return null;
+  };
+  // Ek kaksha me bachche/vidyarthi 100 se zyada nahi.
+  const classKids = scan(
+    /कक्षा[^।?]{0,40}?(\d[\d,]*)\s*(?:बच्चे|बच्चों|विद्यार्थी|विद्यार्थियों|छात्र|छात्रों|छात्राएँ|छात्राओं|लड़के|लड़कियाँ|लड़कियों|शिष्य)/g,
+    100, "ek kaksha me ajeeb zyada bachche",
+    // Teen kakshao ka kul yog / kramshah suchi sahi baat hai.
+    (m) => /कुल|क्रमशः|कक्षाओं/.test(m[0]) && !/हर कक्षा|प्रत्येक कक्षा|एक कक्षा/.test(m[0]));
+  if (classKids) return classKids;
+  const kidsClass = scan(
+    /(\d[\d,]*)\s*(?:बच्चों|विद्यार्थियों|छात्रों|बच्चे|विद्यार्थी|छात्र)\s*की\s*(?:एक\s*)?कक्षा/g,
+    100, "ek kaksha me ajeeb zyada bachche");
+  if (kidsClass) return kidsClass;
+  for (const re of [
+    /(\d[\d,]*)\s*(?:students|children|pupils|boys|girls)\s+in\s+(?:a|the|one|each)?\s*class/gi,
+    /class\s+of\s+(\d[\d,]*)\s*(?:students|children|pupils|boys|girls)/gi,
+    /in\s+(?:a|the|one|each)\s+class[^.?]{0,30}?(\d[\d,]*)\s*(?:students|children|pupils|boys|girls)/gi,
+  ]) {
+    const p = scan(re, 100, "ek kaksha me ajeeb zyada bachche");
+    if (p) return p;
+  }
+  // Kaksha me bench/kursi bhi ajeeb zyada nahi.
+  const furniture = scan(
+    /कक्षा[^।?]{0,40}?(\d[\d,]*)\s*(?:बेंच|कुर्सियाँ|कुर्सियों|मेज़|मेज)/g,
+    200, "ek kaksha me ajeeb zyada bench/kursi",
+    (m) => /कुल|कक्षाओं/.test(m[0]));
+  if (furniture) return furniture;
+  // Umar 100 saal se zyada nahi (yog/antar wala hisaab alag hai).
+  const age = scan(
+    /(?:उम्र|आयु)[^।?]{0,30}?(\d[\d,]*)\s*(?:वर्ष|साल)/g,
+    100, "ajeeb badi umar",
+    (m) => /योग|कुल|अंतर|अधिक|कम/.test(m[0]));
+  if (age) return age;
+  const ageOf = scan(
+    /(\d[\d,]*)\s*(?:वर्ष|साल)\s*(?:का|की|के)\s*(?:बच्चा|बच्ची|लड़का|लड़की|आदमी|महिला|व्यक्ति|पिता|माता|दादा|दादी|नाना|नानी)/g,
+    100, "ajeeb badi umar");
+  if (ageOf) return ageOf;
+  for (const re of [/(\d[\d,]*)\s*years?\s*old/gi,
+    /age[^.?]{0,20}?(\d[\d,]*)\s*years/gi]) {
+    const p = scan(re, 100, "ajeeb badi umar",
+      (m) => /sum|total|difference|more|less/i.test(m[0]));
+    if (p) return p;
+  }
+  // Ajeeb bade naap: trijya/vyaas/bhuja cm me 200 se zyada nahi
+  // (671 cm trijya wali galti), meter me 100 se zyada nahi,
+  // kimi me 10 se zyada nahi. Number pehle aaye ya baad me.
+  const measureNouns = "त्रिज्या|व्यास|भुजा|लंबाई|चौड़ाई|ऊँचाई|कर्ण|आधार|जीवा|गहराई|मोटाई";
+  for (const [re, limit] of [
+    [new RegExp(`(?:${measureNouns})\\s*(\\d+(?:\\.\\d+)?)\\s*सेमी`, "g"), 200],
+    [new RegExp(`(\\d+(?:\\.\\d+)?)\\s*सेमी\\s*(?:की\\s*|वाली\\s*)?(?:${measureNouns})`, "g"), 200],
+    [/(?:त्रिज्या|व्यास|भुजा)\s*(\d+(?:\.\d+)?)\s*मीटर/g, 100],
+    [/(\d+(?:\.\d+)?)\s*मीटर\s*(?:की\s*|वाली\s*)?(?:त्रिज्या|व्यास|भुजा)/g, 100],
+    [/(?:त्रिज्या|व्यास|भुजा|ऊँचाई)\s*(\d+(?:\.\d+)?)\s*(?:किमी|किलोमीटर)/g, 10],
+    // Vyakti ki unchai 3 meter se zyada nahi, vajan 200 kg se zyada nahi.
+    [/(?:बच्चा|बच्चे|बच्ची|लड़का|लड़के|लड़की|आदमी|महिला|व्यक्ति|विद्यार्थी)[^।?]{0,30}?(?:ऊँचाई|लंबाई)\s*(\d+(?:\.\d+)?)\s*मीटर/g, 3],
+    [/(?:बच्चा|बच्चे|बच्ची|लड़का|लड़के|लड़की|आदमी|महिला|व्यक्ति|विद्यार्थी)[^।?]{0,30}?वजन\s*(\d+(?:\.\d+)?)\s*(?:किग्रा|किलो|kg)/gi, 200],
+    // Meenaar/imarat/ped/khambha ki unchai 200 meter se zyada nahi
+    // (pahad ki unchai isme nahi hai, woh sahi me badi hoti hai).
+    [/(?:मीनार|इमारत|भवन|पेड़|खंभा|खंभे|दीवार|मकान)[^।?]{0,40}?ऊँचाई\s*(\d+(?:\.\d+)?)\s*मीटर/g, 200],
+    [/ऊँचाई\s*(\d+(?:\.\d+)?)\s*मीटर[^।?]{0,20}?(?:मीनार|इमारत|भवन|पेड़|खंभा|खंभे|दीवार|मकान)/g, 200],
+  ] as [RegExp, number][]) {
+    const p = scan(re, limit, "ajeeb bada naap");
+    if (p) return p;
+  }
+  // Ank kul ank se zyada nahi: "100 me se 150 ank" na-mumkin.
+  for (const m of t.matchAll(/(\d[\d,]*)\s*में से\s*(\d[\d,]*)\s*अंक/g))
+    if (num(m[2]) > num(m[1])) return `kul ank se zyada ank (${m[2]}/${m[1]})`;
+  for (const m of t.matchAll(/(\d[\d,]*)\s*out of\s*(\d[\d,]*)\s*marks/gi))
+    if (num(m[1]) > num(m[2])) return `kul ank se zyada ank (${m[1]}/${m[2]})`;
+  // Bachcho/ladkiyon ka hissa 100% se zyada nahi (laabh % alag hai).
+  for (const re of [
+    /(\d+(?:\.\d+)?)\s*%\s*(?:लड़कियाँ|लड़के|बच्चे|विद्यार्थी|छात्र)/g,
+    /(?:लड़कियों|लड़कों|बच्चों|विद्यार्थियों|छात्रों)[^।?]{0,20}?(\d+(?:\.\d+)?)\s*%/g,
+    /(\d+(?:\.\d+)?)\s*%\s*(?:of\s+)?(?:students|girls|boys|children)/gi,
+  ]) {
+    const p = scan(re, 100, "hissa 100% se zyada");
+    if (p) return p;
+  }
+  // Chal: paidal/cycle 60 kimi/ghanta se zyada nahi, bus/car/train 300 se zyada nahi.
+  const slowSpeed = scan(
+    /(?:पैदल|साइकिल)[^।?]{0,40}?(\d+(?:\.\d+)?)\s*(?:किमी\/घंटा|किलोमीटर प्रति घंटा|km\/h)/gi,
+    60, "ajeeb tez chal");
+  if (slowSpeed) return slowSpeed;
+  const fastSpeed = scan(
+    /(?:बस|कार|ट्रेन|रेलगाड़ी)[^।?]{0,40}?(\d+(?:\.\d+)?)\s*(?:किमी\/घंटा|किलोमीटर प्रति घंटा|km\/h)/gi,
+    300, "ajeeb tez chal");
+  if (fastSpeed) return fastSpeed;
+  // Ek din me 24 ghante se zyada, ek ghante me 60 minute se zyada nahi.
+  const dayHours = scan(/एक दिन में\s*(\d+)\s*घंटे/g, 24, "ek din me ajeeb ghante");
+  if (dayHours) return dayHours;
+  const hourMinutes = scan(/एक घंटे में\s*(\d+)\s*मिनट/g, 60, "ek ghante me ajeeb minute");
+  if (hourMinutes) return hourMinutes;
+  return null;
+}
+
 /** Na-mumkin ganit: aisi shart jo asal me ban hi nahi sakti. */
 export function impossibleProblem(text: string, answer: string): string | null {
   const t = text ?? "";
@@ -81,9 +195,10 @@ export function impossibleProblem(text: string, answer: string): string | null {
   }
   // Ajeeb bade naap (671 cm trijya jaisi galti): school ke sawal me
   // trijya/vyaas/bhuja cm me 200 se zyada nahi rakhenge.
-  const bigMeasure = t.match(/(त्रिज्या|व्यास|भुजा|लंबाई|चौड़ाई|ऊँचाई)\s*(\d+(?:\.\d+)?)\s*सेमी/);
-  if (bigMeasure && Number(bigMeasure[2]) > 200)
-    return `ajeeb bada naap (${bigMeasure[2]} cm)`;
+  // Ajeeb bade number (1550 bachcho ki class, 671 cm trijya,
+  // 150 saal ki umar) — poori jaanch absurdNumberProblem me hai.
+  const absurd = absurdNumberProblem(t);
+  if (absurd) return absurd;
   // Shunya se bhaag, rinatmak ka vargmool.
   if (/÷\s*0(?!\d)|\/\s*0(?!\d)/.test(t.replace(/\d+\/\d+/g, "")) && /÷\s*0\b/.test(t))
     return "shunya se bhaag na-mumkin hai";
@@ -152,6 +267,8 @@ export function questionQualityProblem(q: QualityInput): string | null {
   const text = q.textHi ?? "";
   return incompleteProblem(text, q.figure)
     ?? impossibleProblem(text, q.answer ?? "")
+    // English roop me ajeeb bada number ho to bhi ruke (sab classes).
+    ?? (q.textEn ? absurdNumberProblem(q.textEn) : null)
     ?? twoPartProblem(text, q.answer ?? "")
     ?? (q.solutionHi !== undefined && q.solutionHi.trim().length < 8
       ? "hal adhoora hai" : null);

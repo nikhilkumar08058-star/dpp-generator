@@ -3,6 +3,7 @@
 // par chhape. Figure ka record chhota sa spec hai (kind + labels),
 // paper/preview/PDF teeno jagah yahi SVG banta hai. Ink kam: sirf
 // patli kaali rekha, koi bhara rang nahi.
+import { cleanDecimalNumbers } from "./mathText";
 // Chapter ke hisaab se aam type: circle (radius/diameter/chord),
 // tribhuj, samkon tribhuj, aayat/varg, ghan, ghanabh, belan, shanku,
 // gola, graph, samantar rekha, samlamb, sankhya rekha, bar graph,
@@ -70,7 +71,7 @@ export function sanitizeFigure(raw: unknown): FigureSpec | undefined {
   if (!kind) return undefined;
   const labels = Array.isArray(d.labels)
     ? d.labels.filter((x): x is string => typeof x === "string")
-        .map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8)
+        .map((x) => cleanDecimalNumbers(x.trim()).slice(0, 24)).filter(Boolean).slice(0, 8)
     : undefined;
   const values = Array.isArray(d.values)
     ? d.values.map((x) => Number(x)).filter((x) => Number.isFinite(x))
@@ -95,6 +96,9 @@ const FIGURE_UNIT_EN: Record<string, string> = {
   "आधार": "base", "कोण": "angle", "केंद्र": "centre",
 };
 export function localizeFigureLabel(label: string, lang: FigureLang): string {
+  // Figure ke naap label me bhi lambe dashamlav gol (22 Dec 2026) —
+  // purana bank figure bhi saaf chhapega.
+  label = cleanDecimalNumbers(label);
   if (lang !== "en" || !/[\u0900-\u097f]/.test(label)) return label;
   let out = label;
   for (const [hi, en] of Object.entries(FIGURE_UNIT_EN)

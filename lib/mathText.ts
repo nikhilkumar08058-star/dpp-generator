@@ -2,6 +2,40 @@
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/**
+ * Lambe dashamlav number saaf gol karo (Manish shikayat 22 Dec 2026):
+ * "5.555555555555555" -> "5.56", "55.00000000000001" -> "55",
+ * "1.8518518518518516" -> "1.85", π = 3.14159... -> "3.14".
+ * Niyam sab classes, Hindi-English: zyada se zyada 2 dashamlav ank,
+ * aakhir ke shunya hatein (5.50 -> 5.5, 55.00 -> 55).
+ * Ye ek hi jagah ki safai hai — sawal, jawab, MCQ vikalp, hal,
+ * preview aur PDF sab yahi se guzrein, taaki Answer Key ka jawab
+ * aur vikalp ka maan kabhi alag-alag na dikhe.
+ * Bachav: bhinn 22/7 waisa hi rahega (usme dashamlav hai hi nahi);
+ * pattern wala dashamlav "0.1010010001…" (aakhir me …) waisa hi
+ * rahega — wahi pattern sawal ka maksad hai; date/version jaisa
+ * "22.12.2026" nahi chhuuega; aur jo chhota maan 2 ank par gol
+ * karne se shunya ban jaye (0.001) woh waisa hi rahega, warna
+ * jawab hi galat ho jayega.
+ */
+export function cleanDecimalNumbers(s: string): string {
+  return (s ?? "").replace(
+    /(?<![\d.])(?:-?\d+\.\d+|-?\.\d+)(?![\d.])/g,
+    (m, offset: number, whole: string) => {
+      // Pattern dashamlav (0.1010010001… / 1.41421356...) na chhuo.
+      const after = whole.slice(offset + m.length, offset + m.length + 3);
+      if (after.startsWith("…") || after.startsWith("...")) return m;
+      const v = Number(m);
+      if (!Number.isFinite(v)) return m;
+      const rounded = Math.round(v * 100) / 100;
+      // 0.001 jaisa maan gol karne par 0 ban jaye to asal maan rakho —
+      // jawab sahi rehna 2-ank wale niyam se upar hai.
+      if (v !== 0 && rounded === 0) return m;
+      // toFixed(2) se pakka 2 ank, phir aakhir ke shunya hatao.
+      return rounded.toFixed(2).replace(/\.?0+$/, "");
+    });
+}
+
 // Ganit ke nishan bachcho wale roop me (Manish pakki shart 20 Dec):
 // power upar chhota (2^5 -> 2 ke upar 5), vargmool √, guna ×, bhaag ÷,
 // bhinn upar-neeche (7/80 sahi bhinn roop me). Computer language
@@ -11,7 +45,9 @@ export interface MathSegment {
   text: string; kind: "normal" | "sup" | "sub" | "fraction"; den?: string;
 }
 export function mathSegments(s: string): MathSegment[] {
-  const src = s ?? "";
+  // Dikhate samay bhi lambe dashamlav gol — purana bank sawal bhi
+  // preview/PDF/list me saaf chhapega (asal record chhuye bina).
+  const src = cleanDecimalNumbers(s ?? "");
   const out: MathSegment[] = [];
   // Ek saath saare computer-roop pakdo: sqrt(), bhinn a/b, power ^,
   // subscript _, guna *, <= >= !=, +/-

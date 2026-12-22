@@ -4,9 +4,67 @@
 // na-mumkin vikalp bane. Niyam: chaaro vikalp alag, samajh aane layak,
 // na-mumkin bilkul nahi (ek hi sankhya ke beech, ulta kram, HCF/LCM 0).
 // Ye jaanch template, AI (hybrid) aur purane bank — teeno par lagti hai.
+import { cleanDecimalNumbers } from "./mathText";
 
 export const normalizeOption = (s: string) =>
-  s.toLowerCase().replace(/\s+/g, " ").replace(/[।.]+$/g, "").trim();
+  cleanDecimalNumbers(s).toLowerCase().replace(/\s+/g, " ").replace(/[।.]+$/g, "").trim();
+
+/**
+ * Jawab aur vikalp ek saath saaf karo (Manish 22 Dec 2026): lambe
+ * dashamlav (5.555555555555555) 2 ank tak gol hon, aur gol karne
+ * ke baad bhi sahi jawab vikalpon me ek hi baar ho, koi vikalp
+ * dohraaya na jaye. Sirf display gol karne se Answer Key ka jawab
+ * aur vikalp ka maan alag dikh sakta tha — isliye asal maan yahi
+ * saaf hota hai, template/AI/purana bank teeno ke liye.
+ * Saaf set na bane (do vikalp gol hokar ek ho jayein, jawab ek
+ * baar saaf na mile) to null — bulane wala MCQ nahi banayega.
+ */
+export function cleanMcqDecimals(
+  options: string[] | undefined, answer: string,
+): { options: string[]; answer: string } | null {
+  if (!options || options.length !== 4) return null;
+  const cleanOptions = options.map((o) => cleanDecimalNumbers(o));
+  const cleanAnswer = cleanDecimalNumbers(answer);
+  const norm = cleanOptions.map(normalizeOption);
+  if (new Set(norm).size !== 4) return null;
+  if (norm.filter((x) => x === normalizeOption(cleanAnswer)).length !== 1)
+    return null;
+  return { options: cleanOptions, answer: cleanAnswer };
+}
+
+/**
+ * "तरीका लिखिए" / "कारण लिखिए" / "समझाइए" wala sawal MCQ me
+ * kabhi nahi (Manish 22 Dec 2026) — aisa sawal subjective hi
+ * banege: bachche ko tareeka/karan likhna hai, vikalp chunna nahi.
+ * Hindi, English aur Roman Hindi — teeno roop pakde jayein.
+ * Sirf "क्यों" ya "बताइए" akela kaafi nahi (woh aam sawal hai);
+ * likhne/samjhane ki saaf maang ho tabhi subjective-only hai.
+ */
+const SUBJECTIVE_ONLY = new RegExp([
+  // Hindi: tareeka/vidhi likho-batao-samjhao
+  "(?:तरीका|तरीके|विधि|ढंग)[^।?]{0,30}?(?:लिखिए|लिखो|बताइए|बताओ|समझाइए|समझाओ|दिखाइए)",
+  "(?:लिखिए|बताइए)[^।?]{0,20}?(?:तरीका|विधि)",
+  // Hindi: karan likho-batao-do, karan sahit/ke saath
+  "कारण[^।?]{0,30}?(?:लिखिए|लिखो|बताइए|बताओ|दीजिए|दो|समझाइए|सहित|के साथ)",
+  "(?:लिखिए|बताइए)[^।?]{0,20}?कारण",
+  // Hindi: samjhaiye, poora hal likhiye/dikhaiye, siddh kijiye
+  "समझाइए|समझाओ|समझाकर लिखिए",
+  "(?:पूरा|अपना) हल[^।?]{0,20}?(?:लिखिए|दिखाइए|बताइए)",
+  "चरण-दर-चरण|चरण दर चरण",
+  "सिद्ध कीजिए|सिद्ध करो|प्रमाणित कीजिए",
+  // English
+  "\\bexplain\\b|\\bjustify\\b|\\bgive (?:the )?reason\\b",
+  "\\b(?:describe|write|show|state) (?:your |the )?(?:method|working|steps|reason)\\b",
+  "\\bshow your (?:working|method|steps)\\b|\\bstep[- ]by[- ]step\\b",
+  "\\bprove that\\b",
+  // Roman Hindi (purana bank)
+  "\\b(?:tarika|tareeka|vidhi)\\b[^.?]{0,30}?\\b(?:likhiye|likho|bataiye|samjhaiye)\\b",
+  "\\bkaran\\b[^.?]{0,30}?\\b(?:likhiye|likho|bataiye|sahit)\\b",
+  "\\bsamjhaiye\\b|\\bsamjhao\\b",
+].join("|"), "i");
+export const isSubjectiveOnlyQuestion = (
+  textHi?: string, textEn?: string,
+): boolean => SUBJECTIVE_ONLY.test(textHi ?? "") || SUBJECTIVE_ONLY.test(textEn ?? "");
 
 // Bharne wale bekaar vikalp — bachche ko kuch nahi sikhate, DPP me nahi.
 const FILLER = /^(inme se koi nahi|इनमें से कोई नहीं|dono sahi hain|दोनों सही हैं|pata nahi chal sakta|पता नहीं चल सकता|upar ke sabhi|ऊपर के सभी)$/i;
@@ -53,14 +111,20 @@ export function optionProblem(option: string): string | null {
   return null;
 }
 
-/** Poore MCQ vikalp-set ki jaanch: 4 alag, jawab ek baar, koi na-mumkin nahi. */
+/** Poore MCQ vikalp-set ki jaanch: 4 alag, jawab ek baar, koi na-mumkin nahi.
+ *  Jaanch gol kiye hue maan par hoti hai — 5.5555 aur 5.5556 alag
+ *  dikhein par gol hokar dono 5.56 ban jayein to woh dohraaya
+ *  vikalp hai, MCQ nahi banega (Manish 22 Dec 2026). */
 export function mcqOptionsProblem(options: string[] | undefined, answer: string): string | null {
   if (!options || options.length !== 4) return "MCQ ke 4 vikalp nahi hain";
-  const norm = options.map(normalizeOption);
-  if (new Set(norm).size !== 4) return "vikalp dohraaye gaye hain";
-  if (norm.filter((x) => x === normalizeOption(answer)).length !== 1)
-    return "jawab vikalpon me ek baar saaf nahi hai";
-  for (const o of options) {
+  const clean = cleanMcqDecimals(options, answer);
+  if (!clean) {
+    const norm = options.map(normalizeOption);
+    return new Set(norm).size !== 4
+      ? "vikalp gol karne ke baad dohraaye gaye hain"
+      : "jawab vikalpon me ek baar saaf nahi hai";
+  }
+  for (const o of clean.options) {
     const p = optionProblem(o);
     if (p) return p;
   }
@@ -70,15 +134,21 @@ export function mcqOptionsProblem(options: string[] | undefined, answer: string)
 export const mcqOptionsSensible = (options: string[] | undefined, answer: string) =>
   mcqOptionsProblem(options, answer) === null;
 
-/** Bank ka purana sawal DPP me jaane layak hai? (MCQ ho to vikalp jaanch.) */
-export function questionOptionsOk(q: { type: string; options?: string[]; answer: string }): boolean {
-  return q.type !== "mcq" || mcqOptionsSensible(q.options, q.answer);
+/** Bank ka purana sawal DPP me jaane layak hai? (MCQ ho to vikalp jaanch.)
+ *  Tarika/karan/samjhaiye wala purana MCQ bank sawal bhi MCQ hisse
+ *  me nahi jayega — woh subjective sawal hai (Manish 22 Dec 2026). */
+export function questionOptionsOk(q: {
+  type: string; options?: string[]; answer: string;
+  textHi?: string; textEn?: string;
+}): boolean {
+  if (q.type !== "mcq") return true;
+  if (isSubjectiveOnlyQuestion(q.textHi, q.textEn)) return false;
+  return mcqOptionsSensible(q.options, q.answer);
 }
 
-const fmt = (x: number) => {
-  const y = Math.round(x * 10000) / 10000;
-  return Number.isInteger(y) ? String(y) : String(y);
-};
+// Vikalp ka number bhi 2 dashamlav ank tak hi gol (5.5555 -> 5.56,
+// 55.00000000000001 -> 55) — lamba dashamlav vikalp kabhi na bane.
+const fmt = (x: number) => cleanDecimalNumbers(String(x));
 
 /**
  * Jawab se samajhdari wale galat vikalp banao — digit andhadhundh nahi.
@@ -88,9 +158,13 @@ const fmt = (x: number) => {
  * vikalp rinatmak/0 na bane. 3 saaf vikalp na banein to kam lautao —
  * bulane wala MCQ nahi banayega, bekaar vikalp nahi ghusayega.
  */
-export function makeAnswerDistractors(ans: string): string[] {
+export function makeAnswerDistractors(rawAns: string): string[] {
+  // Jawab pehle gol karo — vikalp gol jawab se banein, taaki gol
+  // karne ke baad koi vikalp jawab ke barabar na ho jaye.
+  const ans = cleanDecimalNumbers(rawAns);
   const out: string[] = [];
-  const push = (x: string) => {
+  const push = (rawX: string) => {
+    const x = cleanDecimalNumbers(rawX);
     if (x && normalizeOption(x) !== normalizeOption(ans)
       && !out.some((o) => normalizeOption(o) === normalizeOption(x))
       && !optionProblem(x) && out.length < 3) out.push(x);
@@ -157,11 +231,14 @@ export function makeAnswerDistractors(ans: string): string[] {
  *  (0-1) 1 se bada nahi, kon jaisa jawab (0-180) 360 se bada nahi,
  *  aur vikalp jawab ke aas-paas ke dayre me rahe (bahut door ka
  *  ajeeb number bachcha turant kaat deta hai — tricky nahi hota). */
-export function makeNumericDistractors(n: number): string[] {
+export function makeNumericDistractors(rawN: number): string[] {
+  // Jawab 2 ank tak gol karke hi vikalp banao (5.5555 -> 5.56 ke
+  // vikalp), warna gol karne par vikalp jawab se takra sakta hai.
+  const n = Number(fmt(rawN));
   const out: string[] = [];
   const push = (v: number) => {
-    if (!Number.isFinite(v) || v === n) return;
-    const y = Math.round(v * 10000) / 10000;
+    if (!Number.isFinite(v)) return;
+    const y = Number(fmt(v));
     if (y === n) return;
     if (n > 0 && y <= 0) return;
     if (n === 0 && y < 0) return;
@@ -390,11 +467,20 @@ export function questionEnglishReady(q: {
 export function englishOptions(q: {
   options?: string[]; optionsEn?: string[];
 }): string[] | null {
-  if (q.optionsEn?.length === 4 && q.optionsEn.every((o) => o.trim() && !DEVA.test(o)))
-    return q.optionsEn;
+  // English vikalp me bhi lambe dashamlav gol — aur gol ke baad
+  // dohraaya vikalp bane to English MCQ taiyaar nahi mana jayega.
+  if (q.optionsEn?.length === 4 && q.optionsEn.every((o) => o.trim() && !DEVA.test(o))) {
+    const clean = q.optionsEn.map((o) => cleanDecimalNumbers(o));
+    return new Set(clean.map(normalizeOption)).size === 4 ? clean : null;
+  }
   if (!q.options?.length) return null;
-  const out = q.options.map(englishOptionText);
-  return out.every((o) => o !== null) ? (out as string[]) : null;
+  const out = q.options.map((o) => {
+    const en = englishOptionText(o);
+    return en === null ? null : cleanDecimalNumbers(en);
+  });
+  if (!out.every((o) => o !== null)) return null;
+  return new Set((out as string[]).map(normalizeOption)).size === 4
+    ? (out as string[]) : null;
 }
 
 export const hasDevanagari = (t?: string): boolean => DEVA.test(t ?? "");

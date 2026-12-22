@@ -15,7 +15,8 @@ import { CLASS_TEMPLATES, CLASS_MIX_TEMPLATES } from "./classes";
 import { CLASS10_MIX } from "./mixTemplates";
 import { isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
-import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText, englishFixApplies } from "./mcqOptions";
+import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText, englishFixApplies, isSubjectiveOnlyQuestion } from "./mcqOptions";
+import { cleanDecimalNumbers } from "./mathText";
 import { questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { assignTestMarks } from "./marks";
 import { baseClassOfCustomName } from "./customClasses";
@@ -2067,7 +2068,20 @@ export function generateQuestions(args: {
       let draft = tpl(r, difficulty);
       // Sawal saaf book jaisa: jagah/label/faltu hidayat generation par
       // hi hata do (Manish 21 Dec sawal 20), paper tak pahunche hi nahi.
-      draft = stripFigureAnswer({ ...draft, textHi: stripFaltu(draft.textHi) });
+      // Lambe dashamlav (5.555555555555555, 55.00000000000001) bhi
+      // yahi gol karo — sawal, jawab aur hal ek saath saaf hon, taaki
+      // MCQ vikalp aur Answer Key ka maan kabhi alag na dikhe
+      // (Manish 22 Dec 2026). Bhinn 22/7 waisa hi rahega.
+      draft = stripFigureAnswer({ ...draft,
+        textHi: cleanDecimalNumbers(stripFaltu(draft.textHi)),
+        textEn: cleanDecimalNumbers(draft.textEn),
+        answer: cleanDecimalNumbers(draft.answer),
+        solutionHi: cleanDecimalNumbers(draft.solutionHi),
+        ...(draft.solutionEn
+          ? { solutionEn: cleanDecimalNumbers(draft.solutionEn) } : {}),
+        ...(draft.figure?.labels ? { figure: { ...draft.figure,
+          labels: draft.figure.labels.map((l) => cleanDecimalNumbers(l)) } } : {}),
+      });
       // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit,
       // do-hissa sawal me ek hisse ka jawab — DPP me kabhi nahi.
       if (questionQualityProblem(draft)) {
@@ -2156,6 +2170,18 @@ export function generateQuestions(args: {
       let isMcq = mcqMade < mcqTarget
         && (forceMcq || mcqSlots.has(slotIdx)
           || r() < mcqStillNeeded / Math.max(1, slotsLeft));
+      // "Tarika likhiye / karan likhiye / samjhaiye" wala sawal MCQ
+      // kabhi nahi (Manish 22 Dec 2026) — woh subjective hisse me
+      // jayega. MCQ majboori (force) ho to dusra template lo.
+      if (isMcq && isSubjectiveOnlyQuestion(draft.textHi, draft.textEn)) {
+        if (forceMcq) {
+          const fails = (slotFails.get(tpl) ?? 0) + 1;
+          slotFails.set(tpl, fails);
+          if (fails >= 6) slotDead.add(tpl);
+          continue;
+        }
+        isMcq = false;
+      }
       const mcqOptions = isMcq ? shuffle(r, [draft.answer,
         ...(numMatch ? makeNumericDistractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
           : makeAnswerDistractors(draft.answer))]) : undefined;

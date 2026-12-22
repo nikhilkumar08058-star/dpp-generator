@@ -8,7 +8,8 @@ import { fingerprint, hasNearDuplicate, patternKey, semanticSimilarity, structur
 import { DIRECTIONS, type Direction } from "./direction";
 import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
-import { mcqOptionsProblem } from "./mcqOptions";
+import { isSubjectiveOnlyQuestion, mcqOptionsProblem } from "./mcqOptions";
+import { cleanDecimalNumbers } from "./mathText";
 import { sanitizeFigure, type FigureSpec } from "./figure";
 import { figureAnswerLabel, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { refillFailPatch, refillSuccessPatch } from "./refillRetry";
@@ -109,15 +110,20 @@ export function cleanDraft(raw: unknown): AiDraft | null {
   const s = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
   const level = HYBRID_LEVELS.includes(d.level as LevelKey) ? (d.level as LevelKey) : null;
   const type = d.type === "mcq" ? "mcq" : d.type === "solve" || d.type === "subjective" ? "solve" : null;
-  const textHi = stripLevelTag(s(d.textHi, 2000)); // lengthy example-type sawal bhi aaye
-  let answer = s(d.answer, 300);
-  const solutionHi = s(d.solutionHi, 2000);
+  // Lambe dashamlav (5.555555555555555, 55.00000000000001) AI draft
+  // me bhi yahi gol karo — sawal, jawab, hal aur vikalp ek saath
+  // saaf hon, Answer Key aur vikalp ka maan alag na dikhe
+  // (Manish 22 Dec 2026). Bhinn 22/7 waisa hi rahega.
+  const textHi = cleanDecimalNumbers(stripLevelTag(s(d.textHi, 2000))); // lengthy example-type sawal bhi aaye
+  const textEn = cleanDecimalNumbers(stripLevelTag(s(d.textEn, 2000)));
+  let answer = cleanDecimalNumbers(s(d.answer, 300));
+  const solutionHi = cleanDecimalNumbers(s(d.solutionHi, 2000));
   if (!level || !type || textHi.length < 25 || !answer || solutionHi.length < 20) return null;
   if (BAD_FORMAT.test(textHi) || BAD_FORMAT.test(answer) || BAD_FORMAT.test(solutionHi)) return null;
   // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit
   // (na-mumkin tribhuj jaisi shart), do-hissa sawal me ek hisse ka
   // jawab — AI draft bank me kabhi nahi jayega.
-  if (questionQualityProblem({ textHi, answer, solutionHi,
+  if (questionQualityProblem({ textHi, textEn, answer, solutionHi,
     figure: sanitizeFigure(d.figure) })) return null;
   // Checker sakht (Batch 3): figure par jawab chhapa draft pass
   // nahi hoga — label hata kar chalana purane bank/template ke
@@ -141,18 +147,36 @@ export function cleanDraft(raw: unknown): AiDraft | null {
   const latinWords = (textHi.match(/[A-Za-z]+/g) ?? [])
     .filter((w) => !ALLOWED.has(w.toLowerCase()));
   if (latinWords.length > 2) return null;
+  // "Tarika likhiye / karan likhiye / samjhaiye" wala AI sawal MCQ
+  // me kabhi nahi (Manish 22 Dec 2026) — use subjective bana do,
+  // vikalp hata do. Jawab akshar (b) me ho to vikalp wala maan
+  // jawab ban jayega, taaki Answer Key saaf rahe.
+  let effType: "mcq" | "solve" = type;
+  if (type === "mcq" && isSubjectiveOnlyQuestion(textHi, textEn)) {
+    effType = "solve";
+    if (Array.isArray(d.options)) {
+      const opts = d.options.map((o) => cleanDecimalNumbers(s(o, 200))).filter(Boolean);
+      const stripped = answer.replace(/^\s*\(?\s*[a-dA-D]\s*[).]\s+/, "").trim();
+      if (opts.includes(stripped)) answer = stripped;
+      else {
+        const letter = answer.replace(/[().\s]/g, "").toLowerCase();
+        const idx = "abcd".indexOf(letter);
+        if (letter.length === 1 && idx >= 0 && opts[idx]) answer = opts[idx];
+      }
+    }
+  }
   let options: string[] | undefined;
   let optionsEn: string[] | undefined;
-  if (type === "mcq") {
+  if (effType === "mcq") {
     // English vikalp AI de to saaf 4 hon, warna chhod do — English
     // paper me aisa sawal anuvaad/ready-check se hi jayega (22 Dec).
     if (Array.isArray(d.optionsEn)) {
-      const oe = d.optionsEn.map((o) => s(o, 200)).filter(Boolean);
+      const oe = d.optionsEn.map((o) => cleanDecimalNumbers(s(o, 200))).filter(Boolean);
       if (oe.length === 4 && new Set(oe).size === 4
         && oe.every((o) => !/[\u0900-\u097f]/.test(o))) optionsEn = oe;
     }
     if (!Array.isArray(d.options)) return null;
-    options = d.options.map((o) => s(o, 200)).filter(Boolean);
+    options = d.options.map((o) => cleanDecimalNumbers(s(o, 200))).filter(Boolean);
     if (options.length !== 4 || new Set(options).size !== 4) return null;
     if (options.some((o) => BAD_FORMAT.test(o))) return null;
     // Jawab option ke roop me ho, ya (a)/(b) akshar me — dono chalega,
@@ -167,13 +191,14 @@ export function cleanDraft(raw: unknown): AiDraft | null {
       const idx = "abcd".indexOf(letter);
       if (idx < 0 || letter.length !== 1) return null;
       if (mcqOptionsProblem(options, options[idx])) return null;
-      return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 2000)),
+      return { level, type: effType, angle: s(d.angle, 40), textHi, textEn,
         options, optionsEn, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: stripFigureAnswer({ textHi, answer: options[idx], figure: sanitizeFigure(d.figure) }).figure };
     }
   }
   // Na-mumkin vikalp wala AI sawal bank me nahi (sawal 37 wali galti).
-  if (type === "mcq" && mcqOptionsProblem(options, answer)) return null;
-  return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 2000)),
+  // Gol karne ke baad dohraaya vikalp bhi yahi rukega.
+  if (effType === "mcq" && mcqOptionsProblem(options, answer)) return null;
+  return { level, type: effType, angle: s(d.angle, 40), textHi, textEn,
     options, optionsEn, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined,
     figure: stripFigureAnswer({ textHi, answer, figure: sanitizeFigure(d.figure) }).figure };
 }

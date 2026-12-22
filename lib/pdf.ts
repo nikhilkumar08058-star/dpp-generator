@@ -8,12 +8,12 @@
 import type { Question } from "./types";
 import { extractLogoColor, NAVY } from "./logoColor";
 import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
-import { mathHtml } from "./mathText";
+import { cleanDecimalNumbers, mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
 import { figureImg } from "./figure";
 import { stripFigureAnswer } from "./questionQuality";
-import { englishOptions, englishOptionText, hasUsableEnglishText, optionsStacked } from "./mcqOptions";
-export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
+import { englishOptions, englishOptionText, hasUsableEnglishText, isSubjectiveOnlyQuestion, optionsStacked } from "./mcqOptions";
+export { cleanDecimalNumbers, mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -31,18 +31,19 @@ export const cleanQuestionText = (s: string): string => {
   out = out.replace(/^\s*(?:उन्नत|enrichment)\s*[:\-–]\s*/i, "").trimStart();
   // Jagah/label/faltu hidayat paper par nahi (Manish 21 Dec sawal 20) —
   // purane bank sawal bhi saaf book jaise dikhenge.
-  return stripFaltu(out);
+  // Lambe dashamlav bhi paper par gol chhapein (Manish 22 Dec 2026).
+  return cleanDecimalNumbers(stripFaltu(out));
 };
 // MCQ option ka saaf roop: letter hamesha (a) (b) (c) (d) alag se
 // lagega. Option ke andar pehle se "(a)", "a)" ya akela "(" chipka ho
 // (AI/PDF bank sawal) to woh hata do, warna "( (a) ..." jaisa bigda
 // roop chhapega. Purane bank sawal bhi display par sudhar jayenge.
 export const cleanOptionText = (s: string): string =>
-  (s ?? "")
+  cleanDecimalNumbers((s ?? "")
     .replace(/^\s*\(\s*[a-dA-D]\s*\)\s*/, "")
     .replace(/^\s*[a-dA-D]\s*[).]\s+/, "")
     .replace(/^\s*\(\s+/, "")
-    .trimStart();
+    .trimStart());
 
 // Teacher ki set ki date paper par saaf: 2026-12-20 -> 20-12-2026.
 // Khaali/galat date par kuch nahi — date Ren kabhi apne se nahi bharta.
@@ -243,14 +244,20 @@ export const answerText = (q: Question, en = false): string => {
   // Jawab aur option me chhota farak (bada/chhota akshar, aakhir ka
   // full-stop, "(a)" chipka) ho tab bhi sahi option letter mile —
   // Answer Key me MCQ = number + sahi option hi aana chahiye.
+  // Lambe dashamlav gol karke milao: jawab 5.555555555555555 aur
+  // vikalp 5.56 ek hi maan hai, letter wahi milega (22 Dec 2026).
   const norm = (s: string) => cleanOptionText(s ?? "")
     .toLowerCase().replace(/\s+/g, " ").replace(/[।.]+$/g, "").trim();
-  const idx = q.type === "mcq" && q.options
+  // Tarika/karan/samjhaiye wala purana MCQ paper par subjective
+  // chhapega (vikalp nahi), isliye Answer Key me akshar nahi,
+  // asal jawab chhapega.
+  const subjectiveOnly = isSubjectiveOnlyQuestion(q.textHi, q.textEn);
+  const idx = q.type === "mcq" && q.options && !subjectiveOnly
     ? q.options.findIndex((o) => norm(o) === norm(q.answer)) : -1;
   if (q.type === "mcq" && idx >= 0) return `(${"abcd"[idx]})`;
-  if (en) return (q.answerEn && !/[\u0900-\u097f]/.test(q.answerEn))
-    ? q.answerEn : (englishOptionText(q.answer) ?? "Answer is being translated…");
-  return q.answer;
+  if (en) return cleanDecimalNumbers((q.answerEn && !/[\u0900-\u097f]/.test(q.answerEn))
+    ? q.answerEn : (englishOptionText(q.answer) ?? "Answer is being translated…"));
+  return cleanDecimalNumbers(q.answer);
 };
 const AK_CONTENT_W = PAGE_W - PAD * 2; // 690px
 const AK_AVAILABLE_H = PAGE_CONTENT_LIMIT - 52; // footer + pehchan line ke baad
@@ -412,7 +419,11 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // Chhote number wale option pehle jaise ek line me.
   const shownClean = shownOptions?.map((o) =>
     hi ? hindiPaperText(cleanOptionText(o)) : cleanOptionText(o));
+  // Tarika/karan/samjhaiye wala sawal paper par subjective hi
+  // chhapega — purana DPP/bank MCQ ho tab bhi vikalp nahi
+  // chhapenge (Manish 22 Dec 2026).
   const options = q.type === "mcq" && shownClean
+    && !isSubjectiveOnlyQuestion(q.textHi, q.textEn)
     ? optionsStacked(shownClean)
       ? `<div style="margin:4px 0 0 28px;">${shownClean.map((o, j) =>
           `<div style="margin:2px 0;padding-left:34px;text-indent:-34px;">(${"abcd"[j] ?? j + 1})&nbsp;&nbsp;${mathHtml(o)}</div>`).join("")}</div>`
