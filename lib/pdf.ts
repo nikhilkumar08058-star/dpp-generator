@@ -11,7 +11,7 @@ import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 import { mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
 import { figureImg } from "./figure";
-import { englishOptions, englishFixApplies } from "./mcqOptions";
+import { englishOptions, englishOptionText, hasUsableEnglishText } from "./mcqOptions";
 export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
@@ -234,7 +234,7 @@ export function answerKeyHeading(title: string, opts: PaperOptions = {}): string
 // khud adjust hota hai — chhote jawab zyada column bade font me,
 // lambe jawab kam column chhote font me, par page ek hi.
 export interface AnswerKeyLayout { columns: number; font: number; gap: number; }
-export const answerText = (q: Question): string => {
+export const answerText = (q: Question, en = false): string => {
   // Jawab aur option me chhota farak (bada/chhota akshar, aakhir ka
   // full-stop, "(a)" chipka) ho tab bhi sahi option letter mile —
   // Answer Key me MCQ = number + sahi option hi aana chahiye.
@@ -242,7 +242,10 @@ export const answerText = (q: Question): string => {
     .toLowerCase().replace(/\s+/g, " ").replace(/[।.]+$/g, "").trim();
   const idx = q.type === "mcq" && q.options
     ? q.options.findIndex((o) => norm(o) === norm(q.answer)) : -1;
-  return q.type === "mcq" && idx >= 0 ? `(${"abcd"[idx]})` : q.answer;
+  if (q.type === "mcq" && idx >= 0) return `(${"abcd"[idx]})`;
+  if (en) return (q.answerEn && !/[\u0900-\u097f]/.test(q.answerEn))
+    ? q.answerEn : (englishOptionText(q.answer) ?? "Answer is being translated…");
+  return q.answer;
 };
 const AK_CONTENT_W = PAGE_W - PAD * 2; // 690px
 const AK_AVAILABLE_H = PAGE_CONTENT_LIMIT - 52; // footer + pehchan line ke baad
@@ -282,7 +285,7 @@ export function answerKeyLayout(questions: Question[]): AnswerKeyLayout {
     if (estimateAnswerKeyHeight(questions, c) <= AK_AVAILABLE_H) return c;
   return { columns: 6, font: 8, gap: 4 };
 }
-function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout): string {
+function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout, en = false): string {
   const rows = Math.ceil(questions.length / layout.columns);
   const cols: string[] = [];
   for (let c = 0; c < layout.columns; c++) {
@@ -290,7 +293,7 @@ function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout): stri
     for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
       if (i >= questions.length) break;
-      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${mathHtml(answerText(questions[i]))}</div>`);
+      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${mathHtml(answerText(questions[i], en))}</div>`);
     }
     cols.push(`<div style="flex:1;min-width:0;">${items.join("")}</div>`);
   }
@@ -383,14 +386,15 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // MCQ me sawal number + sirf sahi option, subjective me sawal
   // number + uske bagal me jawab. Na sawal, na hal, na kuch aur.
   if (answerKey) {
-    const ans = mathHtml(answerText(q));
+    const ans = mathHtml(answerText(q, opts.language === "en"));
     return `<div style="margin-bottom:10px;"><strong>${i + 1}.</strong> ${ans}</div>`;
   }
   const hi = opts.language !== "en";
-  // English options wala fix sirf naye/custom class me (Manish 22 Dec);
-  // purani class me options pehle jaise hi chhapenge.
-  const shownOptions = hi || !englishFixApplies(opts.classNo)
-    ? q.options : (englishOptions(q) ?? q.options);
+  // English paper (sab classes, History purana DPP bhi): Hindi option
+  // fallback KABHI nahi (Manish photo 22 Dec MJ 07 sawal 6). English
+  // roop na bane to options nahi chhapenge — page pehle AI anuvaad
+  // karke optionsEn bhar deta hai, tab PDF banta hai.
+  const shownOptions = hi ? q.options : (englishOptions(q) ?? undefined);
   const options = q.type === "mcq" && shownOptions
     ? `<div style="margin:4px 0 0 28px;">${shownOptions.map((o, j) =>
         `<span style="margin-right:28px;">(${"abcd"[j] ?? j + 1}) ${mathHtml(hi ? hindiPaperText(cleanOptionText(o)) : cleanOptionText(o))}</span>`).join("")}</div>`
@@ -403,7 +407,7 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // SVG khaali chhod deta tha, PDF me aakriti gayab ho jati thi
   // (Manish 21 Dec photo). Preview jaisa hi figure chhapega.
   const fig = q.figure ? figureImg(q.figure) : "";
-  return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(q.textHi)) : cleanQuestionText(q.textEn || q.textHi))}</div>${marksTag}</div>${fig}${options}${key}</div>`;
+  return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(q.textHi)) : hasUsableEnglishText(q.textEn) ? cleanQuestionText(q.textEn) : "Question is being translated into English…")}</div>${marksTag}</div>${fig}${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }
@@ -533,7 +537,7 @@ async function buildOnce(args: {
       let picked: AnswerKeyLayout | null = null;
       let smallest: { layout: AnswerKeyLayout; h: number } | null = null;
       for (const cand of answerKeyCandidates()) {
-        measure.innerHTML = answerKeyGridHtml(questions, cand);
+        measure.innerHTML = answerKeyGridHtml(questions, cand, args.language === "en");
         const h = measure.offsetHeight;
         if (!smallest || h < smallest.h) smallest = { layout: cand, h };
         if (h <= avail) { picked = cand; break; }
@@ -610,8 +614,8 @@ async function buildOnce(args: {
       page.style.position = "relative";
       const akBody = answerKey && akLayout
         ? (akScale < 1
-          ? `<div style="transform:scale(${akScale});transform-origin:top left;width:${100 / akScale}%;">${answerKeyGridHtml(questions, akLayout)}</div>`
-          : answerKeyGridHtml(questions, akLayout))
+          ? `<div style="transform:scale(${akScale});transform-origin:top left;width:${100 / akScale}%;">${answerKeyGridHtml(questions, akLayout, args.language === "en")}</div>`
+          : answerKeyGridHtml(questions, akLayout, args.language === "en"))
         : pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("");
       page.innerHTML = wm +
         (p === 0 ? headerHtml(title, answerKey, args) : "") +

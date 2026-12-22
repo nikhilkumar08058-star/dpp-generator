@@ -266,11 +266,67 @@ const HINDI_OPTION_WORDS: Record<string, string> = {
   "उचित": "proper",
   "निम्न": "following", "निम्नलिखित": "following", "उपरोक्त": "above",
   "कथन": "statement", "कारण": "reason", "उदाहरण": "example",
+  // Lambe vaakya wale options (galti-pahchan sawal, Manish photo
+  // 22 Dec MJ 07 sawal 6): ye shabd na hone se poora option Hindi
+  // reh jata tha aur preview/PDF usi par gir jata tha.
+  "गणना": "calculation", "स्थान": "place", "राशि": "amount",
+  "सूत्र": "formula", "लगाया": "applied", "लगाई": "applied",
+  "लगाना": "to apply", "ली": "took",
+  "दी": "gave", "निकाली": "calculated",
+  "निकाला": "calculated", "निकालना": "to calculate",
+  "जगह": "place", "बदले": "instead", "द्वारा": "by", "को": "to",
+  "विद्यार्थी": "student", "छात्र": "student", "गलती": "mistake",
+  "भूल": "mistake", "तरीका": "method",
+  "विधि": "method", "चरण": "step", "पहले": "first", "फिर": "then",
+  "बिना": "without", "साथ": "with", "ऊपर": "above", "नीचे": "below",
+  "अंदर": "inside", "बाहर": "outside", "बीच": "between",
+  "सिर्फ": "only", "केवल": "only", "पूरा": "whole", "पूरी": "whole",
+  "आधा": "half", "दोगुना": "double", "तिगुना": "triple",
+  "जोड़ा": "added", "घटाया": "subtracted", "गुणा": "multiplication",
+  "किया": "did", "करना": "to do", "होना": "to be",
+   "रखकर": "keeping",
+  "लिखा": "wrote", "लिखी": "wrote", "समझा": "understood",
+  "भूल गया": "forgot", "छोड़": "left", "छोड़ा": "left",
+  "उल्टा": "reverse", "उलटी": "reverse", "क्रम": "order",
+  "चिह्न": "sign", "निशान": "sign", "धन": "positive", "ऋण": "negative",
+   "अंश": "numerator", "सरल": "simplify",
+  "काटा": "cancelled", "काटकर": "cancelling", "बदला": "changed",
+  "बदलकर": "changing", "आया": "came", "आएगा": "will come",
+  "मिलेगा": "will get", "बनेगा": "will become",
+   "दहाई": "tens", "सैकड़ा": "hundreds",
+  "अंक": "digit", "अंकों": "digits",
+  "बाकी": "remaining",
+  "खर्च": "expense", "कमाई": "earning", "मुनाफा": "profit",
+  "नुकसान": "loss", "कीमत": "price", "दाम": "price",
+  "सौदा": "deal", "लेन": "transaction", "देन": "transaction",
 };
+// Poore vaakya-ansh ka sahi English roop — shabd-shabd anuvaad se
+// vaakya bigadta hai, isliye aam galti-pahchan wale ansh pehle badlo.
+const HINDI_OPTION_PHRASES: [RegExp, string][] = [
+  [/हानि की गणना में क्रय मूल्य के स्थान पर विक्रय मूल्य का भाग दिया है/g,
+   "divided by the selling price instead of the cost price while calculating the loss"],
+  [/लाभ की गणना में क्रय मूल्य के स्थान पर विक्रय मूल्य का भाग दिया है/g,
+   "divided by the selling price instead of the cost price while calculating the profit"],
+  [/हानि की राशि गलत निकाली है/g, "calculated the amount of loss wrongly"],
+  [/लाभ की राशि गलत निकाली है/g, "calculated the amount of profit wrongly"],
+  [/प्रतिशत का सूत्र गलत लगाया है/g, "applied the percentage formula wrongly"],
+  [/विक्रय मूल्य को क्रय मूल्य मान लिया है/g, "took the selling price as the cost price"],
+  [/क्रय मूल्य को विक्रय मूल्य मान लिया है/g, "took the cost price as the selling price"],
+  [/क्रय मूल्य के स्थान पर विक्रय मूल्य/g, "the selling price instead of the cost price"],
+  [/विक्रय मूल्य के स्थान पर क्रय मूल्य/g, "the cost price instead of the selling price"],
+  [/के स्थान पर/g, "instead of"],
+  [/मान लिया है/g, "has assumed"],
+  [/गलत निकाली है/g, "has calculated wrongly"],
+  [/गलत लगाया है/g, "has applied wrongly"],
+  [/भाग दिया है/g, "has divided"],
+  [/अंश और हर/g, "numerator and denominator"],
+];
 export function englishOptionText(s: string): string | null {
   let out = (s ?? "").trim();
   if (!out) return null;
   if (!DEVA.test(out)) return out;
+  for (const [re, en] of HINDI_OPTION_PHRASES) out = out.replace(re, en);
+  if (!DEVA.test(out)) return out.replace(/\s+/g, " ").trim();
   // "11 और 12 के बीच, 12 के पास" -> "between 11 and 12, closer to 12"
   out = out.replace(/(-?\d+(?:\.\d+)?)\s*और\s*(-?\d+(?:\.\d+)?)\s*के\s*बीच/g,
     "between $1 and $2");
@@ -300,4 +356,18 @@ export function englishOptions(q: {
   if (!q.options?.length) return null;
   const out = q.options.map(englishOptionText);
   return out.every((o) => o !== null) ? (out as string[]) : null;
+}
+
+export const hasDevanagari = (t?: string): boolean => DEVA.test(t ?? "");
+
+/** English paper par dikhne wala sawal roop: text/options me Hindi
+ *  akshar ghus hi nahi sakta. English roop na bane to options khaali
+ *  (bulane wala AI anuvaad karega) — Hindi option kabhi fallback nahi. */
+export function englishPaperQuestion<T extends {
+  type: string; textEn?: string; options?: string[]; optionsEn?: string[];
+}>(q: T): T {
+  const en = englishOptions(q);
+  return { ...q,
+    textEn: hasUsableEnglishText(q.textEn) ? q.textEn : "",
+    ...(q.type === "mcq" ? { optionsEn: en ?? undefined } : {}) };
 }

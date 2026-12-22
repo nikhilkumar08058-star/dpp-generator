@@ -3,7 +3,7 @@ import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { mathSegments } from "@/lib/mathText";
 import { figureSvg } from "@/lib/figure";
-import { englishOptions, englishFixApplies } from "@/lib/mcqOptions";
+import { englishOptions, hasUsableEnglishText } from "@/lib/mcqOptions";
 import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, PAPER_MARGINS, watermarkText, WATERMARK_STYLE, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
 // header white, logo naam ke bagal halka, saari jaankari line ke upar,
@@ -59,7 +59,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
             <div key={c} style={{ flex: 1, minWidth: 0 }}>
               {questions.slice(c * rows, (c + 1) * rows).map((q, r) => (
                 <p key={q.id} style={{ marginBottom: layout.gap, overflowWrap: "break-word" }}>
-                  <strong>{c * rows + r + 1}.</strong> <MathText text={answerText(q)} />
+                  <strong>{c * rows + r + 1}.</strong> <MathText text={answerText(q, en)} />
                 </p>
               ))}
             </div>
@@ -113,13 +113,16 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       {questions.map((q, i) => (
         <div key={q.id} className="print-q" style={{ position: "relative", zIndex: 1 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
-            <p><strong>{i + 1}.</strong> <MathText text={en ? cleanQuestionText(q.textEn || q.textHi) : hindiPaperText(cleanQuestionText(q.textHi))} /></p>
+            <p><strong>{i + 1}.</strong> <MathText text={en ? (hasUsableEnglishText(q.textEn) ? cleanQuestionText(q.textEn) : "Question is being translated into English…") : hindiPaperText(cleanQuestionText(q.textHi))} /></p>
             {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
               [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
           </div>
           {q.figure && <div dangerouslySetInnerHTML={{ __html: figureSvg(q.figure) }} />}
-          {q.type === "mcq" && (en && englishFixApplies(options.classNo) ? (englishOptions(q) ?? q.options) : q.options) && (
-            <p className="ml-6">{(en && englishFixApplies(options.classNo) ? (englishOptions(q) ?? q.options!) : q.options!).map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={en ? cleanOptionText(o) : hindiPaperText(cleanOptionText(o))} /></span>)}</p>
+          {q.type === "mcq" && (en ? englishOptions(q) : q.options) && (
+            <p className="ml-6">{(en ? englishOptions(q)! : q.options!).map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={en ? cleanOptionText(o) : hindiPaperText(cleanOptionText(o))} /></span>)}</p>
+          )}
+          {q.type === "mcq" && en && !englishOptions(q) && (
+            <p className="ml-6">Options are being translated into English…</p>
           )}
         </div>
       ))}

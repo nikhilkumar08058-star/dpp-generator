@@ -23,7 +23,7 @@ import { STANDARD_CLASSES, classDisplayName, createCustomClass,
   loadCustomClasses, type CustomClass } from "@/lib/customClasses";
 import { mcqFirst, rotateDirections } from "@/lib/direction";
 import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
-import { questionOptionsOk, questionEnglishReady } from "@/lib/mcqOptions";
+import { questionOptionsOk, questionEnglishReady, englishOptions, englishOptionText, hasDevanagari, hasUsableEnglishText } from "@/lib/mcqOptions";
 import { questionFitsChapter } from "@/lib/mixTemplates";
 import { mathPlain } from "@/lib/mathText";
 import dynamic from "next/dynamic";
@@ -1663,6 +1663,87 @@ export default function Home() {
     const n = (e as { pageFitPages?: number })?.pageFitPages;
     return Number.isInteger(n) && (n as number) >= 1 ? n : undefined;
   };
+
+  // English paper pakka English (Manish photo 22 Dec, MJ 07 sawal 6):
+  // History ke purane DPP me optionsEn khaali ho sakta hai aur lambe
+  // Hindi options ka shabd-anuvaad nahi banta tha, isliye preview/PDF
+  // Hindi options par gir jata tha. Ab khulte/download hote samay pehle
+  // local anuvaad, na bane to AI anuvaad, aur English roop record me
+  // save — agli baar wahi English milega. Hindi fallback band hai.
+  const englishFixRef = useRef("");
+  async function ensureEnglishQuestions(qs: Question[]): Promise<Question[]> {
+    const jobs: { qi: number; field: "textEn" | "optionsEn" | "answerEn"; texts: string[] }[] = [];
+    const out = qs.map((q, qi) => {
+      const next = { ...q };
+      if (!hasUsableEnglishText(next.textEn))
+        jobs.push({ qi, field: "textEn", texts: [next.textHi] });
+      if (next.type === "mcq") {
+        const en = englishOptions(next);
+        if (en) next.optionsEn = en;
+        else if (next.options?.length === 4)
+          jobs.push({ qi, field: "optionsEn", texts: next.options });
+      }
+      if (next.type !== "mcq" && hasDevanagari(next.answer)
+        && !(next.answerEn && !hasDevanagari(next.answerEn))) {
+        const local = englishOptionText(next.answer);
+        if (local) next.answerEn = local;
+        else jobs.push({ qi, field: "answerEn", texts: [next.answer] });
+      }
+      return next;
+    });
+    if (jobs.length) {
+      const flat = jobs.flatMap((j) => j.texts);
+      const data = await callHybrid({ mode: "translate", texts: flat }).catch(() => null);
+      const got = Array.isArray(data?.texts) ? data.texts.map(String) : [];
+      if (!data?.ok || got.length !== flat.length
+        || got.some((t: string) => !t.trim() || hasDevanagari(t)))
+        throw new Error(L(
+          "English translation could not be made right now, so the PDF was not made with Hindi options. Please try once more in a little while.",
+          "English anuvaad abhi nahi ban paya, isliye Hindi options wala PDF nahi banaya gaya. Thodi der me ek baar phir try karo."));
+      let at = 0;
+      for (const j of jobs) {
+        const vals = got.slice(at, at + j.texts.length); at += j.texts.length;
+        if (j.field === "optionsEn") out[j.qi].optionsEn = vals;
+        else out[j.qi][j.field] = vals[0];
+      }
+    }
+    if (out.some((q) => !questionEnglishReady(q)))
+      throw new Error(L(
+        "English version of some questions is not ready, so the PDF was not made with Hindi options. Please try once more in a little while.",
+        "Kuch sawalo ka English roop taiyaar nahi hai, isliye Hindi options wala PDF nahi banaya gaya. Thodi der me ek baar phir try karo."));
+    // English roop bank record me save — History dobara khule to wahi mile.
+    const byId = new Map(out.map((q) => [q.id, q]));
+    update((st) => {
+      st.bank = st.bank.map((q) => {
+        const n = byId.get(q.id);
+        return n ? { ...q, textEn: n.textEn, optionsEn: n.optionsEn,
+          answerEn: n.answerEn } : q;
+      });
+      return st;
+    });
+    return out;
+  }
+
+  // History/preview khulte hi English roop taiyaar karo (purana MJ 07
+  // DPP bhi) — preview me Hindi option ek pal bhi na dikhe.
+  useEffect(() => {
+    const dpp = tab === "print" ? printDpp : tab === "download" ? lastMade?.dpp : null;
+    const qs = tab === "print" ? printQuestions : tab === "download" ? (lastMade?.questions ?? []) : [];
+    if (!dpp || (dpp.config.language ?? qLang) !== "en" || !qs.length) return;
+    if (qs.every((q) => questionEnglishReady(q)
+      && (q.type === "mcq" || !hasDevanagari(q.answer)
+        || (q.answerEn && !hasDevanagari(q.answerEn))))) return;
+    const key = `${dpp.id}|${qs.map((q) => q.id).join(",")}`;
+    if (englishFixRef.current === key) return;
+    englishFixRef.current = key;
+    void ensureEnglishQuestions(qs).then((ready) => {
+      if (lastMade?.dpp.id === dpp.id)
+        setLastMade((prev) => prev && prev.dpp.id === dpp.id
+          ? { ...prev, questions: ready, fallbackUrl: undefined,
+              fallbackName: undefined, pdfInfo: undefined } : prev);
+    }).catch((e) => setMsg(friendlyError(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, printDpp?.id, printQuestions, lastMade?.dpp.id, lastMade?.questions]);
   async function buildPdfFor(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string } = {}, dpp?: Dpp, pagesOverride?: number) {
     const pdf = await import("@/lib/pdf");
     // Paper ka prakar/marks/time usi paper ke record se — purana Test
@@ -1677,8 +1758,9 @@ export default function Home() {
       sessionName: dpp.config.sessionName,
       chapterName: dpp.config.chapterName,
       chapterNumber: dpp.config.chapterNumber } : paperOptions;
+    const readyQs = opts.language === "en" ? await ensureEnglishQuestions(qs) : qs;
     const result = await pdf.buildDppPdf({
-      title, questions: qs, answerKey, ...opts, ...meta,
+      title, questions: readyQs, answerKey, ...opts, ...meta,
       filename: pdf.dppPdfFilename(title, answerKey, opts.paperType),
     });
     return { pdf, result };
@@ -2819,7 +2901,7 @@ export default function Home() {
                 <h3 className="text-center text-2xl font-black text-brand">
                   {L("First see the DPP — download when it looks right",
                      "Pehle DPP dekho — theek lage tab download karo")}</h3>
-                <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: undefined, ...metaForDpp(printDpp) }} />
+                <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, language: printDpp.config.language ?? qLang, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: undefined, ...metaForDpp(printDpp) }} />
                 {!showKey && previewBlock(printDpp, printQuestions, false)}
               </>
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}

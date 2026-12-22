@@ -19,7 +19,8 @@ const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_B64 = 2_800_000;
 
 interface HybridBody {
-  mode?: "photo" | "refill" | "pdf";
+  mode?: "photo" | "refill" | "pdf" | "translate";
+  texts?: string[]; // translate: Hindi sawal/options ki list
   classNo?: number;
   className?: string; // teacher ki banayi class ka naam
   chapterName?: string;
@@ -203,6 +204,24 @@ export async function POST(req: Request) {
   let body: HybridBody;
   try { body = await req.json() as HybridBody; } catch {
     return NextResponse.json({ ok: false, reason: "bad_json" });
+  }
+  // Purane History DPP ka English roop (Manish 22 Dec MJ 07): bank ke
+  // purane sawal me optionsEn khaali ho sakta hai. English paper khulte/
+  // download hote samay Hindi sawal/options ka sahi English anuvaad AI
+  // se ban kar record me save hoga — Hindi option dikhana band hai.
+  if (body.mode === "translate") {
+    const texts = (Array.isArray(body.texts) ? body.texts : [])
+      .map((t) => String(t ?? "").slice(0, 600)).filter((t) => t.trim()).slice(0, 60);
+    if (!texts.length) return NextResponse.json({ ok: false, reason: "no_texts" });
+    const prompt = `Translate each Hindi maths question/option below into simple, correct English for a school DPP paper. Keep every number, symbol, name and maths sign exactly as it is. Do not add or remove anything. Output ONLY JSON: {"texts":["...","..."]} with exactly ${texts.length} entries, in the same order. No Devanagari letters anywhere in the output.\n\n${texts.map((t, i) => `${i + 1}. ${t}`).join("\n")}`;
+    const parsed = await geminiJson(prompt, undefined, 6000,
+      (p) => Array.isArray((p as { texts?: unknown[] })?.texts)
+        && ((p as { texts: unknown[] }).texts.length === texts.length)) as
+      { texts?: unknown[] } | null;
+    const out = (parsed?.texts ?? []).map((t) => String(t ?? "").trim());
+    if (out.length !== texts.length || out.some((t) => !t || /[\u0900-\u097f]/.test(t)))
+      return NextResponse.json({ ok: false, reason: "ai_unavailable" });
+    return NextResponse.json({ ok: true, texts: out });
   }
   const chapterName = String(body.chapterName ?? "").slice(0, 200).trim();
   if (!chapterName) return NextResponse.json({ ok: false, reason: "no_chapter" });
