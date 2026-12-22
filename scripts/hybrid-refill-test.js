@@ -16,8 +16,8 @@ const page = fs.readFileSync(
 // geminiJson accept-shart le, khaali jawab par agla model try kare.
 assert(route.includes('accept?: (parsed: unknown) => boolean'),
   'geminiJson me accept shart ho');
-assert(route.includes('if (parsed && (!accept || accept(parsed))) return parsed;'),
-  'khaali jawab accept na ho, loop aage badhe');
+assert(route.includes('if (parsed && (!accept || accept(parsed))) return { value: parsed'),
+  'khaali jawab accept na ho, loop aage badhe (Batch 3: karan ke saath jawab)');
 assert(route.includes('khaali/adhura jawab'),
   'khaali jawab log me dikhe');
 
@@ -51,8 +51,8 @@ for (const src of [route, chat]) {
 assert(route.includes('.questions.some((q) => cleanDraft(q))'),
   'kam se kam ek saaf sawal ho tabhi jawab maano');
 assert(models.includes('"gemini-4-hydrogen"'), 'hydrogen free fallback ho');
-assert(page.includes('ctrl.abort(), 240000'),
-  'client AI ko 240s de, 90s par na kaate');
+assert(page.includes('body.mode === "translate" ? 90000 : 270000'),
+  'client AI ko samay-seema de (photo/PDF 270s, anuvaad tukda 90s)');
 
 // Bank me sawal kam pad jayein to DPP rukega nahi (Manish 21 Dec):
 // generate ke andar hi AI refill kami bharega, PDF/bank pattern

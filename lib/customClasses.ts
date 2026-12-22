@@ -54,6 +54,19 @@ function saveStore(store: CustomClassStore) {
 }
 
 export const isCustomClassId = (cls: number) => cls >= FIRST_CUSTOM_CLASS_ID;
+
+/** Teacher ki banayi class ka asal class number naam se:
+ *  "MJ 05" = Class 5, "MJ 07" = Class 7 (Batch 2, Problem 13) —
+ *  inme dusri class ke chapter/sawal kabhi nahi ghusenge.
+ *  Naam me class number na mile to undefined (aam custom class). */
+export function baseClassOfCustomName(name?: string): number | undefined {
+  const clean = (name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const mj = clean.match(/^mj\s*0?(\d{1,2})\b/);
+  if (mj) { const n = Number(mj[1]); return n >= 3 && n <= 10 ? n : undefined; }
+  const cls = clean.match(/^class\s*0?(\d{1,2})\b/);
+  if (cls) { const n = Number(cls[1]); return n >= 3 && n <= 10 ? n : undefined; }
+  return undefined;
+}
 export const isStandardClassId = (cls: number) => STANDARD_CLASSES.includes(cls);
 
 /** Paper/screen par dikhne wala naam: nayi class ka teacher-wala naam,

@@ -38,6 +38,15 @@ export function optionProblem(option: string): string | null {
   // HCF/LCM kabhi 0 ya rinatmak nahi.
   const hcfLcm = o.match(new RegExp(`(?:HCF|LCM)\\s*=?\\s*(${NUM})`, "i"));
   if (hcfLcm && Number(hcfLcm[1]) <= 0) return "HCF/LCM 0 ya rinatmak na-mumkin hai";
+  // Har me shunya wala bhinn, 360 degree se bada kon na-mumkin.
+  if (/\/\s*0(?!\d)/.test(o)) return "har me shunya na-mumkin hai";
+  const deg = o.match(new RegExp(`^(${NUM})\\s*°`));
+  if (deg && (Number(deg[1]) < 0 || Number(deg[1]) >= 360))
+    return "kon na-mumkin hai";
+  if (/प्रायिकता|probability/i.test(o)) {
+    const f = o.match(/(\d+)\s*\/\s*(\d+)/);
+    if (f && Number(f[1]) > Number(f[2])) return "prayikta 1 se zyada na-mumkin hai";
+  }
   // Lambai/kshetrafal/aayatan/vajan rinatmak nahi.
   if (new RegExp(`^-\\s*\\d+(?:\\.\\d+)?\\s*(सेमी|मीटर|किमी|मिमी|किग्रा|ग्राम|लीटर|cm|km|mm|kg)`, "i").test(o))
     return "rinatmak lambai/vajan na-mumkin hai";
@@ -111,8 +120,8 @@ export function makeAnswerDistractors(ans: string): string[] {
   const frac = ans.trim().match(/^(-?\d+)\s*\/\s*(\d+)$/);
   if (frac && Number(frac[2]) > 1) {
     const a = Number(frac[1]), b = Number(frac[2]);
-    for (const [x, y] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1], [a + 2, b], [a, b + 2], [a - 2, b]] as [number, number][]) {
-      if (y <= 1 || x === y || x * b === a * y) continue;
+    for (const [x, y] of [[b, a], [b - a, b], [a + 1, b], [a, b + 1], [a - 1, b], [a, b - 1], [a + 2, b], [a, b + 2]] as [number, number][]) {
+      if (y <= 1 || x <= 0 || x === y || x * b === a * y) continue;
       if (a > 0 && x <= 0) continue;
       push(`${x}/${y}`);
       if (out.length >= 3) break;
@@ -125,7 +134,9 @@ export function makeAnswerDistractors(ans: string): string[] {
     const vary = (idx: number) => {
       const m = nums[idx];
       const v = Number(m[0]);
-      for (const dv of [v + 1, v - 1, v + 2, v - 2, v + 10, v - 10, v + 3, v - 3]) {
+      // Tricky vikalp: aam galti wale number, sirf ±1/±2 nahi.
+      for (const dv of [...makeNumericDistractors(v).map(Number),
+        v + 2, v - 2, v + 3, v - 3]) {
         if (v > 0 && dv <= 0) continue; // dhanatmak jawab ka vikalp 0/rinatmak nahi
         if (v === 0 && dv < 0) continue;
         push(ans.slice(0, m.index) + fmt(dv) + ans.slice((m.index ?? 0) + m[0].length));
@@ -138,22 +149,50 @@ export function makeAnswerDistractors(ans: string): string[] {
   return out.slice(0, 3);
 }
 
-/** Shudh sankhya jawab ke vikalp — paas ki sankhyayein, 0/rinatmak nahi
- *  jab jawab dhanatmak ho (HCF 0 jaisa vikalp kabhi nahi). */
+/** Shudh sankhya jawab ke vikalp — tricky, sirf ±1/±2 digit nahi
+ *  (Batch 2, Problem 9). Vikalp aam galtiyon se banein: ank ulta
+ *  likhna, dugna/aadha karna, sthan-mulya (10/100) ki galti, varg
+ *  ki jagah dugna, ank-yog jodna. Na-mumkin vikalp kabhi nahi:
+ *  dhanatmak jawab ka vikalp 0/rinatmak nahi, prayikta jaisa jawab
+ *  (0-1) 1 se bada nahi, kon jaisa jawab (0-180) 360 se bada nahi,
+ *  aur vikalp jawab ke aas-paas ke dayre me rahe (bahut door ka
+ *  ajeeb number bachcha turant kaat deta hai — tricky nahi hota). */
 export function makeNumericDistractors(n: number): string[] {
   const out: string[] = [];
-  // Dashamlav jawab (0.5) par +10 wala vikalp (10.5) ajeeb lagta hai —
-  // paas ke chhote badlav hi rakho.
-  const cands = Number.isInteger(n)
-    ? [n + 1, n - 1, n + 2, n - 2, n + 10, n + 3, n - 3, n + 5]
-    : [n + 0.5, n - 0.5, n + 1, n - 1, n + 0.1, n + 2, n - 0.1];
-  for (const v of cands) {
-    if (v === n) continue;
-    if (n > 0 && v <= 0) continue;
-    if (n === 0 && v < 0) continue;
-    const s = fmt(v);
-    if (!out.includes(s)) out.push(s);
+  const push = (v: number) => {
+    if (!Number.isFinite(v) || v === n) return;
+    const y = Math.round(v * 10000) / 10000;
+    if (y === n) return;
+    if (n > 0 && y <= 0) return;
+    if (n === 0 && y < 0) return;
+    if (n > 0 && n < 1 && y > 1) return; // prayikta/ansh dayra
+    if (n > 0 && n <= 180 && y >= 360) return; // kon dayra
+    // Dayra: jawab ke 1/5 se 5 guna ke beech (0 aur chhote jawab chhod kar).
+    if (Math.abs(n) >= 5 && (Math.abs(y) < Math.abs(n) / 5
+      || Math.abs(y) > Math.abs(n) * 5)) return;
+    const str = fmt(y);
+    if (!out.includes(str) && out.length < 3) out.push(str);
+  };
+  const int = Number.isInteger(n);
+  const digits = String(Math.abs(Math.trunc(n)));
+  const digitSwap = int && digits.length >= 2
+    ? Number(digits.split("").reverse().join("")) * Math.sign(n || 1) : NaN;
+  const digitSum = digits.split("").reduce((s, c) => s + Number(c), 0);
+  const place = Math.abs(n) >= 100 ? 100 : Math.abs(n) >= 20 ? 10 : 5;
+  // Kram jawab ke hisaab se ghumao taaki har sawal me wahi teen
+  // galtiyan na dikhein; pehla vikalp hamesha kareebi tricky ho.
+  const pool = int
+    ? [digitSwap, n * 2, Math.round(n / 2), n + place, n - place,
+       n + digitSum, n - digitSum, n + Math.max(2, Math.round(Math.abs(n) / 10)),
+       n - Math.max(2, Math.round(Math.abs(n) / 10)), n + 1, n - 1]
+    : [n * 2, n / 2, 1 - n, n + 0.25, n - 0.25, n + 0.1, n - 0.1, n + 1];
+  const rot = Math.abs(Math.trunc(n * 7)) % 3;
+  const ordered = [...pool.slice(rot), ...pool.slice(0, rot)];
+  for (const v of ordered) { push(v); if (out.length === 3) break; }
+  // Phir bhi kam padein to kareebi number (aakhiri rasta).
+  for (const v of [n + 2, n - 2, n + 3, n - 3, n + 10, n + 5]) {
     if (out.length === 3) break;
+    push(v);
   }
   return out;
 }

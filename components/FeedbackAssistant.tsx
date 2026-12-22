@@ -136,6 +136,7 @@ function TalkMeAvatar({ size = 44, typing = false }: { size?: number; typing?: b
 
 export function FeedbackAssistant(props: {
   lang: Lang; page: string; chapter: string; level: string;
+  classLabel?: string;
 }) {
   const L = (en: string, wa: string) => (props.lang === "en" ? en : wa);
   const [open, setOpen] = useState(false);
@@ -340,8 +341,9 @@ export function FeedbackAssistant(props: {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setTyping(true);
-    const ctx = { page: props.page, chapter: props.chapter, level: props.level, lang: props.lang };
+    const ctx = { page: props.page, chapter: props.chapter, level: props.level, lang: props.lang, className: props.classLabel ?? "" };
     let reply: ChatReply;
+    const chatTimer = setTimeout(() => ctrl.abort(), 75000);
     try {
       const res = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -352,13 +354,22 @@ export function FeedbackAssistant(props: {
       reply = (await res.json()) as ChatReply;
       if (!reply.reply) throw new Error("empty reply");
     } catch (err) {
-      if ((err as Error)?.name === "AbortError" || stoppedRef.current) {
+      if ((err as Error)?.name === "AbortError" && !stoppedRef.current) {
+        // Samay-seema paar: AI atka, bina-AI jawab do, chup mat raho.
+        reply = fallbackChat(history, ctx);
+        reply = { ...reply, reply: L(
+          "AI reply took too long, so I am answering without AI for now.\n\n",
+          "AI jawab me bahut der ho gayi, isliye abhi bina AI ke jawab de raha hoon.\n\n") + reply.reply };
+      } else if ((err as Error)?.name === "AbortError" || stoppedRef.current) {
         setTyping(false);
         setMsgs((m) => [...m, { role: "assistant", note: true, time: nowTime(),
           text: L("⏹ Stopped. Ask again whenever you want.", "⏹ Rok diya. Jab chaaho phir puch lo.") }]);
         return;
+      } else {
+        reply = fallbackChat(history, ctx);
       }
-      reply = fallbackChat(history, ctx);
+    } finally {
+      clearTimeout(chatTimer);
     }
     if (stoppedRef.current) { setTyping(false); return; }
     // Streaming feel: jawab shabd-shabd khulta hai, ⏹ se beech me rok sakte ho.
@@ -658,12 +669,13 @@ export function FeedbackAssistant(props: {
       {open && (
         <div className="fixed inset-0 z-[60] flex items-end justify-end bg-black/40 sm:bg-transparent"
           role="dialog" aria-modal="true" aria-label={L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}>
-          <div className="flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl shadow-card sm:mb-6 sm:mr-6 sm:h-[640px] sm:max-h-[calc(100dvh-3rem)] sm:w-[400px] sm:rounded-3xl sm:ring-1 sm:ring-black/10">
+          <div className="flex h-[100dvh] max-h-[100dvh] w-full min-w-0 flex-col overflow-hidden shadow-card sm:mb-6 sm:mr-6 sm:h-[640px] sm:max-h-[calc(100dvh-3rem)] sm:w-[400px] sm:max-w-[calc(100vw-3rem)] sm:rounded-3xl sm:ring-1 sm:ring-black/10"
+            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
             {/* Chat header — navy/gold, Talk Me character */}
-            <div className="hero flex items-center gap-3 px-4 py-3">
+            <div className="hero flex shrink-0 items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
               <TalkMeAvatar typing={typing} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[17px] font-black text-white">{L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}</p>
+                <p className="truncate text-[15px] font-black text-white sm:text-[17px]">{L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}</p>
                 <p className="text-[13px]" style={{ color: "#B9D2F5" }}>
                   {listening ? L("🎤 listening… speak now", "🎤 sun raha hoon… bolo")
                     : speakingIdx !== null ? L("🔊 speaking…", "🔊 bol raha hoon…")
@@ -688,7 +700,7 @@ export function FeedbackAssistant(props: {
             </div>
 
             {showHistory && (
-              <div className="max-h-56 overflow-y-auto px-3 py-2" style={{ background: "#FFF8E1" }}>
+              <div className="max-h-56 shrink-0 overflow-y-auto px-3 py-2" style={{ background: "#FFF8E1" }}>
                 <p className="mb-1 text-[13px] font-bold text-slate-700">
                   {L("Your chats (only in this browser)", "Tumhari baat-cheet (sirf isi browser me)")}
                 </p>
@@ -712,7 +724,7 @@ export function FeedbackAssistant(props: {
             )}
 
             {/* Chat area — WhatsApp jaisa mahaul */}
-            <div ref={scrollRef} className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3"
+            <div ref={scrollRef} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3"
               style={{ background: "#ECE5DD" }}>
               <p className="mx-auto mb-2 w-fit rounded-lg px-3 py-1 text-center text-xs font-semibold text-slate-600 shadow-sm"
                 style={{ background: "#FDF3C6" }}>
@@ -777,7 +789,7 @@ export function FeedbackAssistant(props: {
 
             {/* Quick chips — sirf shuruaat ke liye, form nahi */}
             {msgs.filter((m) => m.role === "user").length === 0 && (
-              <div className="flex gap-2 overflow-x-auto px-3 py-2" style={{ background: "#ECE5DD" }}>
+              <div className="flex shrink-0 gap-2 overflow-x-auto px-3 py-2" style={{ background: "#ECE5DD" }}>
                 {chips.map((c) => (
                   <button key={c} onClick={() => send(c)}
                     className="shrink-0 rounded-full border bg-white px-3 py-1.5 text-[13px] font-semibold shadow-sm"
@@ -788,7 +800,7 @@ export function FeedbackAssistant(props: {
 
             {/* Photo previews — bhejne se pehle sab dikhein, har ek hata sakte ho */}
             {pendingImages.length > 0 && (
-              <div className="px-3 py-2" style={{ background: "#F0F0F0" }}>
+              <div className="shrink-0 px-3 py-2" style={{ background: "#F0F0F0" }}>
                 <div className="flex gap-2 overflow-x-auto pb-1">
                   {pendingImages.map((ph, i) => (
                     <span key={i} className="relative shrink-0">
@@ -809,7 +821,7 @@ export function FeedbackAssistant(props: {
             )}
 
             {/* Free text input — khul ke bolo, photo bhi lagao */}
-            <div className="flex items-end gap-2 px-3 py-2.5" style={{ background: "#F0F0F0" }}>
+            <div className="flex shrink-0 items-end gap-2 px-3 py-2.5" style={{ background: "#F0F0F0" }}>
               <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
                 aria-label={L("Attach photo or screenshot", "Photo ya screenshot lagao")}
                 onChange={(e) => void pickPhotos(e.target.files)} />
@@ -820,7 +832,7 @@ export function FeedbackAssistant(props: {
                 {photoBusy ? "…" : "📎"}
               </button>
               <textarea ref={inputRef} rows={1} value={draft}
-                className="max-h-28 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-3 text-[15px] shadow-sm focus:outline-none"
+                className="max-h-28 min-w-0 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-3 text-[15px] shadow-sm focus:outline-none"
                 placeholder={L("Message Talk Me…", "Talk Me ko message karo…")}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -852,7 +864,7 @@ export function FeedbackAssistant(props: {
         </div>
       )}
       {voiceMode && (
-        <div className="fixed inset-0 z-[80] flex flex-col items-center justify-between px-6 py-10 text-center"
+        <div className="fixed inset-0 z-[80] flex flex-col items-center justify-between gap-4 overflow-y-auto px-6 py-10 text-center"
           style={{ background: "linear-gradient(180deg,#071D42 0%,#0A2E6E 55%,#0B3D91 100%)" }}
           role="dialog" aria-modal="true" aria-label={L("Talk Me voice conversation", "Talk Me awaaz wali baat")}>
           <style>{`@keyframes tm-orb{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}@keyframes tm-ring{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.45);opacity:0}}@keyframes tm-bars{0%,100%{transform:scaleY(.4)}50%{transform:scaleY(1)}}`}</style>

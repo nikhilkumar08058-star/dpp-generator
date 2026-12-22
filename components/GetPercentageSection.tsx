@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { LEVEL_KEYS, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
 import { normName } from "@/lib/hybrid";
+import { safeSetItem } from "@/lib/store";
 
 // Get section (Manish order 20 Dec 2026): Teaching me jo topic Completed/
 // Ongoing hai woh yahan khud update ho jaye, naam dobara na likhna pade.
@@ -85,6 +86,7 @@ export function GetPercentageSection(props: {
     const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n;
   });
   const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   // Teaching ke topic padho — tab khulne aur class badalne par khud update.
   useEffect(() => {
@@ -116,7 +118,11 @@ export function GetPercentageSection(props: {
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ byClass: plan, split, marks, minutes, paperDate, paperPages })); } catch { /* quota */ }
+    const ok = safeSetItem(localStorage, PLAN_KEY,
+      JSON.stringify({ byClass: plan, split, marks, minutes, paperDate, paperPages }));
+    setSaveError(ok ? "" : L(
+      "Your filled percentage could not be saved on this device (storage may be full). It will work now, but may not stay after refresh. Download data backup from the top and free some space.",
+      "Bhara hua percentage is device par save nahi ho paya (jagah bhari ho sakti hai). Abhi chalega, par refresh ke baad nahi bachega. Upar se Data download karke backup rakho aur kuch jagah khaali karo."));
   }, [plan, split, marks, minutes, paperDate, paperPages, loaded]);
 
   const cleanEntry = (raw?: Entry): Entry => !raw ? { ...EMPTY_ENTRY }
@@ -143,9 +149,22 @@ export function GetPercentageSection(props: {
     });
   };
 
+  // Page khulte hi jis chapter ka % pehle se bhara hai woh khula
+  // dikhe — level % chhupa na rahe (Batch 1). Ek hi baar, taaki
+  // teacher khud band kare to woh band hi rahe.
+  const [openedOnce, setOpenedOnce] = useState(false);
+  useEffect(() => {
+    if (!loaded || openedOnce || !topics.length) return;
+    const filled = topics.filter((t) => (plan[String(cls)]?.[t.id]?.pct ?? 0) > 0);
+    if (filled.length)
+      setOpenIds((o) => new Set([...o, ...filled.map((t) => t.id)]));
+    setOpenedOnce(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, topics, cls]);
+
   const rows = useMemo(() => topics.map((t) => {
     const entry = entryOf(t.id);
-    const match = matchTeachingTopic(cls, t.name);
+    const match = matchTeachingTopic(cls, t.name, props.className);
     const subs = (t.subs ?? []).map((s) => {
       const se = cleanEntry(entry.subs?.[s.id]);
       const levelPct = Object.fromEntries(LEVEL_KEYS.map((k) => [k, se[k] ?? 0])) as Record<LevelKey, number>;
@@ -186,6 +205,13 @@ export function GetPercentageSection(props: {
     ? allocate(safeCount, rows.map((r) => r.pct), rows.map(rowMin)) : rows.map(() => 0);
 
   const generate = () => {
+    // Bhare hue chapter khol do — level % ki galti ho to box saamne
+    // dikhein, band chapter ke andar chhupe na rahein (Batch 1).
+    setOpenIds((o) => {
+      const n = new Set(o);
+      rows.forEach((r) => { if (r.pct > 0) n.add(r.topic.id); });
+      return n;
+    });
     if (safeCount < 5 || safeCount > 100)
       return setError(L("Choose total questions first — 5 to 100, or tap a number above (20, 25, 30, 32, 40, 50, 100). No DPP was made.",
         "Pehle kul sawal chuno — 5 se 100 ke beech, ya upar wala koi number dabao (20, 25, 30, 32, 40, 50, 100). DPP nahi bana."));
@@ -200,7 +226,7 @@ export function GetPercentageSection(props: {
       return setError(L(`Chapter percentage total is ${totalPct}%, it must be 100%. Fix it, then Generate. No DPP was made.`,
         `Chapter ka kul percentage ${totalPct}% hai, 100% hona chahiye. Theek karke phir Generate dabao. DPP nahi bana.`));
     if (split.mcq === null || split.subjective === null)
-      return setError(L("Fill both boxes — MCQ kitne and Subjective kitne. If one type is not wanted, write 0 in its box. Or press Pura MCQ / Pura Subjective / Aadha-Aadha. No DPP was made.",
+      return setError(L("Fill both boxes — how many MCQ and how many Subjective. If one type is not wanted, write 0 in its box. Or press All MCQ / All Subjective / Half-Half. No DPP was made.",
         "Dono box bharo — MCQ kitne aur Subjective kitne. Ek prakar nahi chahiye to uske box me 0 likho. Ya Pura MCQ / Pura Subjective / Aadha-Aadha button dabao. DPP nahi bana."));
     if (split.mcq + split.subjective !== safeCount) {
       const diff = safeCount - split.mcq - split.subjective;
@@ -223,6 +249,15 @@ export function GetPercentageSection(props: {
         totalMarks: split.mcq * 1 + two * 2 + three * 3 + five * 5 };
     }
     for (const r of chosen) {
+      // Galat/khaali chapter par dusre chapter ke sawal BAND (Batch 1):
+      // Class 3-10 me chapter syllabus se na mile aur uske photo sawal
+      // bank me bhi na hon, to DPP bane hi nahi — saaf galti dikhe.
+      // Teacher ki banayi class (MJ 05/MJ 07/custom) me chapter uska
+      // apna hai, wahan bank/AI usi naam se sawal banayega.
+      if (cls < 101 && !r.match && !hasPhotoChapter(r.topic.name))
+        return setError(L(
+          `Chapter "${r.topic.name}" was not found in ${clsLabel}. DPP was not made, and no other chapter's questions were given. Check the name in Teaching — write it like the book (e.g. Real Numbers, Polynomials) — or first send that chapter's photo/PDF in Teaching, then Generate.`,
+          `Chapter "${r.topic.name}" ${clsLabel} me nahi mila. DPP nahi bana, aur dusre chapter ke sawal bhi nahi diye gaye. Teaching me naam dekho — kitab jaisa likho (jaise Real Numbers, Polynomials) — ya pehle Teaching me us chapter ki photo/PDF bhejo, phir Generate dabao.`));
       // Bank me sawal na hon to DPP roko mat (Manish 21 Dec): AI khud
       // PDF/bank pattern reference dekh kar sawal bana lega. Dusre
       // chapter ke sawal tab bhi nahi aayenge — topic-bandish pakki hai.
@@ -287,8 +322,11 @@ export function GetPercentageSection(props: {
           const levelCounts = allocate(subCounts[j], LEVEL_KEYS.map((k) => usePct[k]), true);
           seg.subs.push({
             subName: s.sub.name, status: s.sub.status,
+            // Sub-topic ke apne sawal na milein to poore chapter/dusre
+            // sub-topic ke sawal BAND (Batch 1): hissa sirf usi
+            // sub-topic ke bank sawal + AI ke naye sawal se bharega,
+            // na bane to saaf galti, DPP nahi.
             topicId: s.match?.hasQuestions ? s.match.topicId
-              : r.match ? `chapter-fallback:${r.match.chapter.id}`
               : `photo-sub:${normName(s.sub.name)}`,
             matchedName: s.match?.matchedName ?? s.sub.name,
             pct: s.pct, count: subCounts[j],
@@ -326,15 +364,33 @@ export function GetPercentageSection(props: {
     setSplit({ mcq, subjective });
   };
 
+  // Test chunte hi marks section saamne aaye (Batch 4, Problem 22):
+  // teacher ko marks/time dhoondhna na pade.
+  const choosePaperType = (t: "dpp" | "test") => {
+    setError("");
+    props.onPaperType(t);
+    if (t === "test") {
+      setTimeout(() => document.getElementById("test-marks-section")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+    }
+  };
+
   const pctInput = (value: number | null, onChange: (n: number | null) => void, label: string) => (
     <input type="number" min={0} max={100} value={value ?? ""} aria-label={label}
       className="input w-20 text-center text-lg font-black"
+      // Page scroll karte samay mouse number box par ho to value
+      // chup-chaap badal jati thi (60 bhara, 59 ho gaya — Batch 1).
+      onWheel={(e) => e.currentTarget.blur()}
       onFocus={(e) => e.target.select()}
       onChange={(e) => onChange(e.target.value === "" ? null : clampPct(Number(e.target.value)))} />
   );
 
   return (
     <div className="space-y-4">
+      {saveError && (
+        <p role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 p-3 font-bold text-red-800">
+          ⚠ {saveError}</p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="font-semibold">{L("1. Class", "1. Class")}
           <select className="input mt-1" value={cls} aria-label={L("Class", "Class")}
@@ -347,6 +403,107 @@ export function GetPercentageSection(props: {
           </select></label>
       </div>
 
+      {/* Step 2: paper ka prakar bade button me, upar hi (Batch 4,
+          Problem 21/22) — Test Paper dhoondhna na pade. Test chunte
+          hi marks section theek neeche saamne aata hai. */}
+      <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
+        <p className="text-lg font-black text-brand">
+          {L("2. What do you want to make?", "2. Kya banana hai?")}</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button type="button" aria-pressed={props.paperType === "dpp"}
+            className={props.paperType === "dpp"
+              ? "btn-primary min-h-[56px] px-3 text-lg font-black"
+              : "btn-ghost min-h-[56px] px-3 text-lg font-black"}
+            onClick={() => choosePaperType("dpp")}>
+            {props.paperType === "dpp" ? "✓ " : ""}DPP
+            <span className="block text-sm font-bold">{L("daily practice", "roz ki practice")}</span>
+          </button>
+          <button type="button" aria-pressed={props.paperType === "test"}
+            className={props.paperType === "test"
+              ? "btn-primary min-h-[56px] px-3 text-lg font-black"
+              : "btn-ghost min-h-[56px] px-3 text-lg font-black"}
+            onClick={() => choosePaperType("test")}>
+            {props.paperType === "test" ? "✓ " : ""}Test Paper
+            <span className="block text-sm font-bold">{L("marks + time", "marks + time")}</span>
+          </button>
+        </div>
+        <label className="mt-3 block font-semibold">{L("Question language", "Sawal ki bhasha")}
+          <select className="input mt-1" value={props.qLang}
+            onChange={(e) => props.onQLang(e.target.value as "hi" | "en")}>
+            <option value="hi">Hindi (हिंदी माध्यम)</option>
+            <option value="en">English</option>
+          </select></label>
+      </div>
+
+      {props.paperType === "test" && (() => {
+        const two = marks.two ?? 0, three = marks.three ?? 0, five = marks.five ?? 0;
+        const subjSet = split.subjective ?? 0;
+        const marksTotalQ = two + three + five;
+        const kulMarks = (split.mcq ?? 0) * 1 + two * 2 + three * 3 + five * 5;
+        const hisaabOk = split.subjective !== null && marksTotalQ === subjSet;
+        const marksBox = (label: string, value: number | null, key: "two" | "three" | "five") => (
+          <label className="rounded-xl bg-white p-2 text-center font-black shadow-sm">
+            {label}
+            <input type="number" onWheel={(e) => e.currentTarget.blur()} min={0} max={100} value={value ?? ""} aria-label={label}
+              className="input mt-1 w-full text-center text-xl font-black"
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => { setError(""); setMarks((x) => ({ ...x,
+                [key]: e.target.value === "" ? null : Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)) })); }} />
+          </label>
+        );
+        return (
+        <div id="test-marks-section" className="scroll-mt-4 rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
+          <p className="text-lg font-black text-brand">{L(
+            "Test Paper marks — how many subjective questions of how many marks?",
+            "Test Paper marks — subjective me kitne marks ke kitne question?")}</p>
+          <p className="text-sm text-slate-600">{L(
+            "MCQ is always 1 mark (fixed). The three subjective boxes are empty — fill them yourself. Their total must equal the subjective questions in step 4 below. Total marks add up by themselves.",
+            "MCQ hamesha 1 number ka hai (fixed). Subjective ke teen box khaali hain, tum bharo. Teeno ka kul upar wale subjective sawalo ke barabar hona chahiye. Kul marks apne aap jud jayega.")}</p>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {marksBox(L("How many 2-mark questions", "2 marks ke kitne question"), marks.two, "two")}
+            {marksBox(L("How many 3-mark questions", "3 marks ke kitne question"), marks.three, "three")}
+            {marksBox(L("How many 5-mark questions", "5 marks ke kitne question"), marks.five, "five")}
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="font-semibold">{L("Time (minutes)", "Time (minute)")}
+              <input type="number" onWheel={(e) => e.currentTarget.blur()} min={1} max={600} value={minutes ?? ""} aria-label={L("Time (minutes)", "Time (minute)")}
+                className="input mt-1 text-lg font-black"
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => { setError("");
+                  setMinutes(e.target.value === "" ? null : Math.min(600, Math.max(0, Math.round(Number(e.target.value)) || 0))); }} />
+            </label>
+            <div className="rounded-xl bg-white p-3 shadow-sm">
+              <p className="text-lg font-black text-brand">{L("Kul marks", "Kul marks")}: {kulMarks}</p>
+              <p className="text-sm font-semibold text-slate-600">
+                MCQ {split.mcq ?? 0}×1 + 2 marks×{two} + 3 marks×{three} + 5 marks×{five} = {kulMarks}</p>
+              {/* Bhara hua time jaisa hai waisa dikhe aur paper par
+                  wahi chhape — 60 bhara to 60, 59 kabhi nahi. */}
+              <p className="text-sm font-bold text-slate-700">
+                {minutes
+                  ? L(`Paper heading: Test Paper · Time: ${minutes} minutes — this is what will print on the paper.`,
+                      `Paper heading: Test Paper · Time: ${minutes} minute — yahi paper par chhapega.`)
+                  : L("Paper heading: Test Paper · Time is empty right now.",
+                      "Paper heading: Test Paper · Time abhi khaali hai.")}</p>
+            </div>
+          </div>
+          <p className={`mt-2 font-black ${hisaabOk ? "text-green-700" : "text-red-700"}`}>
+            {L("Subjective hisaab", "Subjective hisaab")}: 2 marks ke {two} + 3 marks ke {three} + 5 marks ke {five} = {marksTotalQ}
+            {" "}/ subjective {split.subjective ?? "—"}
+            {split.subjective !== null && marksTotalQ !== subjSet && (
+              <> — {Math.abs(subjSet - marksTotalQ)} {subjSet - marksTotalQ > 0
+                ? L("less — fill that many more", "kam hai, utna aur bharo")
+                : L("more — reduce that many", "zyada hai, utna kam karo")}</>)}
+            {split.subjective === null && L(" — fill subjective count in step 4 below first", " — pehle neeche step 4 me subjective kitne, woh bharo")}
+          </p>
+          {(!minutes || minutes <= 0) && (
+            <p className="mt-1 font-black text-red-700">{L(
+              "Fill Time (minutes) — how much time to give is your command.",
+              "Time (minute) bharo — kitna time dena hai, ye tumhara command hai.")}</p>
+          )}
+        </div>
+        );
+      })()}
+
       <div>
         <h3 className="text-lg font-black text-brand">
           {L(`3. Your Teaching chapters — ${clsLabel}`, `3. Tumhare Teaching wale chapter — ${clsLabel}`)}</h3>
@@ -357,11 +514,14 @@ export function GetPercentageSection(props: {
 
       {topics.length === 0 && (
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
-          <p className="font-bold">{L(
-            `No chapter added for ${clsLabel} yet. First add your chapter in Teaching — it will come here by itself.`,
-            `${clsLabel} me abhi koi chapter add nahi hai. Pehle Teaching me apna chapter add karo — woh yahan khud aa jayega.`)}</p>
-          <button type="button" className="btn-primary mt-3 px-5 py-3 font-black" onClick={props.onGoTeaching}>
-            {L("Go to Teaching — add chapter", "Teaching me jao — chapter add karo")}</button>
+          <p className="text-lg font-black">{L(
+            `First step: add your chapter in Teaching (${clsLabel})`,
+            `Pehla kadam: Teaching me apna chapter jodo (${clsLabel})`)}</p>
+          <p className="mt-1 font-semibold">{L(
+            "No chapter is added for this class yet, so there is nothing to fill here. Do this: 1) Tap the button below and add the chapter you are teaching (e.g. Real Numbers) in Teaching. 2) Come back here — your chapter will show here by itself. 3) Fill its percentage and level, then Generate. If this is not your class, choose your class above first.",
+            "Is class me abhi koi chapter add nahi hai, isliye yahan bharne ko kuch nahi hai. Aisa karo: 1) Neeche wala button dabao aur Teaching me woh chapter jodo jo padha rahe ho (jaise Real Numbers). 2) Phir yahan wapas aao — tumhara chapter yahan khud dikhega. 3) Uska percentage aur level bharo, phir Generate dabao. Ye tumhari class nahi hai to pehle upar apni class chuno.")}</p>
+          <button type="button" className="btn-primary mt-3 w-full px-5 py-4 text-lg font-black" onClick={props.onGoTeaching}>
+            {L("Go to Teaching — add chapter first", "Teaching me jao — pehle chapter jodo")}</button>
         </div>
       )}
 
@@ -389,9 +549,25 @@ export function GetPercentageSection(props: {
                   : r.topic.status === "ongoing" ? L("Ongoing", "Ongoing (chal raha hai)")
                   : L("Not Started", "Not Started (shuru nahi)")}</span>
               <label className="flex items-center gap-1 font-black">
-                {pctInput(r.entry.pct, (n) => setEntry(r.topic.id, { pct: n }),
-                  `${r.topic.name} percentage`)}%
+                {pctInput(r.entry.pct, (n) => {
+                  setEntry(r.topic.id, { pct: n });
+                  // Chapter % bharte hi chapter khul jaye — level % ke
+                  // box chhupe na rahein (Batch 1, Problem 21).
+                  if ((n ?? 0) > 0) setOpenIds((o) => new Set(o).add(r.topic.id));
+                }, `${r.topic.name} percentage`)}%
               </label>
+              {/* Band chapter par bhi level kul saaf dikhe — Generate
+                  se pehle hi pata chale level 100 hai ya nahi. */}
+              {r.pct > 0 && (
+                <span className={`badge ${(r.subMode
+                  ? r.subs.every((x) => x.pct <= 0 || (x.levelTotal > 0 ? x.levelTotal : levelTotal) === 100)
+                  : levelTotal === 100) ? "bg-green-200" : "bg-red-200"}`}>
+                  {L("Level", "Level")}: {r.subMode
+                    ? r.subs.filter((x) => x.pct > 0)
+                        .map((x) => `${x.sub.name} ${x.levelTotal > 0 ? x.levelTotal : levelTotal}%`).join(" · ")
+                    : `${levelTotal}%`} / 100%
+                </span>
+              )}
               <button type="button" aria-pressed={r.mix}
                 className={r.mix ? "btn-primary px-4 py-2 font-black" : "btn-ghost px-4 py-2 font-black"}
                 onClick={() => { setError(""); setEntry(r.topic.id, { mix: !r.mix });
@@ -404,9 +580,13 @@ export function GetPercentageSection(props: {
                   {r.match ? <>{L("Questions from", "Sawal isse banenge")}: {r.match.matchedName}</>
                     : L("Photo questions are in the bank for this chapter", "Is chapter ke photo wale sawal bank me hain")}
                   {totalPct === 100 && r.pct > 0 && <> · ≈ {topicCounts[i]} {L("questions", "sawal")}</>}</p>
-              : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
-                  "Questions for this chapter are not in the bank yet — AI will make new questions from the PDF pattern. DPP will be made.",
-                  "Is chapter ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}
+              : cls < 101
+                ? <p className="mt-1 text-sm font-bold text-red-700">{L(
+                    `This chapter was not found in ${clsLabel} — DPP will not be made from another chapter. Check the name in Teaching (write it like the book), or send this chapter's photo/PDF in Teaching first.`,
+                    `Ye chapter ${clsLabel} me nahi mila — dusre chapter se DPP nahi banega. Teaching me naam dekho (kitab jaisa likho), ya pehle Teaching me is chapter ki photo/PDF bhejo.`)}</p>
+                : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
+                    "Questions for this chapter are not in the bank yet — AI will make new questions from the PDF pattern. DPP will be made.",
+                    "Is chapter ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}
             <div className="mt-3 border-t pt-3">
                 <p className="font-bold text-brand">{L(
                   `Inside "${r.topic.name}" — level percentage (your command)`,
@@ -474,11 +654,7 @@ export function GetPercentageSection(props: {
                                 {x.match?.hasQuestions ? <>{L("Questions from", "Sawal isse banenge")}: {x.match.matchedName}</>
                                   : L("Photo questions are in the bank for this sub-topic", "Is sub-topic ke photo wale sawal bank me hain")}
                                 {subCounts[j] > 0 && <> · ≈ {subCounts[j]} {L("questions", "sawal")}</>}</p>
-                            : r.match
-                              ? <p className="mt-1 text-sm font-semibold text-slate-600">{L(
-                                  `Questions will come from the whole chapter (${r.match.matchedName}) — DPP will be made.`,
-                                  `Sawal poore chapter (${r.match.matchedName}) se aayenge — DPP ban jayega.`)}</p>
-                              : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
+                            : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
                                   "Questions for this sub-topic are not in the bank yet — AI will make new questions from the PDF pattern. DPP will be made.",
                                   "Is sub-topic ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}
                           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -521,6 +697,10 @@ export function GetPercentageSection(props: {
         </div>
       )}
 
+      {/* Chapter hi na ho to baaki form (ginti/marks/date/Generate)
+          dikha kar naya teacher uljhaya nahi jayega — sirf upar wala
+          saaf rasta dikhega (Batch 1, Problem 42). */}
+      {topics.length > 0 && (<>
       <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
         <p className="text-lg font-black text-brand">
           {L("4. How many questions?", "4. Kitne sawal?")} <span className="text-2xl">{safeCount || "—"}</span></p>
@@ -530,7 +710,7 @@ export function GetPercentageSection(props: {
               className={safeCount === n ? "btn-primary min-h-[48px] px-4 text-lg font-black" : "btn-ghost min-h-[48px] px-4 text-lg font-black"}>{n}</button>
           ))}
           <label className="flex items-center gap-2 font-bold">{L("Own number:", "Apna number:")}
-            <input type="number" min={5} max={100} value={props.count || ""}
+            <input type="number" onWheel={(e) => e.currentTarget.blur()} min={5} max={100} value={props.count || ""}
               aria-label={L("Own question count", "Apna sawal number")}
               className="input w-24 text-lg font-black"
               onChange={(e) => { setError("");
@@ -549,18 +729,18 @@ export function GetPercentageSection(props: {
             "Dono box khaali hain, tum khud bharo. MCQ = 4 option wale, Subjective = pen se solve karne wale. MCQ + Subjective milakar kul sawal ke barabar hona chahiye.")}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <label className="rounded-xl bg-white p-2 text-center font-black shadow-sm">
-              {L("MCQ kitne", "MCQ kitne")}
-              <input type="number" min={0} max={100} value={split.mcq ?? ""}
-                aria-label={L("MCQ kitne", "MCQ kitne")}
+              {L("How many MCQ", "MCQ kitne")}
+              <input type="number" onWheel={(e) => e.currentTarget.blur()} min={0} max={100} value={split.mcq ?? ""}
+                aria-label={L("How many MCQ", "MCQ kitne")}
                 className="input mt-1 w-full text-center text-xl font-black"
                 onFocus={(e) => e.target.select()}
                 onChange={(e) => { setError(""); setSplit((x) => ({ ...x,
                   mcq: e.target.value === "" ? null : Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)) })); }} />
             </label>
             <label className="rounded-xl bg-white p-2 text-center font-black shadow-sm">
-              {L("Subjective kitne", "Subjective kitne")}
-              <input type="number" min={0} max={100} value={split.subjective ?? ""}
-                aria-label={L("Subjective kitne", "Subjective kitne")}
+              {L("How many Subjective", "Subjective kitne")}
+              <input type="number" onWheel={(e) => e.currentTarget.blur()} min={0} max={100} value={split.subjective ?? ""}
+                aria-label={L("How many Subjective", "Subjective kitne")}
                 className="input mt-1 w-full text-center text-xl font-black"
                 onFocus={(e) => e.target.select()}
                 onChange={(e) => { setError(""); setSplit((x) => ({ ...x,
@@ -570,46 +750,40 @@ export function GetPercentageSection(props: {
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
               onClick={() => applySplit(safeCount, 0)}>
-              {L("Pura MCQ", "Pura MCQ")}</button>
+              {L("All MCQ", "Pura MCQ")}</button>
             <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
               onClick={() => applySplit(0, safeCount)}>
-              {L("Pura Subjective", "Pura Subjective")}</button>
+              {L("All Subjective", "Pura Subjective")}</button>
             <button type="button" className="btn-ghost min-h-[48px] flex-1 px-3 font-black"
               onClick={() => { const m = Math.floor(safeCount / 2); applySplit(m, safeCount - m); }}>
-              {L("Aadha MCQ + Aadha Subjective", "Aadha MCQ + Aadha Subjective")}</button>
+              {L("Half MCQ + Half Subjective", "Aadha MCQ + Aadha Subjective")}</button>
           </div>
           {(split.mcq !== null || split.subjective !== null) && (
             <p className={`mt-2 font-black ${split.mcq !== null && split.subjective !== null && split.mcq + split.subjective === safeCount ? "text-green-700" : "text-red-700"}`}>
               MCQ {split.mcq ?? "—"} + Subjective {split.subjective ?? "—"}
               {split.mcq !== null && split.subjective !== null && <> = {split.mcq + split.subjective}</>}
-              {" "}/ {L("kul sawal", "kul sawal")} {safeCount}
+              {" "}/ {L("total questions", "kul sawal")} {safeCount}
               {split.mcq !== null && split.subjective !== null && split.mcq + split.subjective !== safeCount && (
                 <> — {Math.abs(safeCount - split.mcq - split.subjective)} {safeCount - split.mcq - split.subjective > 0
-                  ? L("kam hai, utna aur bharo", "kam hai, utna aur bharo")
-                  : L("zyada hai, utna kam karo", "zyada hai, utna kam karo")}</>)}
+                  ? L("less — fill that many more", "kam hai, utna aur bharo")
+                  : L("more — reduce that many", "zyada hai, utna kam karo")}</>)}
             </p>
           )}
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="font-semibold">{L("5. Paper type", "5. Paper ka prakar")}
-          <select className="input mt-1" value={props.paperType}
-            onChange={(e) => props.onPaperType(e.target.value as "dpp" | "test")}>
-            <option value="dpp">DPP (practice)</option>
-            <option value="test">{L("Test Paper (marks + time)", "Test Paper (marks + time)")}</option>
-          </select></label>
-        <label className="font-semibold">{L("Question language", "Sawal ki bhasha")}
-          <select className="input mt-1" value={props.qLang}
-            onChange={(e) => props.onQLang(e.target.value as "hi" | "en")}>
-            <option value="hi">Hindi (हिंदी माध्यम)</option>
-            <option value="en">English</option>
-          </select></label>
-      </div>
 
+
+
+
+      <details className="rounded-2xl border-2 p-3" style={{ borderColor: "#DCE6F5", background: "#fff" }}>
+        <summary className="cursor-pointer text-lg font-black text-brand">
+          {L("5. Date / pages (only if you want — empty also works)",
+             "5. Date / page (chaaho to — khaali bhi chalega)")}</summary>
+        <div className="mt-3 space-y-3">
       <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#DCE6F5", background: "#fff" }}>
-        <label className="font-semibold">{L("6. Date (khud set karo)", "6. Date (khud set karo)")}
-          <input type="date" value={paperDate} aria-label={L("Date (khud set karo)", "Date (khud set karo)")}
+        <label className="font-semibold">{L("Date (set it yourself)", "Date (khud set karo)")}
+          <input type="date" value={paperDate} aria-label={L("Date (set it yourself)", "Date (khud set karo)")}
             className="input mt-1 text-lg font-black"
             onChange={(e) => { setError(""); setPaperDate(e.target.value); }} />
         </label>
@@ -618,14 +792,14 @@ export function GetPercentageSection(props: {
           "Date ka box khaali hai — tum khud set karo. DPP / Test Paper aur Answer Key par wahi date chhapegi. Khaali chhod diya to date nahi chhapegi, paper phir bhi ban jayega.")}</p>
         {paperDate && (
           <button type="button" className="btn-ghost mt-2 px-4 py-2 font-black"
-            onClick={() => setPaperDate("")}>{L("Date hata do", "Date hata do")}</button>
+            onClick={() => setPaperDate("")}>{L("Remove date", "Date hata do")}</button>
         )}
       </div>
 
       <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#DCE6F5", background: "#fff" }}>
-        <label className="font-semibold">{L("7. Paper kitne page ka?", "7. Paper kitne page ka?")}
-          <input type="number" min={1} max={20} value={paperPages ?? ""}
-            aria-label={L("Paper kitne page ka", "Paper kitne page ka")}
+        <label className="font-semibold">{L("How many pages should the paper be?", "Paper kitne page ka?")}
+          <input type="number" onWheel={(e) => e.currentTarget.blur()} min={1} max={20} value={paperPages ?? ""}
+            aria-label={L("How many pages should the paper be", "Paper kitne page ka")}
             className="input mt-1 text-lg font-black"
             onFocus={(e) => e.target.select()}
             onChange={(e) => { setError("");
@@ -637,70 +811,11 @@ export function GetPercentageSection(props: {
           "Box khaali hai — DPP / Test Paper kitne page ka hoga, tum set karo. Font aur jagah badal kar paper bilkul utne hi page ka banega. Khaali chhod diya to paper jaise aam taur par banta hai waisa banega. Answer Key ke page is ginti se alag hain.")}</p>
         {paperPages !== null && (
           <button type="button" className="btn-ghost mt-2 px-4 py-2 font-black"
-            onClick={() => setPaperPages(null)}>{L("Page ginti hata do", "Page ginti hata do")}</button>
+            onClick={() => setPaperPages(null)}>{L("Remove page count", "Page ginti hata do")}</button>
         )}
       </div>
-
-      {props.paperType === "test" && (() => {
-        const two = marks.two ?? 0, three = marks.three ?? 0, five = marks.five ?? 0;
-        const subjSet = split.subjective ?? 0;
-        const marksTotalQ = two + three + five;
-        const kulMarks = (split.mcq ?? 0) * 1 + two * 2 + three * 3 + five * 5;
-        const hisaabOk = split.subjective !== null && marksTotalQ === subjSet;
-        const marksBox = (label: string, value: number | null, key: "two" | "three" | "five") => (
-          <label className="rounded-xl bg-white p-2 text-center font-black shadow-sm">
-            {label}
-            <input type="number" min={0} max={100} value={value ?? ""} aria-label={label}
-              className="input mt-1 w-full text-center text-xl font-black"
-              onFocus={(e) => e.target.select()}
-              onChange={(e) => { setError(""); setMarks((x) => ({ ...x,
-                [key]: e.target.value === "" ? null : Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)) })); }} />
-          </label>
-        );
-        return (
-        <div className="rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
-          <p className="text-lg font-black text-brand">{L(
-            "Test Paper marks — subjective me kitne marks ke kitne question?",
-            "Test Paper marks — subjective me kitne marks ke kitne question?")}</p>
-          <p className="text-sm text-slate-600">{L(
-            "MCQ hamesha 1 number ka hai (fixed). Subjective ke teen box khaali hain, tum bharo. Teeno ka kul upar wale subjective sawalo ke barabar hona chahiye. Kul marks apne aap jud jayega.",
-            "MCQ hamesha 1 number ka hai (fixed). Subjective ke teen box khaali hain, tum bharo. Teeno ka kul upar wale subjective sawalo ke barabar hona chahiye. Kul marks apne aap jud jayega.")}</p>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {marksBox(L("2 marks ke kitne question", "2 marks ke kitne question"), marks.two, "two")}
-            {marksBox(L("3 marks ke kitne question", "3 marks ke kitne question"), marks.three, "three")}
-            {marksBox(L("5 marks ke kitne question", "5 marks ke kitne question"), marks.five, "five")}
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="font-semibold">{L("Time (minutes)", "Time (minute)")}
-              <input type="number" min={1} max={600} value={minutes ?? ""} aria-label={L("Time (minutes)", "Time (minute)")}
-                className="input mt-1 text-lg font-black"
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => { setError("");
-                  setMinutes(e.target.value === "" ? null : Math.min(600, Math.max(0, Math.round(Number(e.target.value)) || 0))); }} />
-            </label>
-            <div className="rounded-xl bg-white p-3 shadow-sm">
-              <p className="text-lg font-black text-brand">{L("Kul marks", "Kul marks")}: {kulMarks}</p>
-              <p className="text-sm font-semibold text-slate-600">
-                MCQ {split.mcq ?? 0}×1 + 2 marks×{two} + 3 marks×{three} + 5 marks×{five} = {kulMarks}</p>
-            </div>
-          </div>
-          <p className={`mt-2 font-black ${hisaabOk ? "text-green-700" : "text-red-700"}`}>
-            {L("Subjective hisaab", "Subjective hisaab")}: 2 marks ke {two} + 3 marks ke {three} + 5 marks ke {five} = {marksTotalQ}
-            {" "}/ subjective {split.subjective ?? "—"}
-            {split.subjective !== null && marksTotalQ !== subjSet && (
-              <> — {Math.abs(subjSet - marksTotalQ)} {subjSet - marksTotalQ > 0
-                ? L("kam hai, utna aur bharo", "kam hai, utna aur bharo")
-                : L("zyada hai, utna kam karo", "zyada hai, utna kam karo")}</>)}
-            {split.subjective === null && L(" — pehle upar subjective kitne, woh bharo", " — pehle upar subjective kitne, woh bharo")}
-          </p>
-          {(!minutes || minutes <= 0) && (
-            <p className="mt-1 font-black text-red-700">{L(
-              "Time (minute) bharo — kitna time dena hai, ye tumhara command hai.",
-              "Time (minute) bharo — kitna time dena hai, ye tumhara command hai.")}</p>
-          )}
         </div>
-        );
-      })()}
+      </details>
 
       {error && <p role="alert" ref={(el) => el?.scrollIntoView({ behavior: "smooth", block: "center" })}
         className="rounded-2xl border-2 border-red-500 bg-red-50 p-3 text-lg font-black text-red-800">{error}</p>}
@@ -710,6 +825,7 @@ export function GetPercentageSection(props: {
         {props.busy ? `⏳ ${L("Building your DPP… please wait", "Tumhara DPP ban raha hai… thoda ruko")}`
           : `✎ ${props.paperType === "test" ? L("Generate Test Paper", "Test Paper Generate karo") : L("Generate DPP", "DPP Generate karo")} — ${clsLabel} · ${safeCount} ${L("questions", "sawal")}`}
       </button>
+      </>)}
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import InstallApp from "@/components/InstallApp";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://dpp-generator-beta.vercel.app";
 
@@ -86,7 +85,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
         {children}
-        <InstallApp />
       </body>
     </html>
   );

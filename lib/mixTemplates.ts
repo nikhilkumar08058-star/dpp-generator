@@ -67,7 +67,7 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
   ch01: [
     (r, d) => { const g = ri(r, 6, 12 + d * 2), a = g * ri(r, 8, 14), b = g * ri(r, 9, 16);
       const h = gcd(a, b), l = (a * b) / h, n = pick(r, NAMES);
-      return { topicId: "ch01-hcf-lcm", answer: `${h} टोकरियाँ`,
+      return { topicId: "ch01-hcf-lcm", answer: `${h} टोकरियाँ, हर टोकरी में आम ${a / h}, केले ${b / h}`,
         textHi: `${n} के पास ${a} आम और ${b} केले हैं। वह दोनों फलों को ऐसी टोकरियों में बराबर-बराबर रखना चाहता है कि हर टोकरी में आम भी बराबर हों और केले भी बराबर हों, और कोई फल बचे भी नहीं। सबसे ज़्यादा कितनी टोकरियाँ बन सकती हैं? हर टोकरी में आम और केले कितने-कितने आएँगे, यह भी निकालिए और बताइए कि यहाँ HCF क्यों लगा, LCM क्यों नहीं।`,
         textEn: `${a} mangoes and ${b} bananas packed equally with none left. Maximum baskets? Why HCF?`,
         solutionHi: `टोकरियों की संख्या दोनों का उभयनिष्ठ भाजक है, सबसे बड़ी HCF(${a}, ${b}) = ${h}। हर टोकरी में आम ${a / h} और केले ${b / h}। LCM = ${l} यहाँ नहीं लगेगा क्योंकि वह गुणज है, भाजक नहीं।` }; },
@@ -112,7 +112,7 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
         textEn: `Rectangular field, length ${l - w} m more than breadth, area ${area} m². Find sides.`,
         solutionHi: `चौड़ाई x मानकर x(x + ${l - w}) = ${area} ⇒ x² + ${l - w}x − ${area} = 0 ⇒ (x − ${w})(x + ${l}) = 0। चौड़ाई ${w} मीटर, लंबाई ${l} मीटर। ऋणात्मक मूल लंबाई नहीं हो सकता।` }; },
     (r) => { const v = ri(r, 10, 20), t = 2;
-      return { topicId: "ch04-word", answer: `${v * t - 5 * t * t} मीटर`,
+      return { topicId: "ch04-word", answer: `${v * t - 5 * t * t} मीटर, ज़मीन पर t = ${v / 5} सेकंड पर`,
         textHi: `एक गेंद ${v} मीटर/सेकंड की चाल से ऊपर फेंकी गई। t सेकंड बाद उसकी ऊँचाई h = ${v}t − 5t² मीटर रहती है। गेंद ${t} सेकंड बाद कितनी ऊँचाई पर होगी? गेंद वापस ज़मीन पर कब आएगी, यह भी द्विघात समीकरण हल करके निकालिए और बताइए कि t = 0 वाला मूल क्या बताता है।`,
         textEn: `Ball thrown at ${v} m/s, h=${v}t−5t². Height at ${t}s and when it lands.`,
         solutionHi: `h(${t}) = ${v * t} − ${5 * t * t} = ${v * t - 5 * t * t} मीटर। h = 0 ⇒ t(${v} − 5t) = 0 ⇒ t = 0 या t = ${v / 5} सेकंड। t = 0 फेंकने का क्षण है।` }; },
@@ -120,13 +120,13 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
   ch05: [
     (r, d) => { const a = ri(r, 100, 300), dd = ri(r, 20, 60), n = ri(r, 10, 16 + d);
       const sum = (n * (2 * a + (n - 1) * dd)) / 2, name = pick(r, NAMES);
-      return { topicId: "ch05-word", answer: `₹${sum}`,
+      return { topicId: "ch05-word", answer: `₹${sum}, आख़िरी महीना ₹${a + (n - 1) * dd}`,
         textHi: `${name} ने बचत की योजना बनाई — पहले महीने ₹${a} बचाए, फिर हर महीने बचत ₹${dd} बढ़ा दी। इस तरह ${n} महीनों में उसकी कुल बचत कितनी होगी? आख़िरी महीने की बचत भी निकालिए और बताइए कि यह बचत समांतर श्रेढ़ी क्यों बनती है, गुणोत्तर श्रेढ़ी क्यों नहीं।`,
         textEn: `Saving ₹${a} first month, increasing ₹${dd} monthly for ${n} months. Total?`,
         solutionHi: `अंतर हर बार ${dd} स्थिर है, इसलिए AP है। S${n} = ${n}/2 × (2×${a} + ${n - 1}×${dd}) = ₹${sum}। आख़िरी महीना ₹${a + (n - 1) * dd}।` }; },
     (r) => { const rows = ri(r, 12, 20), first = ri(r, 15, 25), dd = 2;
       const sum = (rows * (2 * first + (rows - 1) * dd)) / 2;
-      return { topicId: "ch05-sum", answer: `${sum} कुर्सियाँ`,
+      return { topicId: "ch05-sum", answer: `${sum} कुर्सियाँ, आख़िरी पंक्ति ${first + (rows - 1) * dd} कुर्सियाँ`,
         textHi: `एक हॉल में कुर्सियों की ${rows} पंक्तियाँ हैं। पहली पंक्ति में ${first} कुर्सियाँ हैं और हर अगली पंक्ति में पिछली से ${dd} कुर्सियाँ ज़्यादा हैं। हॉल में कुल कितनी कुर्सियाँ हैं? सबसे आख़िरी पंक्ति में कितनी कुर्सियाँ होंगी, यह भी निकालिए और अपने हल की जाँच का एक तरीका लिखिए।`,
         textEn: `${rows} rows, first ${first} chairs, each next ${dd} more. Total chairs?`,
         solutionHi: `आख़िरी पंक्ति = ${first} + ${rows - 1}×${dd} = ${first + (rows - 1) * dd}। कुल = ${rows}/2 × (${first} + ${first + (rows - 1) * dd}) = ${sum} कुर्सियाँ।` }; },
@@ -190,7 +190,7 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
   ch10: [
     (r) => { const rad = pick(r, [3, 5, 6, 8]), dist = pick(r, [5, 10, 13, 17].filter((x) => x > rad));
       const len = round2(Math.sqrt(dist * dist - rad * rad));
-      return { topicId: "ch10-tangent", answer: `${len} सेमी`,
+      return { topicId: "ch10-tangent", answer: `${len} सेमी, कोण 90°`,
         figure: { kind: "circle", labels: ["O", `${rad} सेमी`] },
         textHi: `आकृति में केंद्र O वाले वृत्त की त्रिज्या ${rad} सेमी है। केंद्र से ${dist} सेमी दूर स्थित बाहरी बिंदु से वृत्त पर एक स्पर्श रेखा खींची गई है। स्पर्श रेखा की लंबाई निकालिए। स्पर्श बिंदु पर त्रिज्या स्पर्श रेखा से कितने डिग्री का कोण बनाती है और क्यों, यह भी निकालिए।`,
         textEn: `Circle radius ${rad} cm, external point ${dist} cm from centre. Tangent length?`,
@@ -204,7 +204,7 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
   ],  ch12: [
     (r) => { const rad = pick(r, [7, 14, 21]);
       const area = round2((90 / 360) * (22 / 7) * rad * rad);
-      return { topicId: "ch12-sector", answer: `${area} सेमी²`,
+      return { topicId: "ch12-sector", answer: `${area} सेमी², चाप ${round2((90 / 360) * 2 * (22 / 7) * rad)} सेमी`,
         figure: { kind: "circle", labels: ["O", `${rad} सेमी`] },
         textHi: `आकृति में केंद्र O और त्रिज्या ${rad} सेमी वाला वृत्त दिखाया गया है। इसके 90° कोण वाले त्रिज्यखंड का क्षेत्रफल निकालिए (π = 22/7)। सूत्र कहाँ से आया — पूरे वृत्त के क्षेत्रफल से जोड़कर ?, और चाप की लंबाई भी निकालिए।`,
         textEn: `Sector of radius ${rad} cm, angle 90°. Area and arc length (pi=22/7).`,
@@ -218,7 +218,7 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
         solutionHi: `त्रिज्या = ${side}/2 = ${side / 2} सेमी। वृत्त का क्षेत्रफल = ${circleArea} सेमी²। बचा भाग = ${side * side} − ${circleArea} = ${round2(side * side - circleArea)} सेमी²।` }; },
     (r) => { const rad = pick(r, [7, 14]);
       const area = round2((22 / 7) * rad * rad);
-      return { topicId: "ch12-sector", answer: `${area} सेमी²`,
+      return { topicId: "ch12-sector", answer: `${area} सेमी², परिधि ${round2(2 * (22 / 7) * rad)} सेमी, दोगुनी त्रिज्या पर क्षेत्रफल 4 गुना, परिधि 2 गुना`,
         figure: { kind: "circle", labels: ["O", `${rad} सेमी`] },
         textHi: `आकृति में त्रिज्या ${rad} सेमी वाला वृत्त दिखाया गया है। इसका क्षेत्रफल और परिधि दोनों निकालिए (π = 22/7)। त्रिज्या दोगुनी कर दी जाए तो क्षेत्रफल कितने गुना होगा और परिधि कितने गुना, कारण क्या है?`,
         textEn: `Circle radius ${rad} cm. Area and circumference; effect of doubling radius.`,
@@ -233,34 +233,34 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
   ],
   ch13: [
     (r) => { const l = ri(r, 10, 16), b = ri(r, 6, 10), h = ri(r, 4, 8);
-      return { topicId: "ch13-combination", answer: `${l * b * h} सेमी³`,
+      return { topicId: "ch13-combination", answer: `${l * b * h} सेमी³, ${round2(l * b * h / 1000)} लीटर`,
         figure: { kind: "cuboid", labels: [`${l} सेमी`, `${h} सेमी`, `${b} सेमी`] },
         textHi: `आकृति में एक घनाभाकार डिब्बा दिखाया गया है जिसकी लंबाई ${l} सेमी, चौड़ाई ${b} सेमी और ऊँचाई ${h} सेमी है। डिब्बे का आयतन निकालिए और बताइए कि इसमें कितने लीटर पानी आ सकता है (1000 सेमी³ = 1 लीटर)। डिब्बे के कुल पृष्ठ क्षेत्रफल का सूत्र क्या है?`,
         textEn: `Cuboid ${l}×${b}×${h} cm. Volume, litres, and total surface area formula.`,
         solutionHi: `आयतन = ${l} × ${b} × ${h} = ${l * b * h} सेमी³ = ${round2(l * b * h / 1000)} लीटर। कुल पृष्ठ = 2(lb + bh + hl)।` }; },
     (r) => { const rad = pick(r, [3, 5, 7]), h = pick(r, [10, 14, 20]);
       const vol = round2((22 / 7) * rad * rad * h);
-      return { topicId: "ch13-combination", answer: `${vol} सेमी³`,
+      return { topicId: "ch13-combination", answer: `${vol} सेमी³, ${round2(vol / 1000)} लीटर`,
         figure: { kind: "cylinder", labels: [`${rad} सेमी`, `${h} सेमी`] },
         textHi: `आकृति में त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाला बेलनाकार डिब्बा दिखाया गया है। इसमें कितना पानी आएगा, आयतन निकालकर लीटर में भी बदलिए (π = 22/7, 1000 सेमी³ = 1 लीटर)। बेलन का वक्र पृष्ठ क्षेत्रफल निकालने का सूत्र क्या है?`,
         textEn: `Cylinder radius ${rad} cm, height ${h} cm. Volume in cm³ and litres.`,
         solutionHi: `आयतन = πr²h = (22/7) × ${rad}² × ${h} = ${vol} सेमी³ = ${round2(vol / 1000)} लीटर। वक्र पृष्ठ = 2πrh।` }; },
     (r) => { const a = pick(r, [6, 8, 10, 12]);
-      return { topicId: "ch13-conversion", answer: `${a * a * a} सेमी³`,
+      return { topicId: "ch13-conversion", answer: `${a * a * a} सेमी³, कुल पृष्ठ ${6 * a * a} सेमी², दोगुनी भुजा पर आयतन 8 गुना, पृष्ठ 4 गुना`,
         figure: { kind: "cube", labels: [`${a} सेमी`, `${a} सेमी`, `${a} सेमी`] },
         textHi: `आकृति में ${a} सेमी भुजा वाला घन दिखाया गया है। इसका आयतन और कुल पृष्ठ क्षेत्रफल दोनों निकालिए। अगर घन की भुजा दोगुनी कर दी जाए तो आयतन कितने गुना हो जाएगा और पृष्ठ क्षेत्रफल कितने गुना — कारण क्या है?`,
         textEn: `Cube side ${a} cm. Volume, surface area, effect of doubling side.`,
         solutionHi: `आयतन = ${a}³ = ${a * a * a} सेमी³, कुल पृष्ठ = 6 × ${a}² = ${6 * a * a} सेमी²। भुजा दोगुनी पर आयतन 8 गुना, पृष्ठ 4 गुना।` }; },
     (r) => { const rad = pick(r, [3, 6, 7]), h = pick(r, [8, 12, 16]);
       const vol = round2((1 / 3) * (22 / 7) * rad * rad * h);
-      return { topicId: "ch13-combination", answer: `${vol} सेमी³`,
+      return { topicId: "ch13-combination", answer: `${vol} सेमी³, बेलन का एक-तिहाई भाग`,
         figure: { kind: "cone", labels: [`${h} सेमी`, `${rad} सेमी`, ""] },
         textHi: `आकृति में त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाला शंकु दिखाया गया है। इसका आयतन निकालिए (π = 22/7)। उतनी ही त्रिज्या और ऊँचाई वाले बेलन से इसका आयतन कितना भाग है, यह भी निकालिए।`,
         textEn: `Cone radius ${rad} cm, height ${h} cm. Volume; fraction of cylinder.`,
         solutionHi: `आयतन = ⅓πr²h = ⅓ × (22/7) × ${rad}² × ${h} = ${vol} सेमी³। यह उसी बेलन के आयतन का एक-तिहाई है।` }; },
     (r) => { const rad = pick(r, [3, 6, 7]);
       const vol = round2((4 / 3) * (22 / 7) * rad ** 3);
-      return { topicId: "ch13-conversion", answer: `${vol} सेमी³`,
+      return { topicId: "ch13-conversion", answer: `${vol} सेमी³, बेलन की ऊँचाई ${round2(4 * rad / 3)} सेमी`,
         figure: { kind: "sphere", labels: ["O", `${rad} सेमी`] },
         textHi: `आकृति में त्रिज्या ${rad} सेमी वाला गोला दिखाया गया है। इसका आयतन निकालिए (π = 22/7)। गोले को पिघलाकर उतनी ही त्रिज्या का बेलन बनाया जाए तो बेलन की ऊँचाई कितनी होगी, आयतन संरक्षण से निकालिए।`,
         textEn: `Sphere radius ${rad} cm. Volume; melted into cylinder same radius, height?`,
@@ -269,14 +269,14 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
   ch14: [
     (r) => { const vals = [ri(r, 4, 9), ri(r, 6, 12), ri(r, 5, 10), ri(r, 8, 14)];
       const mean = round2(vals.reduce((x, y) => x + y, 0) / 4);
-      return { topicId: "ch14-mean", answer: String(mean),
+      return { topicId: "ch14-mean", answer: `${mean}, सबसे ज़्यादा ${Math.max(...vals)}, औसत से ${round2(Math.max(...vals) - mean)} ऊपर`,
         figure: { kind: "bar-graph", labels: ["सोम", "मंगल", "बुध", "गुरु"], values: vals },
         textHi: `आकृति के दंड ग्राफ़ में चार दिनों में बेची गई किताबों की संख्या दिखाई गई है — सोमवार ${vals[0]}, मंगलवार ${vals[1]}, बुधवार ${vals[2]} और गुरुवार ${vals[3]}। चारों दिनों की औसत बिक्री निकालिए। किस दिन बिक्री औसत से सबसे ज़्यादा ऊपर रही और कितनी, यह भी निकालिए।`,
         textEn: `Bar graph of books sold ${vals.join(", ")}. Mean and highest above mean.`,
         solutionHi: `माध्य = (${vals.join(" + ")})/4 = ${mean}। सबसे ज़्यादा ${Math.max(...vals)} है, औसत से ${round2(Math.max(...vals) - mean)} ऊपर।` }; },
     (r, d) => { const vals = [ri(r, 10, 20), ri(r, 15, 25), ri(r, 20, 30), ri(r, 25, 35)];
       const mean = round2(vals.reduce((x, y) => x + y, 0) / 4);
-      return { topicId: "ch14-mean", answer: String(mean),
+      return { topicId: "ch14-mean", answer: `${mean}, नया माध्य ${round2(mean + 2)}`,
         textHi: `चार विद्यार्थियों के अंक ${vals.join(", ")} हैं। माध्य निकालिए। अगर सबसे बड़ा अंक ${vals[3] + 8} हो जाए तो माध्य कितना बदलेगा? एक अंक बदलने से माध्य उतना ही क्यों नहीं बदलता?`,
         textEn: `Mean of ${vals.join(", ")}; effect of increasing the largest by 8.`,
         solutionHi: `माध्य = ${mean}। एक अंक 8 बढ़ने से योग 8 बढ़ेगा, माध्य 8/4 = 2 बढ़कर ${round2(mean + 2)} होगा।` }; },
@@ -284,7 +284,7 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
   ch15: [
     (r, d) => { const red = ri(r, 3, 8), blue = ri(r, 2, 7), total = red + blue;
       const g = gcd(red, total);
-      return { topicId: "ch15-theoretical", answer: `${red / g}/${total / g}`,
+      return { topicId: "ch15-theoretical", answer: `P(लाल) = ${red / g}/${total / g}, P(नीली) = ${blue / gcd(blue, total)}/${total / gcd(blue, total)}`,
         textHi: `एक थैले में ${red} लाल और ${blue} नीली गेंदें हैं, जो आकार में एक जैसी हैं। बिना देखे एक गेंद निकाली जाए तो लाल गेंद आने की प्रायिकता निकालिए। नीली गेंद की प्रायिकता से इसका संबंध भी निकालिए और बताइए कि दोनों का योग 1 क्यों होता है।`,
         textEn: `Bag with ${red} red and ${blue} blue balls. P(red) and relation with P(blue).`,
         solutionHi: `कुल ${total} गेंदें, P(लाल) = ${red}/${total} = ${red / g}/${total / g}। P(लाल) + P(नीली) = 1, क्योंकि गेंद या तो लाल होगी या नीली।` }; },
@@ -300,7 +300,7 @@ export const CLASS10_MIX: Record<string, MixTemplate[]> = {
 // me ek hi baar wala niyam hai, isliye alag-alag pattern chahiye.
 CLASS10_MIX.ch10.push(
   (r) => { const rad = pick(r, [7, 14, 21]);
-    return { topicId: "ch10-tangent", answer: `${2 * rad} सेमी`,
+    return { topicId: "ch10-tangent", answer: `${2 * rad} सेमी, केंद्र से दूरी ${rad} सेमी`,
       figure: { kind: "circle", labels: ["O", `${rad} सेमी`] },
       textHi: `आकृति में केंद्र O वाले वृत्त की त्रिज्या ${rad} सेमी है। वृत्त का व्यास निकालिए और बताइए कि व्यास वृत्त की सबसे लंबी जीवा क्यों होता है। केंद्र से वृत्त के किसी बिंदु की दूरी हमेशा कितनी रहेगी, यह भी निकालिए।`,
       textEn: `Circle radius ${rad} cm. Diameter? Why longest chord?`,
@@ -318,7 +318,7 @@ CLASS10_MIX.ch10.push(
       textEn: `Cyclic quadrilateral angle ${ang}°. Opposite angle?`,
       solutionHi: `सम्मुख कोण = 180 − ${ang} = ${180 - ang}°।` }; },
   (r) => { const rad = pick(r, [5, 10, 15]);
-    return { topicId: "ch10-two-tangents", answer: "90°",
+    return { topicId: "ch10-two-tangents", answer: "90°, दो बिंदुओं पर",
       figure: { kind: "circle", labels: ["O", `${rad} सेमी`] },
       textHi: `आकृति में त्रिज्या ${rad} सेमी वाले वृत्त के एक बिंदु पर स्पर्श रेखा खींची गई है। स्पर्श बिंदु पर त्रिज्या और स्पर्श रेखा के बीच का कोण कितना होता है? अगर यह कोण 90° से छोटा होता तो रेखा वृत्त को कितने बिंदुओं पर काटती?`,
       textEn: `Angle between radius and tangent at point of contact?`,
@@ -393,7 +393,7 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
           textEn: `Rectangle ${l}×${b} cm. Perimeter?`,
           solutionHi: `परिमाप = 2 × (${l} + ${b}) = ${2 * (l + b)} सेमी।` }; },
       (r) => { const s = ri(r, 6, 15) * m;
-        return { topicId, answer: `${s * s} सेमी²`,
+        return { topicId, answer: `${s * s} सेमी², परिमाप ${4 * s} सेमी`,
           figure: { kind: "square", labels: ["A", "B", "C", "D", `${s} सेमी`, `${s} सेमी`] },
           textHi: `आकृति में ${s} सेमी भुजा वाला वर्ग दिखाया गया है। इसका क्षेत्रफल और परिमाप दोनों निकालिए। वर्ग की चारों भुजाएँ बराबर होने से परिमाप का सूत्र 4 × भुजा क्यों बनता है?`,
           textEn: `Square side ${s} cm. Area and perimeter.`,
@@ -415,54 +415,54 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
     ],
     solid: [
       (r) => { const l = ri(r, 8, 14), b = ri(r, 5, 9), h = ri(r, 3, 7);
-        return { topicId, answer: `${l * b * h} सेमी³`,
+        return { topicId, answer: `${l * b * h} सेमी³, छोटे घन ${l * b * h}, कुल पृष्ठ का सूत्र 2(lb + bh + hl)`,
           figure: { kind: "cuboid", labels: [`${l} सेमी`, `${h} सेमी`, `${b} सेमी`] },
           textHi: `आकृति में ${l} सेमी लंबा, ${b} सेमी चौड़ा और ${h} सेमी ऊँचा घनाभ दिखाया गया है। इसका आयतन निकालिए। घनाभ के कुल पृष्ठ क्षेत्रफल का सूत्र क्या है और बताइए कि आयतन और पृष्ठ क्षेत्रफल की इकाई अलग-अलग क्यों होती है। इस घनाभ में 1 सेमी भुजा वाले कितने छोटे घन समाएँगे, यह भी निकालिए।`,
           textEn: `Cuboid ${l}×${b}×${h} cm. Volume and surface area formula.`,
           solutionHi: `आयतन = ${l * b * h} सेमी³। कुल पृष्ठ = 2(lb + bh + hl)।` }; },
       (r) => { const a = pick(r, [5, 6, 8, 10]);
-        return { topicId, answer: `${a * a * a} सेमी³`,
+        return { topicId, answer: `${a * a * a} सेमी³, दोगुनी भुजा पर आयतन 8 गुना, एक फलक ${a * a} सेमी², कुल पृष्ठ फलक का 6 गुना`,
           figure: { kind: "cube", labels: [`${a} सेमी`, `${a} सेमी`, `${a} सेमी`] },
           textHi: `आकृति में ${a} सेमी भुजा वाला घन दिखाया गया है। इसका आयतन निकालिए। घन की भुजा दोगुनी कर दी जाए तो आयतन कितने गुना हो जाएगा, कारण क्या है? घन के एक फलक का क्षेत्रफल भी निकालिए और बताइए कि कुल पृष्ठ उससे कितने गुना है।`,
           textEn: `Cube side ${a} cm. Volume? Doubling side effect.`,
           solutionHi: `आयतन = ${a}³ = ${a * a * a} सेमी³। भुजा दोगुनी पर आयतन 8 गुना।` }; },
       (r) => { const rad = pick(r, [3, 5, 7]), h = pick(r, [10, 14, 20]);
         const vol = round2((22 / 7) * rad * rad * h);
-        return { topicId, answer: `${vol} सेमी³`,
+        return { topicId, answer: `${vol} सेमी³, ${round2(vol / 1000)} लीटर, आधा भरा हो तो ${round2(vol / 2000)} लीटर, वक्र पृष्ठ का सूत्र 2πrh`,
           figure: { kind: "cylinder", labels: [`${rad} सेमी`, `${h} सेमी`] },
           textHi: `आकृति में त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाला बेलनाकार डिब्बा दिखाया गया है। इसमें कितना पानी आएगा, आयतन निकालकर लीटर में भी बदलिए (π = 22/7, 1000 सेमी³ = 1 लीटर)। डिब्बा आधा भरा हो तो पानी कितने लीटर होगा, यह भी निकालिए और बेलन के वक्र पृष्ठ का सूत्र लिखिए।`,
           textEn: `Cylinder radius ${rad} cm, height ${h} cm. Volume in litres.`,
           solutionHi: `आयतन = (22/7) × ${rad}² × ${h} = ${vol} सेमी³ = ${round2(vol / 1000)} लीटर।` }; },
       (r) => { const rad = pick(r, [3, 6, 7]), h = pick(r, [8, 12, 16]);
         const vol = round2((1 / 3) * (22 / 7) * rad * rad * h);
-        return { topicId, answer: `${vol} सेमी³`,
+        return { topicId, answer: `${vol} सेमी³, तिरछी ऊँचाई ${round2(Math.sqrt(rad * rad + h * h))} सेमी, सूत्र √(r² + h²)`,
           figure: { kind: "cone", labels: [`${h} सेमी`, `${rad} सेमी`, ""] },
           textHi: `आकृति में त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाला शंकु दिखाया गया है। इसका आयतन निकालिए (π = 22/7)। शंकु की तिरछी ऊँचाई निकालने का सूत्र लिखिए और तिरछी ऊँचाई का मान भी निकालिए। तिरछी ऊँचाई असली ऊँचाई से हमेशा बड़ी क्यों होती है, यह भी ?`,
           textEn: `Cone radius ${rad} cm, height ${h} cm. Volume?`,
           solutionHi: `आयतन = ⅓ × (22/7) × ${rad}² × ${h} = ${vol} सेमी³। तिरछी ऊँचाई = √(${rad}² + ${h}²) = ${round2(Math.sqrt(rad * rad + h * h))} सेमी।` }; },
       (r) => { const rad = pick(r, [3, 6, 7]);
         const vol = round2((4 / 3) * (22 / 7) * rad ** 3);
-        return { topicId, answer: `${vol} सेमी³`,
+        return { topicId, answer: `${vol} सेमी³, पृष्ठ क्षेत्रफल का सूत्र 4πr², दोगुनी त्रिज्या पर आयतन 8 गुना, बीच के वृत्त की त्रिज्या ${rad} सेमी`,
           figure: { kind: "sphere", labels: ["O", `${rad} सेमी`] },
           textHi: `आकृति में त्रिज्या ${rad} सेमी वाला गोला दिखाया गया है। इसका आयतन निकालिए (π = 22/7)। गोले का पृष्ठ क्षेत्रफल निकालने का सूत्र क्या है और बताइए कि त्रिज्या दोगुनी करने पर आयतन कितने गुना होगा। गोले को ठीक बीच से काटने पर बने वृत्त की त्रिज्या कितनी होगी, यह भी निकालिए।`,
           textEn: `Sphere radius ${rad} cm. Volume?`,
           solutionHi: `आयतन = (4/3) × (22/7) × ${rad}³ = ${vol} सेमी³। त्रिज्या दोगुनी पर आयतन 8 गुना।` }; },
       (r) => { const l = ri(r, 6, 12), b = ri(r, 4, 8), h = ri(r, 3, 6);
         const tsa = 2 * (l * b + b * h + h * l);
-        return { topicId, answer: `${tsa} सेमी²`,
+        return { topicId, answer: `${tsa} सेमी², आयतन ${l * b * h} सेमी³`,
           figure: { kind: "cuboid", labels: [`${l} सेमी`, `${h} सेमी`, `${b} सेमी`] },
           textHi: `आकृति में ${l} सेमी लंबा, ${b} सेमी चौड़ा और ${h} सेमी ऊँचा घनाभ दिखाया गया है। इसका कुल पृष्ठ क्षेत्रफल निकालिए। घनाभ के आमने-सामने वाले फलक बराबर क्यों होते हैं और सूत्र में 2 से गुणा क्यों आता है? इस घनाभ का आयतन भी निकालिए।`,
           textEn: `Cuboid ${l}×${b}×${h} cm. Total surface area and volume.`,
           solutionHi: `कुल पृष्ठ = 2(${l * b} + ${b * h} + ${h * l}) = ${tsa} सेमी²। आयतन = ${l * b * h} सेमी³।` }; },
       (r) => { const a = pick(r, [4, 5, 6, 7, 9]);
-        return { topicId, answer: `${6 * a * a} सेमी²`,
+        return { topicId, answer: `${6 * a * a} सेमी², सभी कोरौं का योग ${12 * a} सेमी, कोर 12, आधी भुजा पर कुल पृष्ठ ${round2(6 * a * a / 4)} सेमी²`,
           figure: { kind: "cube", labels: [`${a} सेमी`, `${a} सेमी`, `${a} सेमी`] },
           textHi: `आकृति में ${a} सेमी भुजा वाला घन दिखाया गया है। इसका कुल पृष्ठ क्षेत्रफल निकालिए। घन की सभी कोरौं की लंबाइयों का योग भी निकालिए और बताइए कि घन में कोर कितनी होती हैं। भुजा आधी कर दी जाए तो कुल पृष्ठ कितना रह जाएगा?`,
           textEn: `Cube side ${a} cm. Total surface area and edge sum.`,
           solutionHi: `कुल पृष्ठ = 6 × ${a}² = ${6 * a * a} सेमी²। 12 कोर, योग = ${12 * a} सेमी।` }; },
       (r) => { const rad = pick(r, [7, 14]), h = pick(r, [10, 20, 25]);
         const csa = round2(2 * (22 / 7) * rad * h);
-        return { topicId, answer: `${csa} सेमी²`,
+        return { topicId, answer: `${csa} सेमी², कुल पृष्ठ वक्र पृष्ठ से ${round2(2 * (22 / 7) * rad * rad)} सेमी² ज़्यादा`,
           figure: { kind: "cylinder", labels: [`${rad} सेमी`, `${h} सेमी`] },
           textHi: `आकृति में त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी वाला बेलन दिखाया गया है। इसका वक्र पृष्ठ क्षेत्रफल निकालिए (π = 22/7)। बेलन का कुल पृष्ठ क्षेत्रफल वक्र पृष्ठ से कितना ज़्यादा होगा, यह भी निकालिए और बताइए कि अंतर कहाँ से आता है।`,
           textEn: `Cylinder radius ${rad} cm, height ${h} cm. Curved surface area.`,
@@ -470,14 +470,14 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
       (r) => { const o = pick(r, [{ rad: 3, h: 4 }, { rad: 6, h: 8 }, { rad: 5, h: 12 }, { rad: 7, h: 24 }]);
         const slant = Math.sqrt(o.rad * o.rad + o.h * o.h);
         const csa = round2((22 / 7) * o.rad * slant);
-        return { topicId, answer: `${csa} सेमी²`,
+        return { topicId, answer: `${csa} सेमी², तिरछी ऊँचाई ${slant} सेमी`,
           figure: { kind: "cone", labels: [`${o.h} सेमी`, `${o.rad} सेमी`, ""] },
           textHi: `आकृति में त्रिज्या ${o.rad} सेमी और ऊँचाई ${o.h} सेमी वाला शंकु दिखाया गया है। पहले तिरछी ऊँचाई निकालिए, फिर वक्र पृष्ठ क्षेत्रफल निकालिए (π = 22/7)। वक्र पृष्ठ के सूत्र में असली ऊँचाई की जगह तिरछी ऊँचाई क्यों आती है?`,
           textEn: `Cone radius ${o.rad} cm, height ${o.h} cm. Curved surface area.`,
           solutionHi: `तिरछी ऊँचाई = √(${o.rad}² + ${o.h}²) = ${slant} सेमी। वक्र पृष्ठ = (22/7) × ${o.rad} × ${slant} = ${csa} सेमी²।` }; },
       (r) => { const rad = pick(r, [7, 14, 21]);
         const sa = round2(4 * (22 / 7) * rad * rad);
-        return { topicId, answer: `${sa} सेमी²`,
+        return { topicId, answer: `${sa} सेमी², व्यास ${2 * rad} सेमी, आधी त्रिज्या पर पृष्ठ ${round2(sa / 4)} सेमी²`,
           figure: { kind: "sphere", labels: ["O", `${rad} सेमी`] },
           textHi: `आकृति में त्रिज्या ${rad} सेमी वाला गोला दिखाया गया है। इसका पृष्ठ क्षेत्रफल निकालिए (π = 22/7)। गोले का व्यास कितना होगा और त्रिज्या आधी करने पर पृष्ठ क्षेत्रफल कितना रह जाएगा, कारण के साथ निकालिए।`,
           textEn: `Sphere radius ${rad} cm. Surface area.`,
@@ -486,33 +486,70 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
       // bhi har chapter me lengthy mixing rahe).
       (r) => { const rad = pick(r, [7, 14]), h = ri(r, 10, 20);
         const v = round2((22 / 7) * rad * rad * h / 1000);
-        return { topicId, answer: `${v} लीटर`,
+        return { topicId, answer: `${v} लीटर, आयतन ${round2(v * 1000)} घन सेमी, रोज़ आधा खर्च पर टंकी कभी पूरी खाली नहीं होगी`,
           figure: { kind: "cylinder", labels: [`${rad} सेमी`, `${h} सेमी`] },
           textHi: `आकृति में एक बेलनाकार टंकी दिखाई गई है जिसकी त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी है। टंकी पूरी भरी हुई है। पहले टंकी का आयतन घन सेमी में निकालिए, फिर उसे लीटर में बदलिए (π = 22/7, 1000 घन सेमी = 1 लीटर)। अगर रोज़ आधा पानी खर्च हो जाए तो टंकी कितने दिन चलेगी, यह भी निकालिए और बताइए कि आयतन के सूत्र में त्रिज्या का वर्ग क्यों आता है।`,
           textEn: `Cylindrical tank radius ${rad} cm, height ${h} cm. Volume in litres.`,
           solutionHi: `आयतन = (22/7) × ${rad}² × ${h} घन सेमी = ${v} लीटर।` }; },
       (r) => { const rad = pick(r, [7, 14]), h = ri(r, 12, 24);
         const v = round2((1 / 3) * (22 / 7) * rad * rad * h);
-        return { topicId, answer: `${v} सेमी³`,
+        return { topicId, answer: `${v} सेमी³, आधा भरा हो तो ${round2(v / 2)} सेमी³, तिरछी ऊँचाई का सूत्र √(r² + h²)`,
           figure: { kind: "cone", labels: [`${h} सेमी`, `${rad} सेमी`, ""] },
           textHi: `आकृति में शंकु के आकार का एक बर्तन दिखाया गया है जिसकी त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी है। बर्तन में कितना पानी आएगा, आयतन निकालकर बताइए (π = 22/7)। बर्तन आधा भरा हो तो पानी का आयतन कितना होगा, यह भी निकालिए और शंकु की तिरछी ऊँचाई निकालने का सूत्र लिखकर बताइए कि वह असली ऊँचाई से बड़ी क्यों होती है।`,
           textEn: `Conical vessel radius ${rad} cm, height ${h} cm. Volume.`,
           solutionHi: `आयतन = (1/3) × (22/7) × ${rad}² × ${h} = ${v} सेमी³।` }; },
       (r) => { const rad = pick(r, [7, 14]);
         const v = round2((4 / 3) * (22 / 7) * rad ** 3);
-        return { topicId, answer: `${v} सेमी³`,
+        return { topicId, answer: `${v} सेमी³, बीच के वृत्त की त्रिज्या ${rad} सेमी, क्षेत्रफल ${round2((22 / 7) * rad * rad)} सेमी²`,
           figure: { kind: "sphere", labels: ["O", `${rad} सेमी`] },
           textHi: `आकृति में त्रिज्या ${rad} सेमी वाला गोला दिखाया गया है। गोले का आयतन निकालिए (π = 22/7)। गोले को ठीक बीच से काटने पर बने वृत्त की त्रिज्या और क्षेत्रफल भी निकालिए और बताइए कि त्रिज्या दोगुनी करने पर आयतन आठ गुना क्यों हो जाता है, जबकि पृष्ठ क्षेत्रफल केवल चार गुना होता है।`,
           textEn: `Sphere radius ${rad} cm. Volume and great circle.`,
           solutionHi: `आयतन = (4/3) × (22/7) × ${rad}³ = ${v} सेमी³।` }; },
       (r) => { const l = ri(r, 8, 14), b = ri(r, 5, 9), h = ri(r, 3, 7);
-        return { topicId, answer: `${l * b * h} सेमी³`,
+        return { topicId, answer: `${l * b * h} सेमी³, छोटे घन ${l * b * h}, आधा भरा हो तो खाली जगह ${round2(l * b * h / 2)} सेमी³`,
           figure: { kind: "cuboid", labels: [`${l} सेमी`, `${h} सेमी`, `${b} सेमी`] },
           textHi: `आकृति में ${l} सेमी लंबा, ${b} सेमी चौड़ा और ${h} सेमी ऊँचा घनाभ के आकार का डिब्बा दिखाया गया है। डिब्बे का आयतन निकालिए। डिब्बे में 1 सेमी भुजा वाले कितने छोटे घन समाएँगे, यह भी निकालिए और बताइए कि आयतन और कुल पृष्ठ क्षेत्रफल की इकाई अलग-अलग क्यों होती है। डिब्बा आधा भरा हो तो खाली जगह का आयतन कितना होगा?`,
           textEn: `Cuboid box ${l}×${b}×${h} cm. Volume and small cubes.`,
           solutionHi: `आयतन = ${l} × ${b} × ${h} = ${l * b * h} सेमी³।` }; },
+      // Har aakriti ke aur lengthy case (Batch 2): ek-aakriti chapter
+      // me bhi lengthy mixing pakka aaye.
+      (r) => { const rad = pick(r, [7, 14]), h = ri(r, 15, 30);
+        const csa = round2(2 * (22 / 7) * rad * h);
+        return { topicId, answer: `${csa} सेमी², कुल पृष्ठ ${round2(csa + 2 * (22 / 7) * rad * rad)} सेमी²`,
+          figure: { kind: "cylinder", labels: [`${rad} सेमी`, `${h} सेमी`] },
+          textHi: `आकृति में एक बेलनाकार खंभे की त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी दिखाई गई है। खंभे की घुमावदार सतह पर रंग करना है, ऊपर-नीचे के गोल सिरों पर रंग नहीं करना है। रंग करने वाली सतह का क्षेत्रफल निकालिए (π = 22/7)। अगर दोनों गोल सिरों पर भी रंग करना पड़े तो कुल क्षेत्रफल कितना होगा, यह भी निकालिए और बताइए कि दोनों में अंतर कहाँ से आया।`,
+          textEn: `Cylindrical pillar radius ${rad} cm, height ${h} cm. Paint curved surface; total if ends painted too.`,
+          solutionHi: `वक्र पृष्ठ = 2 × (22/7) × ${rad} × ${h} = ${csa} सेमी²। दोनों सिरे जोड़ने पर कुल ${round2(csa + 2 * (22 / 7) * rad * rad)} सेमी²।` }; },
+      (r) => { const rad = pick(r, [7, 14]), h = ri(r, 20, 40);
+        const v = round2((22 / 7) * rad * rad * h / 1000);
+        return { topicId, answer: `${v} लीटर, आधा भरा हो तो ${round2(v / 2)} लीटर`,
+          figure: { kind: "cylinder", labels: [`${rad} सेमी`, `${h} सेमी`] },
+          textHi: `आकृति में पानी की एक बेलनाकार बोतल दिखाई गई है जिसकी त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी है। बोतल पूरी भरकर रखी गई है। बोतल में कितने लीटर पानी है, आयतन निकालकर बताइए (π = 22/7, 1000 घन सेमी = 1 लीटर)। बोतल आधी खाली कर दी जाए तो उसमें कितना पानी बचेगा, यह भी निकालिए और बताइए कि ऊँचाई आधी होने पर आयतन भी आधा क्यों हो जाता है।`,
+          textEn: `Cylindrical bottle radius ${rad} cm, height ${h} cm. Litres full and half.`,
+          solutionHi: `आयतन = (22/7) × ${rad}² × ${h} घन सेमी = ${v} लीटर। आधा = ${round2(v / 2)} लीटर।` }; },
+      (r) => { const rad = pick(r, [7, 14]), h = ri(r, 12, 24);
+        const v = round2((1 / 3) * (22 / 7) * rad * rad * h);
+        return { topicId, answer: `${v} सेमी³, तिरछी ऊँचाई ${round2(Math.sqrt(rad * rad + h * h))} सेमी`,
+          figure: { kind: "cone", labels: [`${h} सेमी`, `${rad} सेमी`, ""] },
+          textHi: `आकृति में शंकु के आकार की एक टोपी दिखाई गई है जिसकी त्रिज्या ${rad} सेमी और ऊँचाई ${h} सेमी है। टोपी के अंदर कितनी जगह है, आयतन निकालकर बताइए (π = 22/7)। टोपी की तिरछी ऊँचाई भी निकालिए और बताइए कि कपड़ा काटते समय असली ऊँचाई की जगह तिरछी ऊँचाई क्यों काम आती है।`,
+          textEn: `Conical cap radius ${rad} cm, height ${h} cm. Volume and slant height.`,
+          solutionHi: `आयतन = (1/3) × (22/7) × ${rad}² × ${h} = ${v} सेमी³। तिरछी ऊँचाई = √(${rad}² + ${h}²) = ${round2(Math.sqrt(rad * rad + h * h))} सेमी।` }; },
+      (r) => { const rad = pick(r, [7, 14]);
+        const sa = round2(4 * (22 / 7) * rad * rad);
+        return { topicId, answer: `${sa} सेमी², व्यास ${2 * rad} सेमी`,
+          figure: { kind: "sphere", labels: ["O", `${rad} सेमी`] },
+          textHi: `आकृति में त्रिज्या ${rad} सेमी वाली एक गोल गेंद दिखाई गई है। गेंद की पूरी सतह पर रंग करना है। रंग करने वाली सतह का क्षेत्रफल निकालिए (π = 22/7)। गेंद का व्यास भी निकालिए और बताइए कि त्रिज्या दोगुनी कर देने पर सतह का क्षेत्रफल चार गुना क्यों हो जाता है, दोगुना क्यों नहीं।`,
+          textEn: `Ball radius ${rad} cm. Surface area to paint and diameter.`,
+          solutionHi: `पृष्ठ क्षेत्रफल = 4 × (22/7) × ${rad}² = ${sa} सेमी²। व्यास = ${2 * rad} सेमी।` }; },
+      (r) => { const l = ri(r, 10, 18), b = ri(r, 6, 12), h = ri(r, 4, 9);
+        const tsa = 2 * (l * b + b * h + h * l);
+        return { topicId, answer: `${tsa} सेमी², आयतन ${l * b * h} सेमी³`,
+          figure: { kind: "cuboid", labels: [`${l} सेमी`, `${h} सेमी`, `${b} सेमी`] },
+          textHi: `आकृति में घनाभ के आकार का एक डिब्बा दिखाया गया है जिसकी लंबाई ${l} सेमी, चौड़ाई ${b} सेमी और ऊँचाई ${h} सेमी है। डिब्बे को बाहर से कागज़ से लपेटना है। लपेटने में कितना कागज़ लगेगा, कुल पृष्ठ क्षेत्रफल निकालकर बताइए। डिब्बे का आयतन भी निकालिए और बताइए कि कागज़ का हिसाब क्षेत्रफल से और सामान रखने का हिसाब आयतन से क्यों लगता है।`,
+          textEn: `Cuboid box ${l}×${b}×${h} cm. Paper to wrap it and its volume.`,
+          solutionHi: `कुल पृष्ठ = 2(${l * b} + ${b * h} + ${h * l}) = ${tsa} सेमी²। आयतन = ${l * b * h} सेमी³।` }; },
       (r) => { const a = pick(r, [5, 6, 8, 10]);
-        return { topicId, answer: `${a * a * a} सेमी³`,
+        return { topicId, answer: `${a * a * a} सेमी³, कुल पृष्ठ ${6 * a * a} सेमी², दोगुनी भुजा पर आयतन 8 गुना, पृष्ठ 4 गुना`,
           figure: { kind: "cube", labels: [`${a} सेमी`, `${a} सेमी`, `${a} सेमी`] },
           textHi: `आकृति में ${a} सेमी भुजा वाला घन दिखाया गया है। घन का आयतन और कुल पृष्ठ क्षेत्रफल दोनों निकालिए। घन की भुजा दोगुनी कर दी जाए तो आयतन और कुल पृष्ठ क्षेत्रफल कितने-कितने गुना हो जाएँगे, कारण के साथ निकालिए और बताइए कि दोनों के गुना अलग-अलग क्यों आते हैं।`,
           textEn: `Cube side ${a} cm. Volume, surface area, doubling effect.`,
@@ -550,7 +587,7 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
     graph: [
       (r) => { const vals = [ri(r, 3, 8), ri(r, 5, 11), ri(r, 4, 9), ri(r, 6, 12)];
         const mean = round2(vals.reduce((x, y) => x + y, 0) / 4);
-        return { topicId, answer: String(mean),
+        return { topicId, answer: `${mean}, सबसे ज़्यादा ${Math.max(...vals)}`,
           figure: { kind: "bar-graph", labels: ["सोम", "मंगल", "बुध", "गुरु"], values: vals },
           textHi: `आकृति के दंड ग्राफ़ में चार दिनों की बिक्री दिखाई गई है — ${vals.join(", ")}। चारों दिनों की औसत बिक्री निकालिए और बताइए कि सबसे ज़्यादा बिक्री किस दिन हुई।`,
           textEn: `Bar graph values ${vals.join(", ")}. Mean and maximum.`,
@@ -559,7 +596,7 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
     data: [
       (r) => { const vals = [ri(r, 8, 15), ri(r, 10, 18), ri(r, 12, 20), ri(r, 14, 22)];
         const mean = round2(vals.reduce((x, y) => x + y, 0) / 4);
-        return { topicId, answer: String(mean),
+        return { topicId, answer: `${mean}, औसत से ऊपर: ${vals.filter((v) => v > mean).join(", ") || "कोई नहीं"}`,
           figure: { kind: "bar-graph", labels: ["A", "B", "C", "D"], values: vals },
           textHi: `आकृति के दंड ग्राफ़ में चार विद्यार्थियों के अंक दिखाए गए हैं — ${vals.join(", ")}। चारों का औसत अंक निकालिए। औसत से ऊपर अंक किस-किस के हैं, यह भी निकालिए।`,
           textEn: `Bar graph marks ${vals.join(", ")}. Mean.`,
@@ -567,7 +604,7 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
     ],
     symmetry: [
       (r) => { const s = ri(r, 6, 14) * m;
-        return { topicId, answer: "4",
+        return { topicId, answer: `4, परिमाप ${4 * s} सेमी`,
           figure: { kind: "square", labels: ["A", "B", "C", "D", `${s} सेमी`, ""] },
           textHi: `आकृति में ${s} सेमी भुजा वाला वर्ग दिखाया गया है। वर्ग में कुल कितनी सममिति रेखाएँ होती हैं? वे कहाँ-कहाँ से जाती हैं, शब्दों में बताइए और वर्ग का परिमाप भी निकालिए।`,
           textEn: `Square side ${s} cm. Lines of symmetry and perimeter.`,
@@ -587,18 +624,18 @@ export function skillMixTemplates(skill: string, topicId: string, cls: number,
   }
   const lengthy: Record<string, MixTemplate[]> = {
     frac: [(r) => { const den = pick(r, [4, 5, 8]), num = ri(r, 1, den - 1), whole = den * ri(r, 6, 15) * m;
-      return { topicId, answer: `${whole * num / den} रुपये`,
+      return { topicId, answer: `खर्च ${whole * num / den} रुपये, बचत ${whole - whole * num / den} रुपये`,
         textHi: `${pick(r, NAMES)} के पास ${whole} रुपये थे। उसने अपने रुपयों का ${num}/${den} भाग किताबों पर खर्च किया और बचे हुए रुपये बचत में रख दिए। किताबों पर कितने रुपये खर्च हुए और बचत में कितने रुपये गए, दोनों निकालिए। पहले एक भाग निकालकर फिर ${num} भाग लेने का तरीका भी निकालिए।`,
         textEn: `Rs ${whole}, spent ${num}/${den} on books. Spent and saved?`,
         solutionHi: `खर्च = ${whole * num / den} रुपये, बचत = ${whole - whole * num / den} रुपये।` }; }],
     percent: [(r) => { const price = pick(r, [400, 500, 800, 1000]) * m, off = pick(r, [10, 20, 25]);
-      return { topicId, answer: `₹${price - price * off / 100}`,
+      return { topicId, answer: `₹${price - price * off / 100}, छूट ₹${price * off / 100}`,
         textHi: `एक दुकान पर ₹${price} की जैकेट पर ${off}% की छूट मिल रही है। छूट के बाद जैकेट कितने रुपये में मिलेगी? छूट की रकम अलग से निकालकर दिखाइए और बताइए कि प्रतिशत का मतलब हर 100 पर कितना होता है।`,
         textEn: `Jacket ₹${price} with ${off}% discount. Final price?`,
         solutionHi: `छूट = ₹${price * off / 100}, दाम = ₹${price - price * off / 100}।` }; }],
     interest: [(r) => { const p = pick(r, [2000, 5000, 10000]) * m, rate = pick(r, [5, 8, 10]), yrs = ri(r, 2, 4);
       const si = p * rate * yrs / 100;
-      return { topicId, answer: `₹${p + si}`,
+      return { topicId, answer: `₹${p + si}, ब्याज ₹${si}`,
         textHi: `${pick(r, NAMES)} ने बैंक में ₹${p} जमा किए, जिस पर ${rate}% वार्षिक साधारण ब्याज मिलता है। ${yrs} साल बाद उसे कुल कितनी रकम मिलेगी? ब्याज अलग से निकालकर दिखाइए और बताइए कि साधारण ब्याज में हर साल ब्याज एक जैसा क्यों रहता है।`,
         textEn: `₹${p} at ${rate}% simple interest for ${yrs} years. Total?`,
         solutionHi: `ब्याज = ₹${si}, कुल = ₹${p + si}।` }; }],

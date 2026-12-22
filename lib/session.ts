@@ -84,9 +84,9 @@ interface TeachingSub { id: string; name: string; status: string }
 interface TeachingTopic { id: string; name: string; status: string; subs: TeachingSub[] }
 
 /** Teaching reset: saari class ke chapter/sub-topic ke naam bache
- *  rahenge, sirf status saaf — sub-topic Not Started, chapter ka koi
- *  status nahi (na Ongoing na Completed) jab tak teacher khud na chune.
- *  Chapter ke option hamesha sirf do: Ongoing / Completed. */
+ *  rahenge, sirf status saaf — chapter aur sub-topic dono Not Started
+ *  jab tak teacher khud na chune. Chapter ke option teen hain:
+ *  Not Started / Ongoing / Completed (Batch 1, sub-topic jaisa). */
 export function resetTeachingStatuses<T extends Record<string, TeachingTopic[]>>(byClass: T): T {
   const out: Record<string, TeachingTopic[]> = {};
   for (const [cls, topics] of Object.entries(byClass ?? {})) {

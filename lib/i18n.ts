@@ -1,7 +1,9 @@
 // English default; WhatsApp Hindi (Roman Hindi) toggle. UI only — DPP questions stay Hindi-medium.
 export type Lang = "en" | "wa";
 export const STR = {
-  title: { en: "DPP Generator — Class 10 Maths", wa: "DPP Generator — Class 10 Maths" },
+  // Asli heading page par chuni hui class ke naam se banti hai
+  // (Class 9 chuno to upar Class 10 kabhi na dikhe — Batch 1).
+  title: { en: "DPP Generator — Class 3–10 Maths", wa: "DPP Generator — Class 3–10 Maths" },
   subtitle: { en: "Study Point, Akbarnagar · Bihar Board + NCERT", wa: "Study Point, Akbarnagar · Bihar Board + NCERT" },
   teacher: { en: "Teacher", wa: "Teacher" }, student: { en: "Student", wa: "Student" },
   progress: { en: "Teaching Progress", wa: "Padhai ki Progress" },

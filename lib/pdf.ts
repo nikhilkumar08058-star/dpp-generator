@@ -11,6 +11,7 @@ import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 import { mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
 import { figureImg } from "./figure";
+import { stripFigureAnswer } from "./questionQuality";
 import { englishOptions, englishOptionText, hasUsableEnglishText } from "./mcqOptions";
 export { mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
@@ -224,6 +225,10 @@ export function answerKeyHeading(title: string, opts: PaperOptions = {}): string
     opts.paperNumber ? `${isTest ? "Test" : "DPP"} No. ${opts.paperNumber}` : "",
     !isTest && chapter ? `${chapter} DPP ${chapterDppNumber(opts)}` : "",
     paperClassName(opts),
+    // Answer Key me session aur kul marks bhi (Batch 2, Problem 17):
+    // teacher ko ek nazar me pata chale kaun se session/paper ki key hai.
+    opts.sessionName?.trim() ? `Session: ${opts.sessionName.trim()}` : "",
+    isTest && opts.testMarks ? `Maximum Marks: ${opts.testMarks}` : "",
     formatPaperDate(opts.paperDate) ? `Date: ${formatPaperDate(opts.paperDate)}` : "",
   ].filter(Boolean);
   return parts.join(" · ");
@@ -260,7 +265,7 @@ function estimateAnswerKeyHeight(questions: Question[], layout: AnswerKeyLayout)
     for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
       if (i >= questions.length) break;
-      const len = `${i + 1}. ${answerText(questions[i])}`.length;
+      const len = `${i + 1}. ${answerText(questions[i])}${questions[i].marks ? ` [${questions[i].marks} marks]` : ""}`.length;
       const lines = Math.max(1, Math.ceil(len / charsPerLine));
       h += lines * layout.font * 1.35 + layout.gap;
     }
@@ -293,7 +298,9 @@ function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout, en = 
     for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
       if (i >= questions.length) break;
-      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${mathHtml(answerText(questions[i], en))}</div>`);
+      const mk = questions[i].marks
+        ? ` <span style="white-space:nowrap;">[${questions[i].marks} ${questions[i].marks === 1 ? "mark" : "marks"}]</span>` : "";
+      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${mathHtml(answerText(questions[i], en))}${mk}</div>`);
     }
     cols.push(`<div style="flex:1;min-width:0;">${items.join("")}</div>`);
   }
@@ -387,7 +394,9 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // number + uske bagal me jawab. Na sawal, na hal, na kuch aur.
   if (answerKey) {
     const ans = mathHtml(answerText(q, opts.language === "en"));
-    return `<div style="margin-bottom:10px;"><strong>${i + 1}.</strong> ${ans}</div>`;
+    const mk = opts.paperType === "test" && q.marks
+      ? ` <span style="white-space:nowrap;font-weight:700;">[${q.marks} ${q.marks === 1 ? "mark" : "marks"}]</span>` : "";
+    return `<div style="margin-bottom:10px;"><strong>${i + 1}.</strong> ${ans}${mk}</div>`;
   }
   const hi = opts.language !== "en";
   // English paper (sab classes, History purana DPP bhi): Hindi option
@@ -406,7 +415,11 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // Figure image ke roop me (inline SVG nahi): html2canvas inline
   // SVG khaali chhod deta tha, PDF me aakriti gayab ho jati thi
   // (Manish 21 Dec photo). Preview jaisa hi figure chhapega.
-  const fig = q.figure ? figureImg(q.figure) : "";
+  // Figure par jawab na chhape aur English paper me Hindi naap na
+  // aaye (Batch 2, Problem 5/6) — purana bank record ho tab bhi.
+  const safeQ = stripFigureAnswer(q);
+  const fig = safeQ.figure
+    ? figureImg(safeQ.figure, opts.language === "en" ? "en" : "hi") : "";
   return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(q.textHi)) : hasUsableEnglishText(q.textEn) ? cleanQuestionText(q.textEn) : "Question is being translated into English…")}</div>${marksTag}</div>${fig}${options}${key}</div>`;
 }
 
@@ -591,7 +604,12 @@ async function buildOnce(args: {
     args = { ...args, questionGap: chosen.layout.gap, headerScale: chosen.layout.headerScale };
     stage.removeChild(measure);
 
-    const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    // compress:true PAKKA (Batch 1, Problem 41): bina iske jsPDF har
+    // page ki PNG tasveer ka raw data bhar deta tha — 4 page ka DPP
+    // 26 MB, Answer Key 6.5 MB, Test 32 MB (phone/WhatsApp par fail).
+    // Compress ke saath wahi PNG, wahi print quality, wahi Devanagari
+    // — sirf file halki (naapa hua: 26.1 MB -> 0.43 MB, key 6.5 -> 0.04).
+    const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
     let pdfPage = 0;
     for (let p = 0; p < pages.length; p++) {
       const page = document.createElement("div");
@@ -732,5 +750,14 @@ export async function downloadDppPdf(args: {
   return result;
 }
 
-export const dppPdfFilename = (title: string, answerKey = false, paperType: "dpp" | "test" = "dpp") =>
-  `${paperType === "test" ? (answerKey ? "Test-Paper-Answer-Key" : "Test-Paper") : answerKey ? "DPP-Answer-Key" : "DPP"}-${title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "Maths"}.pdf`;
+// File naam me level kabhi nahi (Batch 4, Problem 39): title me
+// "(Basic)" / "(Teacher % plan)" jaisa hissa ho to file naam se hata
+// do — level andar ki baat hai, students tak jaane wale naam me nahi.
+const LEVEL_IN_TITLE = /\((?:[^)]*\b(?:basic|medium|moderate|advance|advanced|mixed|olympiad|teacher\s*%\s*plan)\b[^)]*)\)/gi;
+export const dppPdfFilename = (title: string, answerKey = false, paperType: "dpp" | "test" = "dpp") => {
+  const clean = title.replace(LEVEL_IN_TITLE, " ")
+    .replace(/\b(?:basic|medium|moderate|advance|advanced|mixed|olympiad(?:\/iit)?)\b/gi, " ");
+  const slug = clean.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-") || "Maths";
+  return `${paperType === "test" ? (answerKey ? "Test-Paper-Answer-Key" : "Test-Paper") : answerKey ? "DPP-Answer-Key" : "DPP"}-${slug}.pdf`;
+};

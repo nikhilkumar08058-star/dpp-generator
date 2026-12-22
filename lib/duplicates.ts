@@ -133,12 +133,26 @@ function tokenVector(text: string): Map<string, number> {
   tokenCache.set(text, m);
   return m;
 }
+const normCache = new Map<string, number>();
+function vectorNorm(text: string, v: Map<string, number>): number {
+  const hit = normCache.get(text);
+  if (hit !== undefined) return hit;
+  let n = 0;
+  v.forEach((x) => { n += x * x; });
+  const norm = Math.sqrt(n);
+  if (normCache.size > 10000) normCache.clear();
+  normCache.set(text, norm);
+  return norm;
+}
 export function semanticSimilarity(a: string, b: string): number {
   const va = tokenVector(a), vb = tokenVector(b);
-  let dot = 0, na = 0, nb = 0;
-  va.forEach((v, k) => { na += v * v; dot += v * (vb.get(k) ?? 0); });
-  vb.forEach((v) => { nb += v * v; });
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+  const na = vectorNorm(a, va), nb = vectorNorm(b, vb);
+  if (!na || !nb) return 0;
+  // Chhote vector par ghumo — bada bank ho tab bhi jaanch tez rahe.
+  const [small, big] = va.size <= vb.size ? [va, vb] : [vb, va];
+  let dot = 0;
+  small.forEach((v, k) => { dot += v * (big.get(k) ?? 0); });
+  return dot / (na * nb);
 }
 /**
  * Ek hi DPP ke andar near-duplicate jaanch (Manish pakka niyam 21 Dec):
@@ -187,8 +201,14 @@ export function coreShape(text: string): string {
   }
   return patternShape(t);
 }
+const conceptCache = new Map<string, string>();
 export function conceptKey(text: string): string {
-  return fingerprint(coreShape(text));
+  const hit = conceptCache.get(text);
+  if (hit) return hit;
+  const key = fingerprint(coreShape(text));
+  if (conceptCache.size > 10000) conceptCache.clear();
+  conceptCache.set(text, key);
+  return key;
 }
 /** Soch ka angle: kaun-sa wrapper/soch laga hai, warna seedha sawal. */
 export function angleOf(text: string): string {
@@ -213,7 +233,26 @@ export function hasNearDuplicate(
   text: string,
   others: { textHi: string }[],
 ): boolean {
-  for (const q of others) if (isNearDuplicate(text, q.textHi)) return true;
+  // Kharab bank record (textHi gayab) poori jaanch na roke (Batch 2).
+  const clean = others.filter((q) => q && typeof q.textHi === "string" && q.textHi);
+  if (!text || !clean.length) return false;
+  const pk = patternKey(text);
+  const ck = conceptAngleKey(text);
+  for (const q of clean) {
+    if (patternKey(q.textHi) === pk) return true;
+    if (conceptAngleKey(q.textHi) === ck) return true;
+  }
+  for (const q of clean) {
+    // Lambai bahut alag ho to shape-milan 0.92 tak ja hi nahi sakta —
+    // mehengi semantic jaanch chhod do (generation tez, Batch 2).
+    const la = patternShape(text).length, lb = patternShape(q.textHi).length;
+    if (Math.min(la, lb) / Math.max(la, lb) < 0.55) continue;
+    if (semanticSimilarity(patternShape(text), patternShape(q.textHi)) >= 0.92)
+      return true;
+    if (angleOf(text) === angleOf(q.textHi)
+      && semanticSimilarity(coreShape(text), coreShape(q.textHi)) >= 0.94)
+      return true;
+  }
   return false;
 }
 export interface DuplicateVerdict { level: "none" | "exact" | "structural" | "semantic" | "borderline"; matchId?: string; score: number }

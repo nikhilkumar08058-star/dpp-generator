@@ -3,21 +3,22 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { chooseGroups } from "@/lib/teachingOrder";
 import { MAX_PHOTOS, mergePhotoBatch, type PhotoItem } from "@/lib/photoBatch";
+import { safeSetItem } from "@/lib/store";
 
 // Teaching section (Manish order 20 Dec 2026):
 // Teacher apna Topic/Sub-topic khud add karega — jab chahe, jitni baar chahe,
 // chapter-by-chapter (Real Numbers shuru to woh add, Polynomial par gaya to woh).
-// Topic status: Ongoing / Completed (2) — option hamesha yahi do.
-// Session reset ke baad chapter ka koi status nahi hota (andar
-// "not_started", badge par Not Started dikhta hai) jab tak teacher
-// khud Ongoing/Completed na chune. Naam bache rehte hain.
+// Topic (chapter) status: Not Started / Ongoing / Completed (3) —
+// sub-topic jaisa hi (Batch 1 naya feature). Teacher chapter ko wapas
+// Not Started bhi kar sakta hai. Session reset ke baad chapter
+// Not Started rehta hai jab tak teacher khud na chune. Naam bache
+// rehte hain, purana data nahi toot-ta ("not_started" pehle se tha).
 // Sub-topic status: Not Started / Ongoing / Completed (3).
 // Roz ki class ki photo yahi se bheji jayegi — photo Talk Me wale raste se
 // Supabase bucket `feedback-images` + feedback table row bankar team tak
 // pahunchegi. Record is device ke browser (localStorage) me, class-wise alag.
 
-type TopicChoice = "ongoing" | "completed"; // chapter ke sirf do option
-type TopicStatus = TopicChoice | "not_started"; // reset ke baad ki haalat
+type TopicStatus = "not_started" | "ongoing" | "completed"; // chapter ke teen option
 type SubStatus = "not_started" | "ongoing" | "completed";
 interface MySub { id: string; name: string; status: SubStatus }
 interface MyTopic { id: string; name: string; status: TopicStatus; subs: MySub[] }
@@ -26,14 +27,12 @@ type ByClass = Record<string, MyTopic[]>;
 const KEY = "dpp-teaching-my-topics-v1";
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-const TOPIC_LABEL: Record<TopicChoice, { en: string; wa: string }> = {
+const TOPIC_LABEL: Record<TopicStatus, { en: string; wa: string }> = {
+  not_started: { en: "Not Started", wa: "Not Started (shuru nahi)" },
   ongoing: { en: "Ongoing", wa: "Ongoing (chal raha hai)" },
   completed: { en: "Completed", wa: "Completed (padha diya)" },
 };
-const TOPIC_BADGE: Record<TopicStatus, { en: string; wa: string }> = {
-  not_started: { en: "Not Started", wa: "Not Started (shuru nahi)" },
-  ...TOPIC_LABEL,
-};
+const TOPIC_BADGE = TOPIC_LABEL;
 const SUB_LABEL: Record<SubStatus, { en: string; wa: string }> = {
   not_started: { en: "Not Started", wa: "Not Started (shuru nahi)" },
   ongoing: { en: "Ongoing", wa: "Ongoing (chal raha hai)" },
@@ -79,22 +78,32 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
   // user ko dikhane wali saaf line milegi. DPP is par kabhi atke nahi.
   onPhotoHybrid?: (p: { chapterName: string; subTopicName: string;
     subTopicNames: string[];
-    note: string; dataUrl: string; photoPath: string }) => Promise<string>;
+    note: string; dataUrl: string; photoPath: string },
+    onProgress?: (line: string) => void) => Promise<string>;
   // PDF hybrid: poora chapter PDF ek baar me, page batch me AI padhega.
   onPdfHybrid?: (p: { chapterName: string; subTopicName: string;
     subTopicNames: string[];
     note: string; pageDataUrls: string[]; pdfName: string;
     pageCount: number; truncated: boolean; firstPagePath: string;
-    kind?: "pdf" | "photos" }) => Promise<string>;
+    kind?: "pdf" | "photos" },
+    onProgress?: (line: string) => void) => Promise<string>;
 }) {
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
   const clsLabel = className?.trim() || `Class ${cls}`;
   const [byClass, setByClass] = useState<ByClass>({});
   const [loaded, setLoaded] = useState(false);
   const [newTopic, setNewTopic] = useState("");
-  const [newTopicStatus, setNewTopicStatus] = useState<TopicChoice>("ongoing");
+  const [newTopicStatus, setNewTopicStatus] = useState<TopicStatus>("ongoing");
   const [subDraft, setSubDraft] = useState<Record<string, { name: string; status: SubStatus }>>({});
   const [topicMsg, setTopicMsg] = useState("");
+  const [saveError, setSaveError] = useState("");
+  // Mitane par pakka poochho + undo (Batch 4, Problem 25): ek galat
+  // tap se chapter/sub-topic kabhi seedha nahi mitega.
+  type DeleteAsk =
+    | { kind: "topic"; topic: MyTopic; index: number }
+    | { kind: "sub"; topicId: string; topicName: string; sub: MySub; index: number };
+  const [deleteAsk, setDeleteAsk] = useState<DeleteAsk | null>(null);
+  const [undoDelete, setUndoDelete] = useState<DeleteAsk | null>(null);
   // Band-khula chapter (Manish 21 Dec): chapter simta rahe, click par
   // sub-topic khulein — 100+ sub-topic par bhi page chhota rahe.
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
@@ -158,8 +167,46 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    try { localStorage.setItem(KEY, JSON.stringify(byClass)); } catch { /* quota */ }
+    // Save fail ho to saaf batao (Batch 4, Problem 32) — chup-chaap
+    // "save ho gaya" wala bharosa kabhi nahi.
+    const ok = safeSetItem(localStorage, KEY, JSON.stringify(byClass));
+    setSaveError(ok ? "" : L(
+      "Chapter/sub-topic could not be saved on this device (storage may be full). Download data backup from the top, free some space, then try again.",
+      "Chapter/sub-topic is device par save nahi ho paya (jagah bhari ho sakti hai). Upar se Data download karke backup rakho, kuch jagah khaali karo, phir try karo."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [byClass, loaded]);
+
+  // Aadha likha naam refresh/back par na khoye (Batch 4, Problem 23):
+  // draft is tab ke session me rakho, class-wise alag.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(`dpp-teaching-draft-${cls}`);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (typeof d?.newTopic === "string") setNewTopic(d.newTopic);
+        if (d?.subDraft && typeof d.subDraft === "object") setSubDraft(d.subDraft);
+      }
+    } catch { /* draft na mile to khaali */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cls]);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(`dpp-teaching-draft-${cls}`,
+        JSON.stringify({ newTopic, subDraft }));
+    } catch { /* ignore */ }
+  }, [cls, newTopic, subDraft]);
+
+  // Photo/PDF chuna ho par bheja na ho, ya naam aadha likha ho —
+  // page band/refresh par browser poochhe (Problem 23).
+  const hasUnsentWork = Boolean(photo || pdf || newTopic.trim()
+    || photoNote.trim()
+    || Object.values(subDraft).some((d) => d?.name?.trim()));
+  useEffect(() => {
+    if (!hasUnsentWork) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsentWork]);
 
   // Class badle to pichli class ke liye chuni photo/PDF yahi hata do —
   // warna woh galti se dusri class ke bank me jud sakti hai.
@@ -212,6 +259,37 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
     setTopicMsg("");
     patchTopic(topicId, (t) => ({ ...t, subs: [...t.subs, { id: uid(), name, status: draft.status }] }));
     setSubDraft((d) => ({ ...d, [topicId]: { name: "", status: "not_started" } }));
+  };
+
+  const confirmDelete = () => {
+    if (!deleteAsk) return;
+    if (deleteAsk.kind === "topic") {
+      setMine(mine.filter((x) => x.id !== deleteAsk.topic.id));
+    } else {
+      patchTopic(deleteAsk.topicId, (x) => ({
+        ...x, subs: x.subs.filter((y) => y.id !== deleteAsk.sub.id) }));
+    }
+    setUndoDelete(deleteAsk);
+    setDeleteAsk(null);
+  };
+  const undoLastDelete = () => {
+    if (!undoDelete) return;
+    if (undoDelete.kind === "topic") {
+      if (!mine.some((x) => x.id === undoDelete.topic.id)) {
+        const next = [...mine];
+        next.splice(Math.min(undoDelete.index, next.length), 0, undoDelete.topic);
+        setMine(next);
+      }
+    } else {
+      patchTopic(undoDelete.topicId, (x) => {
+        if (x.subs.some((y) => y.id === undoDelete.sub.id)) return x;
+        const subs = [...x.subs];
+        subs.splice(Math.min(undoDelete.index, subs.length), 0, undoDelete.sub);
+        return { ...x, subs };
+      });
+    }
+    setUndoDelete(null);
+    setTopicMsg(L("Back again — nothing was lost.", "Wapas aa gaya — kuch nahi khoya."));
   };
 
   // Multiple photo (Manish 21 Dec): gallery ek saath kai photo de to
@@ -307,7 +385,8 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
         onPhotoHybrid({ chapterName: (chapterName ?? "").trim(),
           subTopicName: rest.join(" — ").trim(),
           subTopicNames: subsOfChosen(sentFor), note: sentNote,
-          dataUrl: sentDataUrl, photoPath: sentPath })
+          dataUrl: sentDataUrl, photoPath: sentPath },
+          (line) => setPhotoMsg({ ok: true, text: line }))
           .then((line) => setPhotoMsg({ ok: true, text: line }))
           .catch(() => setPhotoMsg({ ok: true, text: L(
             "✓ Photo received and reached the team. DPP will keep coming from the bank.",
@@ -406,7 +485,8 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
           subTopicNames: subsOfChosen(sentFor), note: sentNote,
           pageDataUrls: sent.dataUrls, pdfName: sent.name,
           pageCount: sent.pageCount, truncated: sent.truncated,
-          firstPagePath: paths[0] ?? "", kind: sent.kind })
+          firstPagePath: paths[0] ?? "", kind: sent.kind },
+          (line) => setPhotoMsg({ ok: true, text: line }))
           .then((line) => setPhotoMsg({ ok: true, text: line }))
           .catch(() => setPhotoMsg({ ok: true, text: sent.kind === "photos" ? L(
             "✓ Photos received and reached the team. DPP will keep coming from the bank.",
@@ -577,8 +657,8 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
             onChange={(e) => setNewTopic(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") addTopic(); }} />
           <select className="input w-auto" value={newTopicStatus} aria-label={L("Topic status", "Topic ka status")}
-            onChange={(e) => setNewTopicStatus(e.target.value as TopicChoice)}>
-            {(Object.keys(TOPIC_LABEL) as TopicChoice[]).map((k) =>
+            onChange={(e) => setNewTopicStatus(e.target.value as TopicStatus)}>
+            {(Object.keys(TOPIC_LABEL) as TopicStatus[]).map((k) =>
               <option key={k} value={k}>{TOPIC_LABEL[k][lang]}</option>)}
           </select>
           <button type="button" className="btn-primary px-5 font-black" onClick={addTopic}>
@@ -587,6 +667,27 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
         {topicMsg && (
           <p role="alert" className="rounded-2xl border-2 border-amber-500 bg-amber-50 p-3 font-bold text-amber-900">
             {topicMsg}</p>
+        )}
+        {saveError && (
+          <p role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 p-3 font-bold text-red-800">
+            ⚠ {saveError}</p>
+        )}
+        {undoDelete && (
+          <div role="status" className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-amber-500 bg-amber-50 p-3">
+            <span className="min-w-0 flex-1 font-bold text-amber-900">
+              {undoDelete.kind === "topic"
+                ? L(`"${undoDelete.topic.name}" chapter removed (with its ${undoDelete.topic.subs.length} sub-topics).`,
+                    `"${undoDelete.topic.name}" chapter hata diya (uske ${undoDelete.topic.subs.length} sub-topic ke saath).`)
+                : L(`"${undoDelete.sub.name}" sub-topic removed from "${undoDelete.topicName}".`,
+                    `"${undoDelete.sub.name}" sub-topic "${undoDelete.topicName}" se hata diya.`)}
+            </span>
+            <button type="button" className="btn-primary px-4 py-2 font-black"
+              onClick={undoLastDelete}>
+              ↩ {L("Undo — bring it back", "Undo — wapas lao")}</button>
+            <button type="button" className="btn-ghost px-3 py-2 font-bold"
+              onClick={() => setUndoDelete(null)}>
+              {L("OK", "Theek hai")}</button>
+          </div>
         )}
 
         {mine.length === 0 && (
@@ -612,18 +713,32 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
               </div>
               {open && (<>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                {/* Chapter ke sirf do option: Ongoing / Completed.
-                    Reset ke baad dono band (Not Started) jab tak teacher na chune. */}
-                {(Object.keys(TOPIC_LABEL) as TopicChoice[]).map((k) => (
+                {/* Chapter ke teen option: Not Started / Ongoing /
+                    Completed — sub-topic jaisa (Batch 1). */}
+                {(Object.keys(TOPIC_LABEL) as TopicStatus[]).map((k) => (
                   <button key={k} type="button" aria-pressed={t.status === k}
                     className={t.status === k ? "btn-primary px-3 py-2 text-sm font-black" : "btn-ghost px-3 py-2 text-sm font-black"}
                     onClick={() => patchTopic(t.id, (x) => ({ ...x, status: k }))}>
                     {TOPIC_LABEL[k][lang]}</button>
                 ))}
                 <button type="button" className="btn-ghost px-3 py-2 text-sm"
-                  onClick={() => setMine(mine.filter((x) => x.id !== t.id))}>
+                  onClick={() => setDeleteAsk({ kind: "topic", topic: t,
+                    index: mine.findIndex((x) => x.id === t.id) })}>
                   {L("Remove", "Hatao")}</button>
               </div>
+              {deleteAsk?.kind === "topic" && deleteAsk.topic.id === t.id && (
+                <div role="alertdialog" className="mt-2 rounded-2xl border-2 border-red-500 bg-red-50 p-3">
+                  <p className="font-black text-red-800">{L(
+                    `Remove chapter "${t.name}"? Its ${t.subs.length} sub-topics will also go. Bank questions and old DPPs will stay safe.`,
+                    `Chapter "${t.name}" hata dein? Uske ${t.subs.length} sub-topic bhi jayenge. Bank ke sawal aur purane DPP surakshit rahenge.`)}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" className="rounded-xl bg-red-700 px-4 py-2 font-black text-white"
+                      onClick={confirmDelete}>{L("Yes, remove it", "Haan, hata do")}</button>
+                    <button type="button" className="btn-ghost px-4 py-2 font-black"
+                      onClick={() => setDeleteAsk(null)}>{L("No, keep it", "Nahi, rehne do")}</button>
+                  </div>
+                </div>
+              )}
 
               <p className="mt-3 font-semibold text-brand">
                 {L(`Sub-topics of this topic (${t.subs.length})`,
@@ -646,8 +761,23 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
                         <option key={k} value={k}>{SUB_LABEL[k][lang]}</option>)}
                     </select>
                     <button type="button" className="btn-ghost px-3 py-2 text-sm"
-                      onClick={() => patchTopic(t.id, (x) => ({ ...x, subs: x.subs.filter((y) => y.id !== s.id) }))}>
+                      onClick={() => setDeleteAsk({ kind: "sub", topicId: t.id,
+                        topicName: t.name, sub: s,
+                        index: t.subs.findIndex((y) => y.id === s.id) })}>
                       {L("Remove", "Hatao")}</button>
+                    {deleteAsk?.kind === "sub" && deleteAsk.sub.id === s.id && (
+                      <div role="alertdialog" className="w-full rounded-2xl border-2 border-red-500 bg-red-50 p-3">
+                        <p className="font-black text-red-800">{L(
+                          `Remove sub-topic "${s.name}" from "${t.name}"? Bank questions and old DPPs will stay safe.`,
+                          `Sub-topic "${s.name}" ko "${t.name}" se hata dein? Bank ke sawal aur purane DPP surakshit rahenge.`)}</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button type="button" className="rounded-xl bg-red-700 px-4 py-2 font-black text-white"
+                            onClick={confirmDelete}>{L("Yes, remove it", "Haan, hata do")}</button>
+                          <button type="button" className="btn-ghost px-4 py-2 font-black"
+                            onClick={() => setDeleteAsk(null)}>{L("No, keep it", "Nahi, rehne do")}</button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

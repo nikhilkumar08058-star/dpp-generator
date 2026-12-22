@@ -1,5 +1,5 @@
 import type { Difficulty, DppConfig, Question } from "./types";
-import { CHAPTERS, DPP_CHAPTERS, chapterById } from "./syllabus";
+import { CHAPTERS, chapterById } from "./syllabus";
 import { conceptKey, fingerprint, hasNearDuplicate, patternKey, stripFaltu, structuralKey } from "./duplicates";
 import { validateQuestion } from "./validation";
 import { THINKING_EXTRA_A } from "./thinking-extra-a";
@@ -16,6 +16,9 @@ import { CLASS10_MIX } from "./mixTemplates";
 import { isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
 import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText, englishFixApplies } from "./mcqOptions";
+import { questionQualityProblem, stripFigureAnswer } from "./questionQuality";
+import { assignTestMarks } from "./marks";
+import { baseClassOfCustomName } from "./customClasses";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -1717,6 +1720,8 @@ TEMPLATES["enrichment"] = [
 export interface GenerateResult {
   questions: Question[]; // validated: approved or quarantined (status tells which)
   insufficient: boolean; message: string;
+  // Galat/khaali chapter jaisi pakki galti: DPP bane hi nahi, wajah saaf.
+  error?: string;
   quality: { approved: number; uniquePatterns: number; patternRepeats: number;
     duplicatePatternRatio: number; templateBankSize: number; templatesUsed: number;
     directionsUsed: number; adjacentSameDirection: number; directionCounts: Record<string, number> };
@@ -1730,7 +1735,12 @@ export function generateQuestions(args: {
   // nahi aayega — ek pattern ek DPP me ek hi baar (Manish 21 Dec).
   sameDppQuestions?: { textHi: string; figure?: FigureSpec }[];
 }): GenerateResult {
-  const bank = Array.isArray(args.bank) ? args.bank : [];
+  // Kharab bank record se poora Generate na ruke (Batch 2, Problem
+  // 20): jis record me textHi/answer hi na ho use chhod do, baaki
+  // sawal aaram se banein.
+  const bank = (Array.isArray(args.bank) ? args.bank : []).filter((q) =>
+    q && typeof q.textHi === "string" && q.textHi.trim()
+    && typeof q.answer === "string");
   const r = rng(args.seed ?? Date.now() % 2147483647);
   // Sanitize config: a typed count of 0 / blank / 1000 or a broken
   // distribution must never crash or hang generation (free-hand UI).
@@ -1755,19 +1765,47 @@ export function generateQuestions(args: {
       ? Number(args.config?.classNo) : undefined,
     paperType: args.config?.paperType === "test" ? "test" : "dpp",
     layer: args.config?.layer === "enrichment" ? "enrichment" : "bihar_board",
+    className: typeof args.config?.className === "string"
+      ? args.config.className : undefined,
+    testSubjectiveMarks: args.config?.testSubjectiveMarks,
+    testMarks: args.config?.testMarks,
+    testMinutes: args.config?.testMinutes,
   };
-  // Invalid/empty chapter selection falls back to all DPP chapters instead
-  // of crashing on an undefined chapter.
-  let chapters = (Array.isArray(args.chapterIds) ? args.chapterIds : [])
+  // Galat/khaali chapter par dusre chapter ke sawal BAND (Batch 1,
+  // Problem 1): chapter na mile to DPP bane hi nahi, saaf galti dikhe.
+  // Pehle khaali/galat chapter par saare DPP chapter utha liye jate the
+  // aur teacher ko dusre chapter ke sawal mil jate the.
+  const emptyResult = (error: string): GenerateResult => ({
+    questions: [], insufficient: true, message: error, error,
+    quality: { approved: 0, uniquePatterns: 0, patternRepeats: 0,
+      duplicatePatternRatio: 0, templateBankSize: 0, templatesUsed: 0,
+      directionsUsed: 0, adjacentSameDirection: 0, directionCounts: {} },
+  });
+  const askedChapterIds = (Array.isArray(args.chapterIds) ? args.chapterIds : [])
+    .filter((id) => typeof id === "string" && id.trim());
+  if (!askedChapterIds.length)
+    return emptyResult("No chapter was chosen — DPP was not made. Choose the chapter first, then Generate.");
+  const chapters = askedChapterIds
     .map(chapterById).filter(Boolean) as NonNullable<ReturnType<typeof chapterById>>[];
-  if (!chapters.length) chapters = DPP_CHAPTERS;
-  // Stale/foreign topic guard ("other topic" confusion): a topic id left over
-  // from another chapter must never silently starve generation to zero.
-  // Keep only topics that belong to the selected chapters; if none remain,
-  // fall back to the whole chapter instead of failing.
-  const validTopicIds = (args.topicIds ?? []).filter((id) =>
-    chapters.some((c) => c.topics.some((t) => t.id === id)));
-  const topicIds = validTopicIds.length ? validTopicIds : undefined;
+  if (chapters.length !== askedChapterIds.length)
+    return emptyResult("This chapter was not found — DPP was not made, and no other chapter's questions were given. Check the chapter name in Teaching (write it like the book, e.g. Real Numbers), or send that chapter's photo/PDF first.");
+  // Class bandish pakki (Batch 2, Problem 13): MJ 05 = Class 5,
+  // MJ 07 = Class 7. Galat class ka chapter aaye to DPP nahi banega,
+  // dusri class ke sawal chup-chaap nahi diye jayenge.
+  const expectedClass = config.classNo !== undefined && config.classNo < 101
+    ? config.classNo
+    : baseClassOfCustomName(config.className);
+  if (expectedClass && chapters.some((c) =>
+    c.classNo !== undefined && c.classNo !== expectedClass))
+    return emptyResult(`This chapter is not a Class ${expectedClass} chapter — DPP was not made, and no other class's questions were given. Choose the right class first.`);
+  // Sub-topic bhi pakka: manga gaya sub-topic is chapter ka na ho to
+  // poore chapter/dusre sub-topic ke sawal chup-chaap nahi diye jayenge.
+  const askedTopicIds = (args.topicIds ?? [])
+    .filter((id) => typeof id === "string" && id.trim());
+  const topicIds = askedTopicIds.length ? askedTopicIds : undefined;
+  if (topicIds && topicIds.some((id) =>
+    !chapters.some((c) => c.topics.some((t) => t.id === id))))
+    return emptyResult("This sub-topic was not found in the chosen chapter — DPP was not made, and no other sub-topic's questions were given. Check the sub-topic name in Teaching, or send its photo/PDF first.");
   // Difficulty slots from distribution (percent -> counts, largest remainder)
   const slots: Difficulty[] = [];
   const remainders: { d: Difficulty; frac: number }[] = [];
@@ -1854,7 +1892,8 @@ export function generateQuestions(args: {
     const k = patternKey(q.textHi);
     bankPatternCounts.set(k, (bankPatternCounts.get(k) ?? 0) + 1);
   }
-  const sameDpp = args.sameDppQuestions ?? [];
+  const sameDpp = (args.sameDppQuestions ?? []).filter((q) =>
+    q && typeof q.textHi === "string" && q.textHi.trim());
   const sameDppPatternCounts = new Map<string, number>();
   for (const q of sameDpp) {
     const k = patternKey(q.textHi);
@@ -1882,7 +1921,30 @@ export function generateQuestions(args: {
     const fresh = tpls.filter((t) => !bankPatternCounts.has(templatePatternKey(t)));
     return fresh.length ? fresh : tpls;
   };
-  const slotList = slots.slice(0, count);
+  // Level hisaab ghuma kar (Batch 2, Problem 8/11): pehle saare
+  // Basic, phir Moderate... aise chalne se pattern khatm hote-hote
+  // Advance/Olympiad hisse khaali reh jate the. Ab har level ke slot
+  // poore DPP me barabar bikhre hain, hisaab teacher ke % ke barabar.
+  const slotCounts = new Map<Difficulty, number>();
+  for (const d of slots.slice(0, count))
+    slotCounts.set(d, (slotCounts.get(d) ?? 0) + 1);
+  const slotList: Difficulty[] = [];
+  const placedByLevel = new Map<Difficulty, number>();
+  while (slotList.length < count) {
+    let best: Difficulty = 3, bestDeficit = -Infinity;
+    for (const [d, total] of slotCounts) {
+      const placed = placedByLevel.get(d) ?? 0;
+      if (placed >= total) continue;
+      const deficit = (total / count) * (slotList.length + 1) - placed;
+      if (deficit > bestDeficit) { bestDeficit = deficit; best = d; }
+    }
+    slotList.push(best);
+    placedByLevel.set(best, (placedByLevel.get(best) ?? 0) + 1);
+  }
+  // MCQ slot bhi barabar bikhre — hisaab exact, aakhir me majboori nahi.
+  const mcqSlots = new Set<number>();
+  for (let i = 0; i < mcqTarget; i++)
+    mcqSlots.add(Math.floor(((i + 0.5) * count) / Math.max(1, mcqTarget)));
   // Mixing hisaab (Manish 21 Dec): har DPP me kuch figure based aur
   // kuch lengthy sawal pakke aayein, saare nahi. Bank/AI hisse se
   // pehle aa chuke hon (sameDpp) to utne kam chahiye.
@@ -1917,7 +1979,7 @@ export function generateQuestions(args: {
     // slot ke liye chhod kar dusra template lo.
     const slotDead = new Set<Template>();
     const slotFails = new Map<Template, number>();
-    while (!placed && slotAttempts < 2500 && usableChapters.length) {
+    while (!placed && slotAttempts < 900 && usableChapters.length) {
       attempts++; slotAttempts++;
       // Chapter jisme naya pattern bacha ho woh pehle. Sirf template
       // unused hona kaafi nahi: ek hi skill ki dusri copy (dusra
@@ -1937,7 +1999,7 @@ export function generateQuestions(args: {
       // Olympiad mostly thinking-angle (user complaint: digit-change only).
       const thinkShare = difficulty >= 5 ? 0.85 : difficulty === 4 ? 0.75
         : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.12;
-      const candidates = (pool: Template[]) => {
+      const candidates = (pool: Template[], levelBand = true) => {
         const aliveAll = pool.filter((t) => !slotDead.has(t));
         // Core seema poori ho chuke template pehle hi chhodo, taaki
         // slot unhi par koshish barbaad na kare. Saare core seema par
@@ -1949,12 +2011,27 @@ export function generateQuestions(args: {
         const fresh = alive.filter((t) => !usedTemplates.has(t) && isNewPattern(t));
         // Naya pattern bacha ho to wahi pehle; warna saare template
         // variant-angle ke liye reuse ke liye khule hain.
-        return fresh.length ? bankFresh(fresh) : alive;
+        const chosen = fresh.length ? bankFresh(fresh) : alive;
+        // Level ka asal farak (Batch 2, Problem 8): Basic me seedha
+        // chhota sawal, Advance/Olympiad me lamba/do-charan/soch wala
+        // sawal pehle. Pool chhota ho to bandish dheeli — DPP adhoora
+        // nahi rukega.
+        if (levelBand && chosen.length > 8) {
+          const sorted = [...chosen].sort((x, y) =>
+            templateLevelScore(x) - templateLevelScore(y));
+          const cut = Math.max(4, Math.floor(sorted.length * 0.6));
+          const band = difficulty <= 2 ? sorted.slice(0, cut)
+            : difficulty >= 4 ? sorted.slice(sorted.length - cut)
+            : sorted.slice(Math.floor(sorted.length * 0.2),
+                Math.floor(sorted.length * 0.2) + cut);
+          if (band.length >= 4) return band;
+        }
+        return chosen;
       };
       const { mix: mixPool } = pools.get(chapter.id)!;
       const freshThink = candidates(thinkPool);
       const freshBase = candidates(basePool);
-      const freshMix = candidates(mixPool);
+      const freshMix = candidates(mixPool, false);
       // Aakhiri slot bache hon aur figure/lengthy hisaab poora na ho
       // to mixing sawal pehle lo; beech me bhi halki sambhavna rakho
       // taaki figure/lengthy poore DPP me bikhre rahein, aakhir me
@@ -1966,10 +2043,10 @@ export function generateQuestions(args: {
       const mixLengthy = freshMix.filter((t) => templateIsLengthy(t));
       let tpl: Template;
       if (needFigure && mixFigure.length
-        && (slotsLeftNow <= (figureTarget - figureMade) + 2 || r() < 0.35))
+        && (slotsLeftNow <= (figureTarget - figureMade) * 2 + 4 || r() < 0.5))
         tpl = pick(r, mixFigure);
       else if (needLengthy && mixLengthy.length
-        && (slotsLeftNow <= (lengthyTarget - lengthyMade) + 2 || r() < 0.3))
+        && (slotsLeftNow <= (lengthyTarget - lengthyMade) * 2 + 4 || r() < 0.5))
         tpl = pick(r, mixLengthy);
       else if (freshThink.length && freshBase.length)
         tpl = pick(r, r() < thinkShare ? freshThink : freshBase);
@@ -1988,7 +2065,15 @@ export function generateQuestions(args: {
       let draft = tpl(r, difficulty);
       // Sawal saaf book jaisa: jagah/label/faltu hidayat generation par
       // hi hata do (Manish 21 Dec sawal 20), paper tak pahunche hi nahi.
-      draft = { ...draft, textHi: stripFaltu(draft.textHi) };
+      draft = stripFigureAnswer({ ...draft, textHi: stripFaltu(draft.textHi) });
+      // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit,
+      // do-hissa sawal me ek hisse ka jawab — DPP me kabhi nahi.
+      if (questionQualityProblem(draft)) {
+        const fails = (slotFails.get(tpl) ?? 0) + 1;
+        slotFails.set(tpl, fails);
+        if (fails >= 6) slotDead.add(tpl);
+        continue;
+      }
       // Variant-transform: pattern pehle aa chuka ho (is DPP me template
       // reuse, ya purane session bank me wahi pattern) to chhote sachche
       // badlav se alag karo — puchha gaya hissa, roop, unit, variable/naam.
@@ -2005,8 +2090,14 @@ export function generateQuestions(args: {
       // RD sub-topic par relabel: sawal usi sub-topic ke naam record ho.
       const mappedDraftTopic = chapter.topicMap?.[draft.topicId];
       if (mappedDraftTopic) draft = { ...draft, topicId: mappedDraftTopic };
-      else if (chapter.templateChapterId && !chapter.topics.some((t) => t.id === draft.topicId))
-        draft = { ...draft, topicId: topicIds?.[0] ?? chapter.topics[0].id };
+      else if (!chapter.topics.some((t) => t.id === draft.topicId)) {
+        // Sub-topic bandish (Batch 2): dusre sub-topic/chapter ke
+        // sawal ko chune hue sub-topic ka naam dekar kabhi nahi
+        // diya jayega (jaise Trigonometric Identities ke sawal
+        // Ratios chapter me). Aisa template is chapter ke liye band.
+        slotDead.add(tpl);
+        continue;
+      }
       if (topicIds?.length && !topicIds.includes(draft.topicId)) { continue; }
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
       if (!topic) { continue; }
@@ -2045,9 +2136,9 @@ export function generateQuestions(args: {
       // Seedha (direct) book-jaisa sawal aam hai — us par direction
       // seema nahi, warna saaf sawal wala DPP beech me ruk jata hai.
       // Angle ki asal jaanch concept+angle par hai (duplicates.ts).
-      if (direction !== "direct" && direction === prevDirection && slotAttempts < 400) { continue; }
+      if (direction !== "direct" && direction === prevDirection && slotAttempts < 80) { continue; }
       const dirCap = Math.ceil((slotIdx + 1) / 4) + 1;
-      if (direction !== "direct" && (directionUse.get(direction) ?? 0) >= dirCap && slotAttempts < 400) { continue; }
+      if (direction !== "direct" && (directionUse.get(direction) ?? 0) >= dirCap && slotAttempts < 80) { continue; }
       // MCQ-ready answer: plain number, or number + short unit ("5 सेमी").
       const numMatch = draft.answer.trim().match(/^(-?\d+(?:\.\d+)?)\s*(\S{0,12})$/);
       const numericAnswer = Boolean(numMatch);
@@ -2061,7 +2152,8 @@ export function generateQuestions(args: {
       // wale vikalp, baaki par jawab se bane samajhdari wale vikalp
       // (lib/mcqOptions: na-mumkin vikalp kabhi nahi, sawal 37 wali galti).
       let isMcq = mcqMade < mcqTarget
-        && (forceMcq || r() < mcqStillNeeded / Math.max(1, slotsLeft));
+        && (forceMcq || mcqSlots.has(slotIdx)
+          || r() < mcqStillNeeded / Math.max(1, slotsLeft));
       const mcqOptions = isMcq ? shuffle(r, [draft.answer,
         ...(numMatch ? makeNumericDistractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
           : makeAnswerDistractors(draft.answer))]) : undefined;
@@ -2096,6 +2188,9 @@ export function generateQuestions(args: {
       const noCoreChapter = !chapter.topics.some((t) => t.commonCore);
       const validation = validateQuestion(base, workingBank, {
         allowNonCommonCore: Boolean(args.allowNonCommonCore || explicitTopic || noCoreChapter),
+        // Pattern/near-duplicate jaanch upar ho chuki — poore bank ki
+        // dobara semantic jaanch generation dheema karti thi.
+        duplicateAlreadyChecked: true,
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
       if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; if (draft.figure) figureMade++; if (isLengthyText(draft.textHi)) lengthyMade++; placed = true; }
@@ -2104,7 +2199,7 @@ export function generateQuestions(args: {
         // warna fresh-template wala deadlock yahan bhi slot khaali rakhega.
         const fails = (slotFails.get(tpl) ?? 0) + 1;
         slotFails.set(tpl, fails);
-        if (fails >= 40) slotDead.add(tpl);
+        if (fails >= 15) slotDead.add(tpl);
         if (out.filter((x) => x.status === 'quarantined').length < 5 && attempts % 23 === 0) { out.push(q); } // few quarantined visible; do not pollute bank checks
       }
     }
@@ -2115,7 +2210,16 @@ export function generateQuestions(args: {
   const patternRepeats = approved - uniquePatterns;
   // Final DPP order: easy->hard bands ke andar direction rotation —
   // lagatar do sawal same direction ke nahi.
-  const orderedApproved = rotateDirections(approvedQs);
+  const rotatedApproved = rotateDirections(approvedQs);
+  // Test Paper marks vajan se (Batch 2, Problem 14): 5 marks wala
+  // lamba/mushkil, 2 marks wala chhota — jab plan ka hisaab is
+  // paper ke sawalo se poora mile tabhi (slice hisse me nahi).
+  const marksPlan = config.paperType === "test" ? config.testSubjectiveMarks : undefined;
+  const orderedApproved = marksPlan
+    && marksPlan.two + marksPlan.three + marksPlan.five
+      === rotatedApproved.filter((q) => q.type !== "mcq").length
+    ? assignTestMarks(rotatedApproved, marksPlan)
+    : rotatedApproved;
   const dStats = directionStats(orderedApproved);
   const quality = { approved, uniquePatterns, patternRepeats,
     duplicatePatternRatio: approved ? patternRepeats / approved : 0,
@@ -2168,5 +2272,22 @@ const templateLengthyCache = new Map<Template, boolean>();
 function templateIsLengthy(tpl: Template): boolean {
   let hit = templateLengthyCache.get(tpl);
   if (hit === undefined) { hit = isLengthyText(stripFaltu(tpl(rng(999), 3).textHi)); templateLengthyCache.set(tpl, hit); }
+  return hit;
+}
+
+// Template ka level-vajan: lambai, hal ke charan, figure, soch wala
+// angle. Basic me halka, Advance/Olympiad me bhaari sawal pehle.
+const templateScoreCache = new Map<Template, number>();
+function templateLevelScore(tpl: Template): number {
+  let hit = templateScoreCache.get(tpl);
+  if (hit === undefined) {
+    const d = tpl(rng(999), 4);
+    hit = d.textHi.length / 55
+      + d.solutionHi.split(/[।\n]/).filter((x) => x.trim()).length * 0.7
+      + (d.figure ? 1.5 : 0)
+      + (/गलती पकड़|कथन|क्यों|उल्टा|सिद्ध|अनुमान/.test(d.textHi) ? 2 : 0)
+      + Math.max(0, (d.textHi.match(/\?/g) ?? []).length - 1) * 1.2;
+    templateScoreCache.set(tpl, hit);
+  }
   return hit;
 }

@@ -46,6 +46,7 @@ const FIGURE_ALIASES: Record<string, FigureKind> = {
   gola: "sphere", "गोला": "sphere", samlamb: "trapezium", "समलंब": "trapezium",
 };
 
+export type FigureLang = "hi" | "en";
 export interface FigureSpec {
   kind: FigureKind;
   // Figure par likhne wale naam/naap, kind ke hisaab se kram me.
@@ -81,6 +82,37 @@ export function sanitizeFigure(raw: unknown): FigureSpec | undefined {
     ...(values?.length ? { values } : {}) };
 }
 
+// English paper me figure par Hindi naap kabhi nahi (Batch 2,
+// Problem 6): label ka English roop (सेमी -> cm, मीटर -> metres).
+// Anuvaad pakka na bane to sirf number/ikayi rakho, Hindi akshar nahi.
+const FIGURE_UNIT_EN: Record<string, string> = {
+  "सेमी": "cm", "सेंटीमीटर": "cm", "मीटर": "metres", "मी": "m",
+  "किमी": "km", "किलोमीटर": "km", "मिमी": "mm", "किग्रा": "kg",
+  "ग्राम": "grams", "लीटर": "litres", "वर्ग सेमी": "cm²", "घन सेमी": "cm³",
+  "वर्ग मीटर": "m²", "घन मीटर": "m³", "त्रिज्या": "radius",
+  "व्यास": "diameter", "ऊँचाई": "height", "लंबाई": "length",
+  "चौड़ाई": "width", "भुजा": "side", "कर्ण": "hypotenuse",
+  "आधार": "base", "कोण": "angle", "केंद्र": "centre",
+};
+export function localizeFigureLabel(label: string, lang: FigureLang): string {
+  if (lang !== "en" || !/[\u0900-\u097f]/.test(label)) return label;
+  let out = label;
+  for (const [hi, en] of Object.entries(FIGURE_UNIT_EN)
+    .sort((a, b) => b[0].length - a[0].length))
+    out = out.split(hi).join(en);
+  if (/[\u0900-\u097f]/.test(out)) {
+    // Bacha Hindi shabd hata do — number aur English ikayi hi rahe.
+    out = out.replace(/[\u0900-\u097f]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+  return out;
+}
+export function localizeFigure(
+  fig: FigureSpec | undefined, lang: FigureLang,
+): FigureSpec | undefined {
+  if (!fig || lang !== "en") return fig;
+  return { ...fig, labels: fig.labels?.map((l) => localizeFigureLabel(l, lang)) };
+}
+
 const S = `fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"`;
 const SD = `fill="none" stroke="#111" stroke-width="1.2" stroke-dasharray="4 3"`;
 const T = `font-size="12" fill="#111" font-family="'Noto Sans Devanagari','Nirmala UI',system-ui,sans-serif"`;
@@ -89,9 +121,9 @@ const txt = (x: number, y: number, s: string, anchor = "middle") =>
 const dot = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="2.2" fill="#111"/>`;
 
 /** Figure ka SVG (220x150 box). Ink kam, saaf rekha, naap label ke saath. */
-export function figureSvg(fig: FigureSpec | undefined): string {
+export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"): string {
   if (!fig) return "";
-  const L = fig.labels ?? [];
+  const L = (fig.labels ?? []).map((l) => localizeFigureLabel(l, lang));
   const V = fig.values ?? [];
   let body = "";
   switch (fig.kind) {
@@ -293,7 +325,7 @@ export function figureSvg(fig: FigureSpec | undefined): string {
         ${Array.from({ length: cm + 1 }, (_, i) =>
           `<line x1="${x0 + i * step}" y1="56" x2="${x0 + i * step}" y2="${i % 5 === 0 ? 74 : 66}" ${S}/>
            ${i % 5 === 0 || i === cm ? txt(x0 + i * step, 88, String(i)) : ""}`).join("")}
-        ${txt(110, 46, L[0] ?? "सेमी")}${txt(110, 122, L[1] ?? "")}`;
+        ${txt(110, 46, L[0] ?? (lang === "en" ? "cm" : "सेमी"))}${txt(110, 122, L[1] ?? "")}`;
       break;
     }
     case "set-square": {
@@ -335,7 +367,7 @@ export function figureSvg(fig: FigureSpec | undefined): string {
       break;
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150" width="220" height="150" role="img" aria-label="आकृति" style="display:block;margin:4px auto 2px;max-width:220px;height:auto;">${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150" width="220" height="150" role="img" aria-label="${lang === "en" ? "Figure" : "आकृति"}" style="display:block;margin:4px auto 2px;max-width:220px;height:auto;">${body}</svg>`;
 }
 
 /** PDF ke liye figure image ke roop me (Manish 21 Dec photo):
@@ -345,11 +377,11 @@ export function figureSvg(fig: FigureSpec | undefined): string {
  *  data-URI image bana kar do to canvas par pakka chhapega,
  *  preview jaisa hi dikhega. Naap pakka (220x150) taaki image
  *  load hone se pehle bhi page ki unchai sahi naapi jaye. */
-export function figureImg(fig: FigureSpec | undefined): string {
+export function figureImg(fig: FigureSpec | undefined, lang: FigureLang = "hi"): string {
   if (!fig) return "";
-  const svg = figureSvg(fig).replace(/ style="[^"]*"/, "");
+  const svg = figureSvg(fig, lang).replace(/ style="[^"]*"/, "");
   const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  return `<img src="${src}" width="220" height="150" alt="आकृति" style="display:block;margin:4px auto 2px;width:220px;height:150px;max-width:220px;" />`;
+  return `<img src="${src}" width="220" height="150" alt="${lang === "en" ? "Figure" : "आकृति"}" style="display:block;margin:4px auto 2px;width:220px;height:150px;max-width:220px;" />`;
 }
 
 /** Sawal lengthy hai kya — example/case type lamba sawal (4-6 line). */

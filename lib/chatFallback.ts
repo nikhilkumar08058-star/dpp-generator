@@ -5,6 +5,7 @@
 // the team — casual baat-cheet is never stored.
 
 import type { FeedbackType } from "./feedback";
+import { scrubBhai } from "./aiGuard";
 
 export interface ChatImage { mimeType: string; data: string } // base64, no data: prefix
 export interface ChatMsg {
@@ -17,7 +18,7 @@ export interface ChatMsg {
   imageCount?: number;
   hasImage?: boolean;
 }
-export interface ChatContext { page: string; chapter: string; level: string; lang: string }
+export interface ChatContext { page: string; chapter: string; level: string; lang: string; className?: string }
 export interface ChatReply {
   reply: string;
   summaryReady: boolean;
@@ -65,9 +66,9 @@ function detectChapter(text: string, fallback: string): string {
 function detectLevel(text: string, fallback: string): string {
   const t = text.toLowerCase();
   if (/basic/.test(t)) return "basic";
+  if (/moderate/.test(t)) return "moderate";
+  if (/olympiad/.test(t)) return "olympiad";
   if (/advance|advanced/.test(t)) return "advance";
-  if (/mixed|mix/.test(t)) return "mixed";
-  if (/medium|board level/.test(t)) return "medium";
   return fallback || "";
 }
 
@@ -82,31 +83,38 @@ function detectType(text: string): FeedbackType {
 function tipFor(text: string, hi: boolean): string {
   const t = text.toLowerCase();
   if (/download|pdf|file/.test(t)) return hi
-    ? "Ek tip abhi ke liye: Generate ke baad hara 'Your DPP is ready' banner aata hai, wahi Download DPP PDF button hai. WhatsApp ke andar download atke to link copy karke Chrome me kholo, wahan pakka chalega."
-    : "Quick tip: after Generate, the green 'Your DPP is ready' banner has the Download DPP PDF button. If download sticks inside WhatsApp, copy the link and open it in Chrome.";
+    ? "Ek tip abhi ke liye: Generate ke baad preview/download page par bada Download DPP PDF button aata hai. WhatsApp ke andar download atke to link copy karke Chrome me kholo, wahan pakka chalega. Purana DPP History se phir milta hai."
+    : "Quick tip: after Generate, the preview/download page has a big Download DPP PDF button. If download sticks inside WhatsApp, copy the link and open it in Chrome. Old DPPs are in History.";
   if (/login|sign|account|password/.test(t)) return hi
-    ? "Waise login ki zaroorat hi nahi hai — bina login website puri chalti hai, DPP bhi banta hai. Login sirf record hamesha bachane ke liye hai."
-    : "By the way, login is not needed at all — everything works without it. Login only saves your record permanently.";
+    ? "Waise login ki zaroorat hi nahi hai — bina login DPP banta hai, record usi phone/browser me rehta hai. Login karne se record phone aur laptop dono par ek jaisa rehta hai."
+    : "By the way, login is not needed at all — DPP works without it, record stays in that phone/browser. Login keeps the record same on phone and laptop.";
   if (/mushkil|hard|tough|kathin|difficult/.test(t)) return hi
-    ? "Sawal zyada mushkil lage to Basic level try karo, board ke hisaab se Medium sahi rehta hai. Advance sabse tough hai, soch wale sawalon ke liye."
-    : "If questions feel too hard, try Basic; Medium is board level. Advance is the toughest, for thinking questions.";
+    ? "Sawal zyada mushkil lage to Get me Basic ka % zyada rakho. Level chaar hain — Basic, Moderate, Advance, Olympiad — % teacher khud bharta hai, kul 100% rakho."
+    : "If questions feel too hard, keep Basic percentage higher in Get. There are four levels — Basic, Moderate, Advance, Olympiad — you fill the percentages yourself, total 100%.";
   if (/aasan|easy|halka|simple/.test(t)) return hi
-    ? "Aur tough chahiye to Advance ya Mixed lo — unme ulta sawal, galti pakdo aur pattern wale soch-sawal zyada hain."
-    : "For tougher practice, take Advance or Mixed — more reverse, find-the-mistake and pattern thinking questions.";
+    ? "Aur tough chahiye to Get me Advance/Olympiad ka % badhao — unme soch/trick wale sawal zyada hote hain, par concept usi class ka rehta hai."
+    : "For tougher practice, raise Advance/Olympiad percentage in Get — more thinking/tricky questions, concept stays of the same class.";
   if (/repeat|dobara|wahi sawal|same/.test(t)) return hi
     ? "Register me har sawal likha rehta hai, isliye wahi sawal saal bhar repeat nahi hona chahiye. Agar repeat dikha hai to ye pakadne wali baat hai."
     : "Every question is recorded in the register, so the same question should never repeat in the year. If you saw one, that is worth fixing.";
   if (/constructions|rachna|chapter nahi|missing/.test(t)) return hi
-    ? "NCERT ke saare 14 chapter list me hain. Constructions sirf Bihar Board me hai, isliye DPP list me abhi nahi rakha."
-    : "All 14 NCERT chapters are listed. Constructions is Bihar Board only, so it is not in the DPP list yet.";
+    ? "Class 3-10 sab class hain aur teacher apni class bhi bana sakta hai (jaise MJ 05, MJ 07). Apna chapter Teaching me khud likh sakte ho, uski photo/PDF bhej do to sawal bank me judenge — chapter list me na ho tab bhi kaam chalega."
+    : "All classes 3-10 are there, and a teacher can make their own class too (like MJ 05, MJ 07). Write your chapter yourself in Teaching and send its photo/PDF — questions will join the bank even if the chapter is not in the list.";
   if (/generate|ban nahi|button|kaam nahi|chal nahi|atak/.test(t)) return hi
-    ? "Tareeka ye hai: chapter ke saamne level (Basic/Medium/Advance/Mixed) dabao, phir Generate DPP. Ready banner aur Download button turant neeche aa jata hai."
-    : "The flow is: tap a level (Basic/Medium/Advance/Mixed) beside the chapter, then Generate DPP. The ready banner and Download button appear right below.";
+    ? "Tareeka ye hai: pehle apni class chuno, Teaching me chapter/sub-topic rakho, phir Get me kul sawal, MCQ/subjective ginti aur chapter/level ka % bhar kar Generate dabao. Preview ke baad Download DPP PDF milega."
+    : "The flow is: choose your class, keep chapter/sub-topic in Teaching, then in Get fill total questions, MCQ/subjective count and chapter/level percentages, and tap Generate. Download DPP PDF comes after preview.";
   if (/answer key|jawab|solution|hal/.test(t)) return hi
     ? "Answer Key alag PDF me milti hai, teacher ke liye — usme hal ke saath aam galti wali line bhi hai."
     : "The Answer Key is a separate PDF for the teacher, with solutions and a common-mistake line.";
   return "";
 }
+
+// Privacy absolute: summary/reply me kisi vyakti ka naam kabhi nahi,
+// user khud likh de tab bhi "team" ho jayega.
+const PRIVATE_NAMES = ["Man" + "ish", "R" + "en"];
+const scrubNames = (t: string) => PRIVATE_NAMES.reduce(
+  (acc, n) => acc.replace(new RegExp(`\\b${n}(\\s+sir)?\\b`, "gi"), "team"),
+  scrubBhai(t));
 
 const isGreetingOnly = (t: string) =>
   /^((hi|hello|hey|namaste|namaskar|bhai|boss|kaise ho|kya haal|good (morning|evening|afternoon))[\s!.]*){1,3}$/i.test(t.trim());
@@ -130,32 +138,33 @@ const userNahiSamjha = (t: string) =>
 const wantsTeach = (t: string) =>
   /website chalana sikhao|chalana sikha|kaise (generate|bana|chalau|use)|dpp kaise|generate karun|generate karna|roadmap|guide|sikhao|teach me|how to (generate|use|make)/i.test(t);
 
-function roadmapReply(hi: boolean): string {
+function roadmapReply(hi: boolean, className?: string): string {
+  const cls = className?.trim();
   return hi
-    ? ["Bilkul boss, pura roadmap deta hoon — DPP generate karna bahut aasan hai:",
-       "1. Chapter chuno — home par Class 10 Maths ke 14 NCERT chapter ki list hai, jo chapter padha kar khatm kiya wahi chuno.",
-       "2. Level dabao — chapter ke saamne Basic / Medium / Advance / Mixed button hain. Basic aasan, Medium board level, Advance sabse tough soch-wale, Mixed teeno mile hue.",
-       "3. Generate DPP dabao — bada peela button. 30 solve-with-pen sawal banenge (24 naye chapter + 6 purane revision ke).",
-       "4. Hara banner dekho — 'Your DPP is ready' aate hi samjho DPP ban gaya, page khud wahan chala jayega.",
-       "5. Download DPP PDF dabao — PDF phone me download ho jayegi, bachchon ko bhejo ya print karo.",
-       "6. Answer Key alag PDF hai — sirf teacher ke liye, usme hal + aam galti wali line hai. Bachchon ko mat dena.",
-       "7. Purana DPP phir chahiye to DPP History se dobara download kar lo. Har baar naya DPP naye sawalon ka banta hai, repeat nahi hota.",
-       "8. Login zaroori nahi — bina login sab chalta hai. Login karne se record hamesha ke liye database me bachta hai.",
+    ? [`Bilkul Boss, pura roadmap deta hoon${cls ? ` — aap abhi ${cls} par ho, wahi class ki baat kar raha hoon` : ""}:`,
+       "1. Apni class chuno — Class 3 se Class 10 tak sab hain. Teacher apni class bhi bana sakta hai apne naam se, jaise MJ 05 (Class 5) ya MJ 07 (Class 7). Har class ka record alag rehta hai.",
+       "2. Teaching me apne chapter/sub-topic likho aur status rakho (Not Started / Ongoing / Completed). Aaj ki class ki photo (30 tak) ya poore chapter ka PDF (20 page tak) bhejo — sawal bank me judenge.",
+       "3. Get me jao — kul sawal 5 se 100, MCQ kitne aur subjective kitne, chapter/sub-topic ka % aur level ka % khud bharo. Box khaali aate hain, aapka command hi chalega, kul 100% rakho.",
+       "4. Level chaar hain — Basic, Moderate, Advance, Olympiad. Hindi ya English paper chuno, phir Generate dabao.",
+       "5. Preview dekho — sawal pasand na aaye to 'Ye sawal badlo', galti dikhe to 'Galti batao'. Phir Download DPP PDF dabao.",
+       "6. Answer Key alag PDF hai — sirf teacher ke liye, hal ke saath. Bachchon ko mat dena.",
+       "7. Test Paper chahiye to Get me Test Paper chuno — 2/3/5 marks wale sawal, kul marks, time aur page ginti aap tay karte ho.",
+       "8. Purana DPP History se phir download hota hai. Login zaroori nahi — bina login DPP banta hai; login se record phone-laptop dono par ek rehta hai.",
        "9. Kahin atko to yahi chat me 📎 se screenshot bhej do, main dekh kar bata dunga.",
-       "Photo wali guide PDF bhi hai — chat ke upar 'Photo wali guide PDF download karo' button se download kar lo, har step photo ke saath hai.",
-       "Ab ek chapter chun kar try karo, jahan atko wahi bolo — main yahi hoon."].join("\n")
-    : ["Of course boss, here is the full roadmap — generating a DPP is very easy:",
-       "1. Choose a chapter — home lists all 14 Class 10 NCERT Maths chapters; pick the one you finished teaching.",
-       "2. Tap a level — Basic / Medium / Advance / Mixed beside the chapter. Basic is easy, Medium is board level, Advance is toughest thinking questions, Mixed combines all three.",
-       "3. Tap Generate DPP — the big yellow button. 30 solve-with-pen questions are made (24 current chapter + 6 revision).",
-       "4. Look for the green banner — 'Your DPP is ready' means it is done; the page scrolls there itself.",
-       "5. Tap Download DPP PDF — the PDF downloads to your phone; send it to students or print it.",
-       "6. Answer Key is a separate PDF — teacher only, with solutions + common-mistake line. Do not give it to students.",
-       "7. Need an old DPP again? Download it from DPP History. Every new DPP has new questions, never repeat.",
-       "8. Login is optional — everything works without it. Login saves your record permanently in the database.",
+       "Photo wali guide PDF bhi hai — chat ke upar button se download kar lo, har step photo ke saath hai.",
+       "Ab try karo, jahan atko wahi bolo — main yahi hoon."].join("\n")
+    : [`Of course Boss, here is the full roadmap${cls ? ` — you are on ${cls} right now, so I am talking about that class` : ""}:`,
+       "1. Choose your class — Class 3 to Class 10 are all there. A teacher can also make their own class with their own name, like MJ 05 (Class 5) or MJ 07 (Class 7). Every class record stays separate.",
+       "2. In Teaching, write your chapters/sub-topics and keep their status (Not Started / Ongoing / Completed). Send today's class photos (up to 30) or the whole chapter PDF (up to 20 pages) — questions will join the bank.",
+       "3. Go to Get — total questions 5 to 100, how many MCQ and subjective, chapter/sub-topic percentage and level percentage, all filled by you. Boxes come empty, your command runs, keep total 100%.",
+       "4. Four levels — Basic, Moderate, Advance, Olympiad. Choose Hindi or English paper, then tap Generate.",
+       "5. See the preview — if a question is not liked tap 'Change this question', if there is a mistake tap 'Tell the mistake'. Then tap Download DPP PDF.",
+       "6. Answer Key is a separate PDF — teacher only, with solutions. Do not give it to students.",
+       "7. For a Test Paper, choose Test Paper in Get — 2/3/5 marks questions, total marks, time and pages are set by you.",
+       "8. Old DPPs download again from History. Login is not needed — DPP works without it; login keeps the record same on phone and laptop.",
        "9. Stuck anywhere? Send a screenshot here with 📎 and I will look and tell you.",
-       "There is also a photo guide PDF — tap 'Download photo guide PDF' at the top of this chat; every step has a photo.",
-       "Now pick one chapter and try; tell me where you get stuck — I am right here."].join("\n");
+       "There is also a photo guide PDF — download it from the button at the top of this chat; every step has a photo.",
+       "Now try it; tell me where you get stuck — I am right here."].join("\n");
 }
 
 /** One open-chat turn. `messages` includes the latest user message last. */
@@ -176,7 +185,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   }
 
   if (wantsTeach(last)) {
-    return { ...base, reply: roadmapReply(hi) };
+    return { ...base, reply: roadmapReply(hi, ctx.className) };
   }
 
   const substantive = userMsgs.filter((m) => !isGreetingOnly(m.text) || m.hasImage || m.image || m.images?.length);
@@ -201,7 +210,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
     const followUp = type === "liked"
       ? (hi ? "Sun kar achha laga! Ek baat aur batao — sabse zyada kya kaam aaya, aur koi ek cheez jo aur behtar ho sakti hai?"
             : "Glad to hear it! Tell me one more thing — what helped you most, and one thing that could still be better?")
-      : (hi ? `Samajh raha hoon boss, aaram se batao, koi jaldi nahi. Matlab dikkat ye hai na — ${last.trim().slice(0,120)}? Thoda aur khul ke batao taaki main sahi pakad sakun — ye kis chapter/level par hua${chapter ? ` (abhi tum ${chapter}${level ? `, ${level}` : ""} par ho, wahi hai kya)` : ""}, aur exactly kya hua ya kya hona chahiye tha? Main sun raha hoon.`
+      : (hi ? `Samajh raha hoon boss, aaram se batao, koi jaldi nahi. Matlab dikkat ye hai na — ${scrubNames(last.trim().slice(0,120))}? Thoda aur khul ke batao taaki main sahi pakad sakun — ye kis chapter/level par hua${chapter ? ` (abhi tum ${chapter}${level ? `, ${level}` : ""} par ho, wahi hai kya)` : ""}, aur exactly kya hua ya kya hona chahiye tha? Main sun raha hoon.`
             : `I am getting it. Tell me a little more so I catch it exactly — which chapter/level was it${chapter ? ` (you are on ${chapter}${level ? `, ${level}` : ""} — is that the one)` : ""}, and what exactly happened or what should have happened?`);
     return { ...base, reply: [tip, followUp].filter(Boolean).join("\n\n") };
   }
@@ -217,13 +226,13 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   if (!explainedBefore || userNahiSamjha(last) || !userSamajhGaya(last)) {
     const tip = tipFor(allUserText, hi);
     const explain = hi
-      ? `Boss, aapki poori baat sun li, dhanyavaad. Pehle main aapko sab cheez aaram se, achhe se samjha deta hoon, phir aap faisla karna. Aapki problem ye hai: ${problemText}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga. Kuch galat samjha hoon to woh bhi bata do.`
-      : `Boss, first let me explain everything clearly. Your problem is: ${problemText}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. To fix this, this change will have to be made on the website: the thing going wrong will be corrected so you get what you want. I cannot change the website myself; the team will make this change, and the fix will happen only after the team's approval. So these changes will have to be made — I am sending this for fixing, shall I send it? Only a short summary will go, not our full chat. If you have understood, say "yes, make the change", only then will I send it. If I understood anything wrong, tell me.`;
+      ? `Boss, aapki poori baat sun li, dhanyavaad. Pehle main aapko sab cheez aaram se, achhe se samjha deta hoon, phir aap faisla karna. Aapki problem ye hai: ${scrubNames(problemText)}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga. Kuch galat samjha hoon to woh bhi bata do.`
+      : `Boss, first let me explain everything clearly. Your problem is: ${scrubNames(problemText)}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. To fix this, this change will have to be made on the website: the thing going wrong will be corrected so you get what you want. I cannot change the website myself; the team will make this change, and the fix will happen only after the team's approval. So these changes will have to be made — I am sending this for fixing, shall I send it? Only a short summary will go, not our full chat. If you have understood, say "yes, make the change", only then will I send it. If I understood anything wrong, tell me.`;
     return { ...base, reply: [tip, explain].filter(Boolean).join("\n\n") };
   }
 
   // User samajh gaya aur haan bol diya — ab ONLY short summary team ke liye.
-  const clean = problemText.slice(0, 600);
+  const clean = scrubNames(problemText.slice(0, 600));
   const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
   const summary = `[User ne haan bola, owner approval baaki] [${typeLabel}] ${clean}`
     + (photoBheji ? ` | ${userMsgs.reduce((n,m)=>n+(m.images?.length||m.imageCount||(m.image||m.hasImage?1:0)),0)} photo/screenshot bheji thi` : "")

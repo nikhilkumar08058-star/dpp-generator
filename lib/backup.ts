@@ -127,6 +127,19 @@ export function restoreBackup(
   const incoming: TeacherSnapshot = { ...backup.snapshot, updatedAt: now };
   const base: TeacherSnapshot = { ...current, deletions: incoming.deletions };
   const merged = mergeSnapshots(base, incoming);
+  // Purana backup numbering peeche na kare (Batch 4, Problem 32):
+  // is device par abhi ka session chal raha ho aur uske paper bane
+  // hon, to purani file ka session use ulta nahi karega — numbering
+  // abhi wale session se aage badhegi, dohra number nahi banega.
+  // Device khaali ho to file wala session hi sahi hai.
+  const curSession = parseRaw(current.keys["dpp-session-v1"]);
+  const fileSession = parseRaw(backup.snapshot.keys["dpp-session-v1"]);
+  const curState = parseRaw(current.keys["dpp-generator-state-v1"]);
+  const curDpps = Array.isArray(curState?.dpps) ? curState.dpps : [];
+  if (curSession?.id && fileSession?.id && curSession.id !== fileSession.id
+      && curDpps.length > 0) {
+    merged.keys["dpp-session-v1"] = current.keys["dpp-session-v1"] ?? null;
+  }
   const out: TeacherSnapshot = { ...merged, updatedAt: now };
   applySnapshot(storage, out);
   return out;

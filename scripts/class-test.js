@@ -42,7 +42,10 @@ assert.ok(!page.includes('useState(6)'));
 assert.ok((page.match(/setTeacherClass\(/g) || []).length >= 5,
   'Home/Get/Teaching/one-tap/saved sab sync');
 assert.ok(page.includes('isCustomClassId(dpp.config.classNo ?? 0)'), 'custom class paper pehchan pehle');
-assert.ok(page.includes('const wrongClass = isCustomClassId(builderClass) ? undefined'), 'custom class generate na ruke');
+// Batch 2 (Problem 13): MJ 05=Class 5, MJ 07=Class 7 pakka — naam me
+// class number wali custom class me dusri class ka chapter band.
+assert.ok(page.includes('baseClassOfCustomName(classNameOf(builderClass))'),
+  'MJ custom class me galat class chapter band');
 
 // Class 10 sample PNG (Manish ko dikhane ke liye).
 const opts10 = { instituteName: 'Study Point Akbarnagar', paperNumber: 1,

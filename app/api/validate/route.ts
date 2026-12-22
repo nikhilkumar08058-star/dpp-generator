@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateQuestion } from "@/lib/validation";
+import { fetchWithTimeout } from "@/lib/aiGuard";
 // POST /api/validate — run full validation pipeline on one candidate question.
 // If SYMPY_SERVICE_URL is set, also asks the SymPy service to verify the answer.
 export async function POST(req: NextRequest) {
@@ -15,10 +16,10 @@ export async function POST(req: NextRequest) {
   let sympy: unknown = null;
   if (process.env.SYMPY_SERVICE_URL && body.expression) {
     try {
-      const r = await fetch(`${process.env.SYMPY_SERVICE_URL}/verify`, {
+      const r = await fetchWithTimeout(`${process.env.SYMPY_SERVICE_URL}/verify`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ expression: body.expression, expected: body.question.answer }),
-      });
+      }, 10_000);
       sympy = await r.json();
     } catch (e) { sympy = { error: String(e) }; }
   }

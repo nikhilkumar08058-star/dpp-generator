@@ -1,5 +1,6 @@
 import { RD10_CHAPTERS, chaptersForClass } from "./syllabus";
 import type { Chapter } from "./types";
+import { baseClassOfCustomName } from "./customClasses";
 
 // Get section percentage plan (Manish order 20 Dec 2026):
 // Teaching me add kiya topic Get me khud aayega. Teacher har topic ka %
@@ -85,9 +86,17 @@ export function chaptersOfClass(cls: number): Chapter[] {
  *  template sawal band ho jate the aur AI fail hote hi DPP generate
  *  nahi hota tha (Manish 22 Dec). Custom class me sab classes ke
  *  chapter me naam milao, taaki wahi chapter ke sawal ban sakein. */
-export function matchTeachingTopic(cls: number, name: string): TopicMatch | null {
+export function matchTeachingTopic(
+  cls: number, name: string, className?: string,
+): TopicMatch | null {
+  // MJ 05 = Class 5, MJ 07 = Class 7 pakka (Batch 2): naam me class
+  // number ho to sirf usi class ke chapter milenge, dusri class ka
+  // ek-naam wala chapter (jaise Fractions) kabhi nahi ghusega.
+  const base = cls >= 101 ? baseClassOfCustomName(className) : undefined;
   const chapters = cls >= 101
-    ? [3, 4, 5, 6, 7, 8, 9, 10].flatMap((c) => chaptersOfClass(c))
+    ? base
+      ? chaptersOfClass(base)
+      : [3, 4, 5, 6, 7, 8, 9, 10].flatMap((c) => chaptersOfClass(c))
     : chaptersOfClass(cls);
   const alias = ALIASES[norm(name)];
   const probe = alias ?? name;

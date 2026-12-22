@@ -10,6 +10,7 @@ import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
 import { mcqOptionsProblem } from "./mcqOptions";
 import { sanitizeFigure, type FigureSpec } from "./figure";
+import { figureAnswerLabel, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { refillFailPatch, refillSuccessPatch } from "./refillRetry";
 export { refillBackoffMs, refillDue, REFILL_BACKOFF_HOURS } from "./refillRetry";
 
@@ -113,6 +114,21 @@ export function cleanDraft(raw: unknown): AiDraft | null {
   const solutionHi = s(d.solutionHi, 2000);
   if (!level || !type || textHi.length < 25 || !answer || solutionHi.length < 20) return null;
   if (BAD_FORMAT.test(textHi) || BAD_FORMAT.test(answer) || BAD_FORMAT.test(solutionHi)) return null;
+  // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit
+  // (na-mumkin tribhuj jaisi shart), do-hissa sawal me ek hisse ka
+  // jawab — AI draft bank me kabhi nahi jayega.
+  if (questionQualityProblem({ textHi, answer, solutionHi,
+    figure: sanitizeFigure(d.figure) })) return null;
+  // Checker sakht (Batch 3): figure par jawab chhapa draft pass
+  // nahi hoga — label hata kar chalana purane bank/template ke
+  // liye hai, naye AI draft ko saaf reject karo, top-up se naya aayega.
+  if (figureAnswerLabel(sanitizeFigure(d.figure), answer, textHi))
+    return null;
+  // English roop me Hindi akshar ho to draft reject — English
+  // paper me Hindi kabhi nahi (khaali textEn chalega, anuvaad
+  // baad me tukdo me banega).
+  const textEnRaw = s(d.textEn, 2000);
+  if (textEnRaw && /[\u0900-\u097f]/.test(textEnRaw)) return null;
   // textHi Devanagari me hi ho (live test me Roman Hindi aa gaya tha).
   // HCF/LCM jaise chhote English shabd chalenge, poora Roman nahi.
   const deva = (textHi.match(/[\u0900-\u097f]/g) ?? []).length;
@@ -152,13 +168,14 @@ export function cleanDraft(raw: unknown): AiDraft | null {
       if (idx < 0 || letter.length !== 1) return null;
       if (mcqOptionsProblem(options, options[idx])) return null;
       return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 2000)),
-        options, optionsEn, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: sanitizeFigure(d.figure) };
+        options, optionsEn, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: stripFigureAnswer({ textHi, answer: options[idx], figure: sanitizeFigure(d.figure) }).figure };
     }
   }
   // Na-mumkin vikalp wala AI sawal bank me nahi (sawal 37 wali galti).
   if (type === "mcq" && mcqOptionsProblem(options, answer)) return null;
   return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 2000)),
-    options, optionsEn, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: sanitizeFigure(d.figure) };
+    options, optionsEn, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined,
+    figure: stripFigureAnswer({ textHi, answer, figure: sanitizeFigure(d.figure) }).figure };
 }
 
 export function draftDirection(d: AiDraft): Direction {

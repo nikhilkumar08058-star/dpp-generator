@@ -44,8 +44,18 @@ export function loadState(): AppState {
     return parsed;
   } catch { return emptyState; }
 }
-export function saveState(s: AppState) {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); return; } catch { /* quota: retry slim */ }
+/** Save fail ho to chup mat raho (Batch 4, Problem 32): caller ko
+ *  sach batao, taaki teacher ko saaf pata chale record save nahi hua. */
+export function safeSetItem(
+  storage: Pick<Storage, "setItem">, key: string, value: string,
+): boolean {
+  try { storage.setItem(key, value); return true; } catch { return false; }
+}
+
+export type SaveStateResult = "full" | "slim" | "failed";
+export function saveState(s: AppState): SaveStateResult {
+  try { localStorage.setItem(KEY, JSON.stringify(s)); return "full"; }
+  catch { /* quota: retry slim */ }
   try {
     // Slim retry: validation check details are the bulkiest part of a year
     // bank. Dropping them keeps questions/DPP history (the record that
@@ -58,6 +68,7 @@ export function saveState(s: AppState) {
       })),
     };
     localStorage.setItem(KEY, JSON.stringify(slim));
-  } catch { /* storage full/blocked — login saves permanently in Supabase */ }
+    return "slim";
+  } catch { return "failed"; }
 }
 export const uid = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

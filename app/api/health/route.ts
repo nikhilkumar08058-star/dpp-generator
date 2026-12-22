@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { APP_VERSION } from "@/lib/version";
 import { geminiModels } from "@/lib/geminiModels";
+import { checkAiRateLimit, clientIp, fetchWithTimeout } from "@/lib/aiGuard";
 
 // Hamesha taaza jawab: phone par atka purana page isse version mila kar
 // pehchanta hai ki naya roop aa gaya hai, aur khud taaza khul jata hai.
@@ -28,9 +29,11 @@ async function aiJaanch() {
     return body;
   }
   const models = [];
+  const deadline = Date.now() + 45_000;
   for (const model of geminiModels()) {
+    if (Date.now() > deadline - 3_000) break;
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: "POST",
@@ -40,6 +43,7 @@ async function aiJaanch() {
             generationConfig: { maxOutputTokens: 16, temperature: 0 },
           }),
         },
+        Math.min(15_000, Math.max(3_000, deadline - Date.now())),
       );
       if (res.ok) {
         const data = await res.json().catch(() => null);
@@ -79,8 +83,11 @@ export async function GET(req: Request) {
     sympy: Boolean(process.env.SYMPY_SERVICE_URL),
     mode: process.env.NEXT_PUBLIC_SUPABASE_URL ? "production" : "demo",
   };
-  const ai = new URL(req.url).searchParams.get("ai") === "1"
-    ? await aiJaanch() : undefined;
+  // AI jaanch par bhi seema — baar-baar khol kar quota na kharch ho.
+  const wantAi = new URL(req.url).searchParams.get("ai") === "1";
+  const ai = wantAi && checkAiRateLimit("health", clientIp(req)).ok
+    ? await aiJaanch()
+    : wantAi ? { aiOk: false, karan: "rate_limited", models: [] } : undefined;
   return NextResponse.json(
     ai ? { ...base, ...ai } : base,
     { headers: { "Cache-Control": "no-store, must-revalidate" } },

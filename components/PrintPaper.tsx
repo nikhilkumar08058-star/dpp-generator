@@ -3,6 +3,7 @@ import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { mathSegments } from "@/lib/mathText";
 import { figureSvg } from "@/lib/figure";
+import { stripFigureAnswer } from "@/lib/questionQuality";
 import { englishOptions, hasUsableEnglishText } from "@/lib/mcqOptions";
 import { answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, PAPER_MARGINS, watermarkText, WATERMARK_STYLE, type PaperOptions } from "@/lib/pdf";
 // Print-ready paper + separate answer key. Manish template (20 Dec):
@@ -117,7 +118,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
             {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
               [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
           </div>
-          {q.figure && <div dangerouslySetInnerHTML={{ __html: figureSvg(q.figure) }} />}
+          {q.figure && <div dangerouslySetInnerHTML={{ __html: figureSvg(stripFigureAnswer(q).figure, en ? "en" : "hi") }} />}
           {q.type === "mcq" && (en ? englishOptions(q) : q.options) && (
             <p className="ml-6">{(en ? englishOptions(q)! : q.options!).map((o, j) => <span key={j} className="mr-6">({"abcd"[j] ?? j + 1}) <MathText text={en ? cleanOptionText(o) : hindiPaperText(cleanOptionText(o))} /></span>)}</p>
           )}
@@ -128,7 +129,11 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
       ))}
       <div style={{ marginTop: 12, textAlign: "center", fontSize: 11, letterSpacing: 1.5,
         color: "#8fa5c4", fontWeight: 400 }}>
-        {footerName(options)} &nbsp;·&nbsp; Page 1
+        {/* Preview me page number nahi (Batch 4, Problem 27): PDF
+            kitne page ka hoga ye PDF bante hi pata chalta hai.
+            Hamesha "Page 1" likhna jhooth tha jab PDF 2-3 page ka
+            banta tha. Asli page number PDF me chhapta hai. */}
+        {footerName(options)}
       </div>
     </div>
   );

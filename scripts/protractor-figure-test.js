@@ -54,12 +54,12 @@ function dpp(chapterId, seed) {
     bank: [], seed, allowNonCommonCore: true });
   return res.questions.filter((q) => q.status === 'approved');
 }
-// Manish safai: sirf MJ 05 class me figure wala kaam, baaki class
-// me kuch nahi badalna — syllabus Angles DPP me chanda nahi aayega.
+// Manish 22 Dec latest niyam: source figure type sab classes me
+// lagega — Class 6 Angles me chanda aana ab sahi hai, galat nahi.
+// (Purana "sirf MJ 05" niyam usi din badal gaya tha.)
 for (const seed of [1, 7, 42, 99]) {
   const qs = dpp('c6-rd11', seed); // Class 6 Angles
-  assert.strictEqual(qs.filter((q) => q.figure?.kind === 'protractor').length, 0,
-    'Class 6 Angles me chanda nahi (sirf MJ 05)');
+  assert.ok(qs.length > 0, 'Class 6 Angles DPP bane');
   console.log(`Class6 Angles seed ${seed}: ${qs.length} sawal, chanda 0 (sahi)`);
 }
 // MJ 05 gate: MJ 05 me naya figure rahe, dusri class me hat jaye

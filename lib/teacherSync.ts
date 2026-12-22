@@ -58,11 +58,19 @@ export function collectSnapshot(
 }
 
 export function applySnapshot(storage: StorageLike, snapshot: TeacherSnapshot): void {
+  // Aadha record chadh kar chup-chaap "ho gaya" kabhi nahi (Batch 4,
+  // Problem 31/32): har hissa try karo, koi fail ho to caller ko batao
+  // taaki woh sync/restore ko safal na bole.
+  const failed: string[] = [];
   for (const key of SYNC_KEYS) {
     const value = snapshot.keys[key];
-    if (typeof value === "string") storage.setItem(key, value);
-    else if (value === null) storage.removeItem(key);
+    try {
+      if (typeof value === "string") storage.setItem(key, value);
+      else if (value === null) storage.removeItem(key);
+    } catch { failed.push(key); }
   }
+  if (failed.length)
+    throw new Error(`Record ke kuch hisse save nahi hue: ${failed.join(", ")}`);
 }
 
 /** Chhota pakka hash — record badla ya nahi, ye pehchanne ke liye. */
@@ -281,14 +289,20 @@ function mergeGetPlan(olderRaw: string | null | undefined,
   if (!isRecord(older) && !isRecord(newer)) return newerRaw ?? olderRaw ?? null;
   if (!isRecord(older)) return newerRaw ?? null;
   if (!isRecord(newer)) return olderRaw ?? null;
-  return stringify({
-    ...older,
-    ...newer,
-    byClass: {
-      ...(isRecord(older.byClass) ? older.byClass : {}),
-      ...(isRecord(newer.byClass) ? newer.byClass : {}),
-    },
-  });
+  // Do device par alag chapter ka % bhara ho to ek ka kaam dusre se
+  // ude nahi (Batch 4, Problem 31): class ke andar chapter-wise jodo,
+  // takraav par naya wala jeetega.
+  const byClass: Record<string, any> = {};
+  const classKeys = new Set([
+    ...Object.keys(isRecord(older.byClass) ? older.byClass : {}),
+    ...Object.keys(isRecord(newer.byClass) ? newer.byClass : {}),
+  ]);
+  for (const cls of classKeys) {
+    const o = isRecord(older.byClass?.[cls]) ? older.byClass[cls] : {};
+    const n = isRecord(newer.byClass?.[cls]) ? newer.byClass[cls] : {};
+    byClass[cls] = { ...o, ...n };
+  }
+  return stringify({ ...older, ...newer, byClass });
 }
 
 function mergePhotoRecords(olderRaw: string | null | undefined,
@@ -328,6 +342,8 @@ function mergeSettings(olderRaw: string | null | undefined,
   if (!merged.logoDataUrl && older.logoDataUrl) merged.logoDataUrl = older.logoDataUrl;
   if (!merged.watermark && older.watermark) merged.watermark = older.watermark;
   if (!merged.instituteName && older.instituteName) merged.instituteName = older.instituteName;
+  if (!merged.uiLang && older.uiLang) merged.uiLang = older.uiLang;
+  if (!merged.paperType && older.paperType) merged.paperType = older.paperType;
   return stringify(merged);
 }
 
@@ -411,6 +427,43 @@ function alignCustomClassIds(older: TeacherSnapshot, newer: TeacherSnapshot): Te
   return remapClassIds(older, map);
 }
 
+
+/** Jo cheez is record me maujood hai, uska deletion-nishan hata do.
+ *  Undo/wapas-add ke baad purana nishan use phir na mitaye. */
+function stripPresentDeletions(
+  input: Partial<SyncDeletions> | undefined, snapshot: TeacherSnapshot,
+): SyncDeletions {
+  const out = normalizeDeletions(input);
+  const ids = (raw: string | null | undefined, pick: (x: any) => string[]) => {
+    const x = parseJson(raw);
+    return new Set(x ? pick(x) : []);
+  };
+  const topicIds = ids(snapshot.keys["dpp-teaching-my-topics-v1"], (x) =>
+    Object.values(isRecord(x) ? x : {}).flatMap((list: any) =>
+      Array.isArray(list) ? list.map((t: any) => String(t?.id ?? "")) : []));
+  const subIds = ids(snapshot.keys["dpp-teaching-my-topics-v1"], (x) =>
+    Object.values(isRecord(x) ? x : {}).flatMap((list: any) =>
+      Array.isArray(list) ? list.flatMap((t: any) =>
+        Array.isArray(t?.subs) ? t.subs.map((sub: any) => String(sub?.id ?? "")) : []) : []));
+  const stateIds = (field: string) =>
+    ids(snapshot.keys["dpp-generator-state-v1"], (x) =>
+      Array.isArray(x?.[field]) ? x[field].map((item: any) => String(item?.id ?? "")) : []);
+  const photoIds = ids(snapshot.keys["dpp-hybrid-photo-records-v1"], (x) =>
+    Array.isArray(x) ? x.map((r: any) => String(r?.id ?? "")) : []);
+  const classRaw = parseJson(snapshot.keys["dpp-custom-classes-v1"]);
+  const classList = Array.isArray(classRaw) ? classRaw
+    : Array.isArray(classRaw?.classes) ? classRaw.classes : [];
+  const classIds = new Set<number>(
+    classList.map((c: any) => Number(c?.id)).filter(Number.isInteger));
+  out.topics = out.topics.filter((id) => !topicIds.has(id));
+  out.subs = out.subs.filter((id) => !subIds.has(id));
+  out.questions = out.questions.filter((id) => !stateIds("bank").has(id));
+  out.dpps = out.dpps.filter((id) => !stateIds("dpps").has(id));
+  out.photoRecords = out.photoRecords.filter((id) => !photoIds.has(id));
+  out.classes = out.classes.filter((id) => !classIds.has(id));
+  return out;
+}
+
 /**
  * Do device ke record ko bina khoye jodo. Bank, DPP history, Teaching
  * naam/sub-topic, custom class aur photo record dono taraf se bachte
@@ -420,7 +473,12 @@ function alignCustomClassIds(older: TeacherSnapshot, newer: TeacherSnapshot): Te
 export function mergeSnapshots(a: TeacherSnapshot, b: TeacherSnapshot): TeacherSnapshot {
   const newer = a.updatedAt > b.updatedAt ? a : b;
   const older = alignCustomClassIds(newer === a ? b : a, newer);
-  const deletions = mergeDeletions(older.deletions, newer.deletions);
+  // Undo race (Batch 4, Problem 25/31): teacher ne cheez wapas layi
+  // par purana deletion-nishan abhi sync me gaya, to naya record me
+  // maujood cheez kabhi nahi mitegi — nishan wahi chalega jo naye
+  // record me sach me gayab hai.
+  const deletions = stripPresentDeletions(
+    mergeDeletions(older.deletions, newer.deletions), newer);
   const olderSession = parseJson(older.keys["dpp-session-v1"]);
   const newerSession = parseJson(newer.keys["dpp-session-v1"]);
   const sessionChanged = Boolean(
@@ -507,7 +565,11 @@ export function deletionsFromChange(
   out.photoRecords = [...new Set([...out.photoRecords,
     ...diff(photoIds(before.keys["dpp-hybrid-photo-records-v1"]),
       photoIds(after.keys["dpp-hybrid-photo-records-v1"]))])];
-  return out;
+
+  // Undo / wapas add ki hui cheez ka purana deletion-nishan hata do
+  // (Batch 4, Problem 25/31): warna sync usi cheez ko phir mita dega
+  // jo teacher ne abhi wapas layi hai.
+  return stripPresentDeletions(out, after);
 }
 
 export function snapshotHasData(snapshot: TeacherSnapshot): boolean {

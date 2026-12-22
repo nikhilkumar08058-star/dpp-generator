@@ -2,7 +2,7 @@
 // Niyam: hamesha pehle internet se taaza page/file; internet na ho
 // tabhi rakha hua page khule, taaki purana cached roop phone par
 // atka na rahe. /api/ kabhi cache nahi hota.
-const CACHE = "study-point-dpp-v4";
+const CACHE = "study-point-dpp-v5";
 const SHELL = ["/", "/manifest.webmanifest", "/pwa-icon/192", "/pwa-icon/512"];
 
 self.addEventListener("install", (event) => {
@@ -14,8 +14,14 @@ self.addEventListener("install", (event) => {
           SHELL.map((url) => cache.add(new Request(url, { cache: "reload" })).catch(() => {})),
         ),
       )
-      .then(() => self.skipWaiting()),
+      // Bina poochhe control mat lo (Batch 4, Problem 23): naya
+      // version intezaar karega, teacher Refresh dabayega tab
+      // SKIP_WAITING khabar aayegi aur page taaza khulega.
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

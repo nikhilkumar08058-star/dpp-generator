@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
-import { cleanDraft, gateMj05Figures, isMj05Class, MJ05_AI_RULE, HYBRID_ANGLES, type AiDraft } from "@/lib/hybrid";
+import { cleanDraft, gateMj05Figures, isMj05Class, isRataOrDuplicate, MJ05_AI_RULE, HYBRID_ANGLES, HYBRID_LEVELS, type AiDraft } from "@/lib/hybrid";
+import { fingerprint, structuralKey } from "@/lib/duplicates";
 import { geminiModels } from "@/lib/geminiModels";
+import {
+  acquireAiSlot, aiReasonFromStatus, aiReasonText, checkAiRateLimit,
+  chunkTexts, clientIp, fetchWithTimeout, isTimeoutError,
+  levelShortfall, releaseAiSlot, shortfallTotal, type AiReason,
+} from "@/lib/aiGuard";
 import type { LevelKey } from "@/lib/getPlan";
 
 // AI banana + check + 503 par dobara try — 2 minute se zyada lag sakta hai.
@@ -34,6 +40,9 @@ interface HybridBody {
   referenceTexts?: string[]; // PDF/bank ke pattern reference sawal
   avoidTexts?: string[]; // bank ke maujooda sawal (rata/duplicate se bacho)
   subTopicNames?: string[]; // teacher ke sub-topic (poora chapter PDF)
+  // Test Paper marks hisaab (Batch 2): AI ko pata ho kaun sa sawal
+  // kitne marks ka hai — 5 wala lamba/mushkil, 2 wala chhota/seedha.
+  testMarksPlan?: { two: number; three: number; five: number };
 }
 
 function parseJson(text: string): unknown {
@@ -44,22 +53,31 @@ function parseJson(text: string): unknown {
   try { return JSON.parse(t); } catch { return null; }
 }
 
+// Har AI call samay-seema me (Batch 3, Problem 19): ek model zyada
+// se zyada 75 second, poori koshish deadline ke andar. Fail ka asal
+// karan (quota/bheed/timeout/bigda jawab) saath wapas jayega taaki
+// user ko simple bhasha me sach pata chale.
+interface GeminiResult { value: unknown; reason: AiReason }
 async function geminiJson(prompt: string, image?: { mimeType: string; data: string } | { mimeType: string; data: string }[],
-  maxTokens = 9000, accept?: (parsed: unknown) => boolean): Promise<unknown> {
+  maxTokens = 9000, accept?: (parsed: unknown) => boolean,
+  deadlineMs = 150_000): Promise<GeminiResult> {
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) { console.warn("[hybrid] GEMINI_API_KEY missing"); return null; }
+  if (!key) { console.warn("[hybrid] GEMINI_API_KEY missing"); return { value: null, reason: "no_key" }; }
+  const deadline = Date.now() + deadlineMs;
   const models = geminiModels();
   const parts: Record<string, unknown>[] = [{ text: prompt }];
   for (const im of Array.isArray(image) ? image : image ? [image] : [])
     parts.push({ inlineData: { mimeType: im.mimeType, data: im.data } });
-  // 21 Dec 14:58 IST: chaaro model ek saath 503 "high demand" de rahe
-  // the aur refill fail ho gaya. 503/429 asthayi (temporary) hai — thoda
-  // ruk kar poori model list ek baar aur try karo, turant haar mat mano.
+  let reason: AiReason = "bad_reply";
+  // 503/429 asthayi hai — thoda ruk kar poori model list ek baar aur
+  // try karo, par deadline ke andar hi, hamesha atakna band.
   for (let round = 0; round < 2; round++) {
     let transient = false;
     for (const model of models) {
+      const remaining = deadline - Date.now();
+      if (remaining < 5_000) return { value: null, reason: "timeout" };
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         { method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -70,8 +88,10 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
               maxOutputTokens: maxTokens,
               ...(model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
             },
-          }) });
+          }) },
+        Math.min(75_000, remaining));
       if (!res.ok) {
+        reason = aiReasonFromStatus(res.status);
         if (res.status === 503 || res.status === 429) transient = true;
         console.error(`[hybrid] Gemini ${model} HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
         continue;
@@ -79,22 +99,26 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
       const data = await res.json().catch(() => null);
       const text = (data?.candidates?.[0]?.content?.parts ?? [])
         .map((p: { text?: string }) => p?.text ?? "").join("");
-      if (!text) { console.error(`[hybrid] Gemini ${model} empty`); continue; }
+      if (!text) { reason = "bad_reply"; console.error(`[hybrid] Gemini ${model} empty`); continue; }
       const parsed = parseJson(text);
-      // Khaali/adhura JSON (sawal hi nahi) bhi fail hai — agla model
-      // try karo. 21 Dec: pehla model olympiad refill par khaali
-      // jawab de raha tha aur yahi ruk kar refill fail ho gaya.
-      if (parsed && (!accept || accept(parsed))) return parsed;
+      // Khaali/adhura JSON (sawal hi nahi) bhi fail hai — agla model try karo.
+      if (parsed && (!accept || accept(parsed))) return { value: parsed, reason: "unknown" };
+      reason = "bad_reply";
       console.error(`[hybrid] Gemini ${model} ${parsed ? "khaali/adhura jawab" : "JSON parse fail"}`);
     } catch (err) {
+      reason = isTimeoutError(err) ? "timeout" : "network";
+      if (reason === "timeout" && Date.now() >= deadline - 5_000)
+        return { value: null, reason };
       console.error(`[hybrid] Gemini ${model} fail:`, err instanceof Error ? err.message : String(err));
     }
     }
     if (!transient || round === 1) break;
-    console.error("[hybrid] sab model asthayi fail (503/429) — 20s ruk kar dobara try");
-    await new Promise((r) => setTimeout(r, 20000));
+    const wait = Math.min(15_000, Math.max(0, deadline - Date.now() - 20_000));
+    if (wait < 2_000) break;
+    console.error("[hybrid] sab model asthayi fail (503/429) — ruk kar dobara try");
+    await new Promise((r) => setTimeout(r, wait));
   }
-  return null;
+  return { value: null, reason };
 }
 
 const ANGLE_LIST = HYBRID_ANGLES.map((a) => `${a.key} (${a.hi})`).join(", ");
@@ -105,6 +129,10 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote 
     .map((t, i) => `${i + 1}. ${String(t).slice(0, 160)}`).join("\n");
   const reference = (body.referenceTexts ?? []).slice(0, 20)
     .map((t, i) => `${i + 1}. ${String(t).slice(0, 200)}`).join("\n");
+  const marksNeed = body.testMarksPlan
+    ? `\nTest Paper marks hisaab (पक्का): subjective में 2 marks के ${body.testMarksPlan.two}, 3 marks के ${body.testMarksPlan.three} और 5 marks के ${body.testMarksPlan.five} सवाल हैं। 5 marks वाला सवाल लंबा और मुश्किल बनाओ (दो-तीन चरण, case/figure वाला), 3 marks वाला बीच का, 2 marks वाला छोटा और सीधा। MCQ हमेशा 1 mark का है।`
+    : "";
+  const qualityNeed = `\nSawal quality (पक्की): अधूरा सवाल कभी नहीं — data वाला वाक्य पूरा हो, कोई number गायब न हो। नामुमकिन गणित कभी नहीं (जैसे 20, 5, 15 भुजाओं वाला त्रिभुज बन ही नहीं सकता)। दो हिस्से पूछो तो जवाब दोनों हिस्सों का दो। Figure पर जवाब मत छापो — figure पर सिर्फ दिया गया नाप हो। MCQ विकल्प tricky हों, सिर्फ ±1/±2 digit वाले नहीं, और नामुमकिन विकल्प बिल्कुल नहीं।`;
   const typeNeed = body.needMcq != null || body.needSubjective != null
     ? `\nइस batch में बिल्कुल ${Math.max(0, body.needMcq ?? 0)} MCQ और ${Math.max(0, body.needSubjective ?? 0)} subjective सवाल बनाओ — DPP की कमी भरनी है, आधा-आधा वाला हिसाब इस batch पर नहीं चलेगा।`
     : "";
@@ -134,7 +162,7 @@ ${(body.subTopicNames ?? []).map((n, i) => `${i + 1}. ${n}`).join("\n")}
 - moderate: ${want.moderate} सवाल (example के सवाल — लंबाई example जैसी ही, concept हल्का change + angle change — नियम 12)
 - advance: ${want.advance} सवाल (exercise + example को ध्यान में रख कर उनसे बेहतर सवाल, पर उसी class के level में — नियम 12)
 - olympiad: ${want.olympiad} सवाल (exercise + example + Advance तीनों को ध्यान में रख कर उनसे बेहतर, different Olympiad/IIT level सवाल, concept उसी class/chapter का ही — नियम 12)
-हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो। ये सारी शर्तें subjective और MCQ दोनों पर एक जैसी लागू हैं।${typeNeed}
+हर level में आधे MCQ (4 विकल्प) और आधे subjective (solve-with-pen) रखो। ये सारी शर्तें subjective और MCQ दोनों पर एक जैसी लागू हैं।${typeNeed}${marksNeed}${qualityNeed}
 ${reference ? `\nPDF/bank pattern reference — अध्यापक के दिए PDF से बने ये सवाल pattern की दिशा हैं। इनका type/pattern/level देखकर उसी दिशा में real different सवाल बनाओ (नियम 16-17), copy या सिर्फ digit बदला बिल्कुल नहीं:\n${reference}` : ""}
 
 सख्त नियम:
@@ -170,26 +198,59 @@ ${extraNote}
 Subjective में options मत दो। Figure based सवाल में ही "figure" खाना दो, बाकी सवालों में figure मत दो।`;
 }
 
-async function verifyDrafts(drafts: AiDraft[]): Promise<AiDraft[]> {
-  if (!drafts.length) return [];
+// Checker sakht (Batch 3): AI checker ko class/chapter/sub-topic/
+// level/marks sab batao, taaki woh level aur topic ki bandish bhi
+// jaanch sake. Na-mumkin vikalp, galat jawab, figure par jawab —
+// teeno fail. Code wali jaanch (cleanDraft + rata) isse pehle ho
+// chuki hoti hai; ye dusri, soch wali jaanch hai.
+interface CheckContext {
+  classLabel: string; chapterName: string; subTopicName: string;
+  testMarksPlan?: { two: number; three: number; five: number };
+}
+async function verifyDrafts(
+  drafts: AiDraft[], ctx: CheckContext, deadline: number,
+): Promise<{ passed: AiDraft[]; reason: AiReason }> {
+  if (!drafts.length) return { passed: [], reason: "check_failed" };
   // Chhote batch me check — lambi list par model ka JSON bigadta tha
   // aur saare sawal ruk jate the (live test 20 Dec).
   const passed: AiDraft[] = [];
-  for (let i = 0; i < drafts.length; i += 8) {
-    const batch = drafts.slice(i, i + 8);
+  let reason: AiReason = "check_failed";
+  for (let i = 0; i < drafts.length; i += 6) {
+    const batch = drafts.slice(i, i + 6);
     const list = batch.map((d, j) =>
-      `${j + 1}. [${d.type}] ${d.textHi}${d.figure ? ` Figure: ${d.figure.kind} ${(d.figure.labels ?? []).join(", ")}` : ""}${d.options ? ` Vikalp: ${d.options.join(" | ")}` : ""} — Diya jawab: ${d.answer}`).join("\n");
-    const prompt = `Tum ek sakht Maths checker ho. Har sawal ko KHUD hal karke dekho ki diya jawab sahi hai ya nahi, sawal saaf hai ya nahi, MCQ me ek hi vikalp sahi hai ya nahi. MCQ ke chaaro vikalp bhi jaancho: sab alag hon, samajh aane layak hon, na-mumkin bilkul na hon — jaise "12 aur 12 ke beech", "22 aur 12 ke beech" ulta kram, HCF/LCM 0, rinatmak lambai, ya digit badal-badal kar banaya ajeeb vikalp ho to sawal fail karo. Galat, aadha, ya do jawab wala sawal fail karo. Computer wale ganit nishan (2^5, sqrt(), * guna, / wala bhinn) wala sawal bhi fail karo — nishan bachcho wale roop me hon: power upar chhoti, √, ×, ÷, bhinn sahi roop me. MCQ seedha ho, usme koi trick/soch na ho to fail karo — har MCQ tricky hona chahiye, par trick usi level ki ho; level se bahar zyada tricky MCQ bhi fail karo. Ajeebogareeb, bachche ko darane wala, usi class ke level se upar ka, ya sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) wala sawal bhi fail karo — sawal book ki tarah saaf aur student-friendly hona chahiye. Lengthy sawal (example/case type, 4-6 line) bilkul chalega — lambai ke karan kabhi fail mat karo; Moderate me example jitna lamba sawal sahi hai. Faltu baat (jagah-kahani, "ulta sawal" label, "sochkar hal kijiye/tareeka bhi likhiye" jaisi generic hidayat) wala sawal fail karo. Figure based sawal me figure ke naap sawal ke number se milte hon to pass, na milein to fail karo.
+      `${j + 1}. [level: ${d.level}] [${d.type === "mcq" ? "MCQ, 1 mark" : "subjective"}] ${d.textHi}`
+      + `${d.figure ? ` Figure: ${d.figure.kind} labels: ${(d.figure.labels ?? []).join(", ")}${d.figure.values?.length ? ` values: ${d.figure.values.join(", ")}` : ""}` : ""}`
+      + `${d.options ? ` Vikalp: ${d.options.join(" | ")}` : ""}`
+      + ` — Diya jawab: ${d.answer} — Diya hal: ${d.solutionHi.slice(0, 300)}`).join("\n");
+    const marksLine = ctx.testMarksPlan
+      ? `Test Paper marks hisaab: subjective me 2 marks ke ${ctx.testMarksPlan.two}, 3 marks ke ${ctx.testMarksPlan.three}, 5 marks ke ${ctx.testMarksPlan.five} sawal hain; MCQ 1 mark ka hai. 5 marks wala sawal lamba/mushkil (do-teen charan) hona chahiye, 2 marks wala chhota/seedha — isse ulta ho to fail karo.`
+      : "Ye DPP hai, marks nahi hain.";
+    const prompt = `Tum ek sakht Maths checker ho. Ye sawal ${ctx.classLabel} ke bachche ke liye hain, Chapter: "${ctx.chapterName}"${ctx.subTopicName ? `, Sub-topic: "${ctx.subTopicName}"` : ""}. ${marksLine}
+Har sawal ko KHUD hal karke dekho. Inme se ek bhi galti ho to sawal FAIL karo, daya bilkul nahi:
+1. Diya jawab galat hai, ya hal jawab tak nahi pahunchta, ya do hisse poochhe par jawab ek hisse ka hai.
+2. MCQ me ek se zyada vikalp sahi hai, ya sahi jawab vikalpo me hai hi nahi.
+3. Koi vikalp na-mumkin hai — jaise "12 aur 12 ke beech", "22 aur 12 ke beech" ulta kram, HCF/LCM 0, rinatmak lambai/kshetrafal, prayikta 1 se zyada, 360 degree se bada kon, ya digit badal-badal kar banaya ajeeb vikalp.
+4. Figure par jawab chhapa hai (figure ke label me wahi maan jo nikalna tha), ya figure ke naap sawal ke number se nahi milte, ya figure ka type sawal se alag hai.
+5. Sawal is chapter/sub-topic se bahar ke concept ka hai, ya upar ki class ka topic/bhasha/kathinai hai.
+6. Level galat hai: basic sawal advance/olympiad jaisa mushkil, ya advance/olympiad sawal sirf seedha hisaab (koi soch/trick nahi) — dono fail. MCQ seedha ho, trick na ho to fail; level se bahar zyada tricky bhi fail.
+7. Sawal adhoora hai (number/data gayab), na-mumkin ganit hai (jaise 20, 5, 15 bhujao wala tribhuj), ya computer wale nishan hain (2^5, sqrt(), * guna, / wala bhinn) — nishan bachcho wale roop me hon: power upar chhoti, √, ×, ÷.
+8. Sawal ke text me level tag (basic/advance/olympiad/enrichment/unnat) hai, ya faltu baat hai (jagah-kahani, "ulta sawal" label, "sochkar hal kijiye/tareeka bhi likhiye" jaisi generic hidayat).
+Lengthy sawal (example/case type, 4-6 line) bilkul chalega — lambai ke karan kabhi fail mat karo.
 Sawal:\n${list}\n
 Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
-    const parsed = await geminiJson(prompt, undefined, 1500,
+    const remaining = deadline - Date.now();
+    if (remaining < 8_000) { reason = "timeout"; break; }
+    const res = await geminiJson(prompt, undefined, 1500,
       (p) => Array.isArray(p) ? p.length > 0
         : Array.isArray((p as { verdicts?: unknown[] })?.verdicts)
-          && ((p as { verdicts: unknown[] }).verdicts.length > 0)) as
+          && ((p as { verdicts: unknown[] }).verdicts.length > 0),
+      Math.min(90_000, remaining));
+    const parsed = res.value as
       { verdicts?: Record<string, unknown>[] } | Record<string, unknown>[] | null;
     const verdicts = Array.isArray(parsed) ? parsed : parsed?.verdicts;
     if (!verdicts?.length) {
-      console.error("[hybrid] verify batch khaali/parse fail");
+      reason = res.reason;
+      console.error(`[hybrid] verify batch fail: ${res.reason}`);
       continue; // is batch ke sawal bank me nahi, baaki batch chalega
     }
     const pass = new Set(verdicts
@@ -197,40 +258,89 @@ Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass"
       .map((v) => Number(v.n ?? v.index ?? v.q)));
     batch.forEach((d, j) => { if (pass.has(j + 1)) passed.push(d); });
   }
-  return passed;
+  return { passed, reason };
 }
+
+const failJson = (reason: AiReason, extra: Record<string, unknown> = {},
+  status = 200) => NextResponse.json(
+  { ok: false, reason, message: aiReasonText(reason, "wa"),
+    messageEn: aiReasonText(reason, "en"), ...extra }, { status });
 
 export async function POST(req: Request) {
   let body: HybridBody;
   try { body = await req.json() as HybridBody; } catch {
     return NextResponse.json({ ok: false, reason: "bad_json" });
   }
-  // Purane History DPP ka English roop (Manish 22 Dec MJ 07): bank ke
-  // purane sawal me optionsEn khaali ho sakta hai. English paper khulte/
-  // download hote samay Hindi sawal/options ka sahi English anuvaad AI
-  // se ban kar record me save hoga — Hindi option dikhana band hai.
+  // Bina login AI kharch ki seema (Problem 29): DPP bina login wala
+  // design waisa hi, par AI mang par rate limit + ek saath chal rahe
+  // kaam ki seema, taaki quota koi khaali na kar paye.
+  const ip = clientIp(req);
+  const bucket = body.mode === "translate" ? "translate" : "hybrid";
+  const rate = checkAiRateLimit(bucket, ip);
+  if (!rate.ok)
+    return failJson("rate_limited", { retryAfterSec: rate.retryAfterSec }, 429);
+  if (!acquireAiSlot(bucket, ip))
+    return failJson("rate_limited", { retryAfterSec: 30 }, 429);
+  try {
+    return await handleHybrid(body);
+  } finally {
+    releaseAiSlot(bucket, ip);
+  }
+}
+
+async function handleHybrid(body: HybridBody) {
+  // Input ki seema pakki — bahut lambi list/note AI kharch badhati hai.
+  body = { ...body,
+    className: String(body.className ?? "").slice(0, 60) || undefined,
+    chapterName: String(body.chapterName ?? "").slice(0, 200),
+    subTopicName: String(body.subTopicName ?? "").slice(0, 200),
+    note: String(body.note ?? "").slice(0, 500) || undefined,
+    subTopicNames: (Array.isArray(body.subTopicNames) ? body.subTopicNames : [])
+      .slice(0, 40).map((n) => String(n).slice(0, 120)),
+    avoidTexts: (Array.isArray(body.avoidTexts) ? body.avoidTexts : [])
+      .slice(0, 60).map((t) => String(t).slice(0, 500)),
+    referenceTexts: (Array.isArray(body.referenceTexts) ? body.referenceTexts : [])
+      .slice(0, 20).map((t) => String(t).slice(0, 500)),
+  };
+  // Purane History DPP ka English roop: anuvaad chhote tukdo me
+  // (Problem 35) — bada DPP (40+ sawal) ek call me atakta tha.
   if (body.mode === "translate") {
     const texts = (Array.isArray(body.texts) ? body.texts : [])
-      .map((t) => String(t ?? "").slice(0, 600)).filter((t) => t.trim()).slice(0, 60);
+      .map((t) => String(t ?? "").slice(0, 600)).filter((t) => t.trim())
+      .slice(0, 240);
     if (!texts.length) return NextResponse.json({ ok: false, reason: "no_texts" });
-    const prompt = `Translate each Hindi maths question/option below into simple, correct English for a school DPP paper. Keep every number, symbol, name and maths sign exactly as it is. Do not add or remove anything. Output ONLY JSON: {"texts":["...","..."]} with exactly ${texts.length} entries, in the same order. No Devanagari letters anywhere in the output.\n\n${texts.map((t, i) => `${i + 1}. ${t}`).join("\n")}`;
-    const parsed = await geminiJson(prompt, undefined, 6000,
-      (p) => Array.isArray((p as { texts?: unknown[] })?.texts)
-        && ((p as { texts: unknown[] }).texts.length === texts.length)) as
-      { texts?: unknown[] } | null;
-    const out = (parsed?.texts ?? []).map((t) => String(t ?? "").trim());
-    if (out.length !== texts.length || out.some((t) => !t || /[\u0900-\u097f]/.test(t)))
-      return NextResponse.json({ ok: false, reason: "ai_unavailable" });
+    const out: string[] = [];
+    for (const chunk of chunkTexts(texts, 12, 3000)) {
+      const prompt = `Translate each Hindi maths question/option below into simple, correct English for a school DPP paper. Keep every number, symbol, name and maths sign exactly as it is. Do not add or remove anything. Output ONLY JSON: {"texts":["...","..."]} with exactly ${chunk.length} entries, in the same order. No Devanagari letters anywhere in the output.\n\n${chunk.map((t, i) => `${i + 1}. ${t}`).join("\n")}`;
+      let got: string[] = [];
+      let lastReason: AiReason = "bad_reply";
+      for (let attempt = 0; attempt < 2 && !got.length; attempt++) {
+        const res = await geminiJson(prompt, undefined, 4000,
+          (p) => Array.isArray((p as { texts?: unknown[] })?.texts)
+            && ((p as { texts: unknown[] }).texts.length === chunk.length),
+          75_000);
+        const parsed = res.value as { texts?: unknown[] } | null;
+        const vals = (parsed?.texts ?? []).map((t) => String(t ?? "").trim());
+        if (vals.length === chunk.length
+            && vals.every((t) => t && !/[\u0900-\u097f]/.test(t))) got = vals;
+        else lastReason = res.value ? "bad_reply" : res.reason;
+      }
+      if (!got.length) return failJson(lastReason);
+      out.push(...got);
+    }
     return NextResponse.json({ ok: true, texts: out });
   }
-  const chapterName = String(body.chapterName ?? "").slice(0, 200).trim();
-  if (!chapterName) return NextResponse.json({ ok: false, reason: "no_chapter" });
+  const chapterName = String(body.chapterName ?? "").trim();
+  if (!chapterName) return failJson("no_chapter");
+  const classNo = Math.round(Number(body.classNo) || 0);
+  if (!((classNo >= 3 && classNo <= 10) || (classNo >= 101 && classNo <= 999)))
+    return NextResponse.json({ ok: false, reason: "bad_class",
+      message: "class sahi nahi hai", messageEn: "class is not valid" });
   const image = body.image && IMAGE_MIMES.includes(body.image.mimeType ?? "")
     && typeof body.image.data === "string" && body.image.data.length <= MAX_IMAGE_B64
     && /^[A-Za-z0-9+/=]+$/.test(body.image.data)
     ? { mimeType: body.image.mimeType as string, data: body.image.data } : undefined;
-  if (body.mode === "photo" && !image)
-    return NextResponse.json({ ok: false, reason: "no_photo" });
+  if (body.mode === "photo" && !image) return failJson("bad_photo");
   // PDF batch: ek baar me zyada se zyada 6 page photo, kul size seema me.
   const images = (Array.isArray(body.images) ? body.images : [])
     .filter((im) => IMAGE_MIMES.includes(im?.mimeType ?? "")
@@ -239,57 +349,118 @@ export async function POST(req: Request) {
     .map((im) => ({ mimeType: im.mimeType as string, data: im.data as string }));
   if (body.mode === "pdf" && (!images.length
       || images.reduce((a, im) => a + im.data.length, 0) > 4_200_000))
-    return NextResponse.json({ ok: false, reason: "no_pdf_pages" });
+    return failJson("bad_pdf");
 
-  // Ek photo = sab level (4+4+4+4). Refill = jo level kam, utne hi.
+  // Ek photo = sab level 6+6+6+6 = 24. Refill/PDF = jo level kam, utne hi.
   const want: Record<LevelKey, number> = body.mode === "refill" || body.mode === "pdf"
     ? { basic: 0, moderate: 0, advance: 0, olympiad: 0,
         ...Object.fromEntries(Object.entries(body.levels ?? {})
           .map(([k, v]) => [k, Math.min(8, Math.max(0, Math.round(Number(v) || 0)))])) }
     : { basic: 6, moderate: 6, advance: 6, olympiad: 6 };
-  if (!Object.values(want).some((n) => n > 0))
+  const totalWant = Object.values(want).reduce((a, b) => a + b, 0);
+  if (!totalWant)
     return NextResponse.json({ ok: false, reason: "nothing_wanted" });
 
-  // 21 Dec 2026 shaam: Class 9 ke do chapter refill me ek bhi MCQ nahi
-  // bana aur poora refill fail ho gaya. Ek baar ka khaali/MCQ-bina jawab
-  // aakhri haar nahi — saaf reminder ke saath ek baar aur banana try
-  // karo, pehle batch ke pass sawal bhi saath rakho.
-  const totalWant = Object.values(want).reduce((a, b) => a + b, 0);
-  const mcqExpected = body.needMcq != null ? body.needMcq > 0 : totalWant >= 4;
+  const classLabel = isMj05Class(body.className)
+    ? "MJ 05 (Class 5)"
+    : body.className?.trim() || `Class ${classNo}`;
+  const checkCtx: CheckContext = { classLabel, chapterName,
+    subTopicName: String(body.subTopicName ?? ""),
+    testMarksPlan: body.testMarksPlan };
+  // Poori mang ki samay-seema: banana + jaanch + top-up sab mila kar
+  // 4 minute ke andar, warna imaandaar timeout karan ke saath ruko.
+  const deadline = Date.now() + 240_000;
+  // Rata server par hi roko (Batch 3): bank ke sawal (avoid list) aur
+  // is mang me pehle bane sawal — digit-badla copy checker tak bhi
+  // nahi jayega, quota bhi bachega.
+  const rataPool = (body.avoidTexts ?? []).map((textHi) => ({
+    textHi, topicId: "ai-server",
+    fingerprint: fingerprint(textHi),
+    structuralKey: structuralKey(textHi, "ai-server") }));
+  const desiredMcq = body.needMcq != null
+    ? Math.min(totalWant, Math.max(0, Math.round(body.needMcq)))
+    : Math.round(totalWant / 2);
+
   let verified: AiDraft[] = [];
   let madeCount = 0;
   let pattern = "";
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let lastReason: AiReason = "bad_reply";
+  // Poore sawal (Problem 36): aadhe milne par rukna band. Kami jis
+  // level/type me hai, sirf wahi dobara maango (top-up), zyada se
+  // zyada 3 koshish, deadline ke andar.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const gotPerLevel: Partial<Record<LevelKey, number>> = {};
+    for (const d of verified) gotPerLevel[d.level] = (gotPerLevel[d.level] ?? 0) + 1;
+    const missing = levelShortfall(want, gotPerLevel);
+    const missingTotal = shortfallTotal(missing);
+    const mcqGot = verified.filter((q) => q.type === "mcq").length;
+    const missingMcq = Math.max(0, Math.min(missingTotal, desiredMcq - mcqGot));
+    if (!missingTotal && attempt > 0) break;
+    if (Date.now() > deadline - 15_000) { lastReason = "timeout"; break; }
+    const askWant = attempt === 0 ? want : missing;
+    const askBody: HybridBody = { ...body,
+      needMcq: body.needMcq != null || attempt > 0 ? missingMcq : undefined,
+      needSubjective: body.needSubjective != null || attempt > 0
+        ? missingTotal - missingMcq : undefined,
+      avoidTexts: [...(body.avoidTexts ?? []),
+        ...verified.map((q) => q.textHi)].slice(-60) };
     const extra = attempt === 0 ? "" :
-      "\nपिछली बार जवाब में MCQ सवाल नहीं आए / सवाल check में रुक गए। इस बार पक्का ध्यान दो: हर level में आधे MCQ (4 विकल्प, हर MCQ tricky, एक ही सही जवाब) और आधे subjective बनाओ, सवाल साफ और उसी class के level के रखो।";
-    const made = await geminiJson(makePrompt(body, want, extra), body.mode === "pdf" ? images : image,
+      `\nपिछली बार कुछ सवाल check में रुक गए / कम बने। इस बार सिर्फ कमी वाले level के सवाल बनाओ: ${HYBRID_LEVELS.filter((lv) => askWant[lv] > 0).map((lv) => `${lv} ${askWant[lv]}`).join(", ")}। बिल्कुल ${missingMcq} MCQ (4 विकल्प, हर MCQ tricky, एक ही सही जवाब, नामुमकिन विकल्प बिल्कुल नहीं) और ${missingTotal - missingMcq} subjective बनाओ। सवाल साफ, उसी class/chapter/sub-topic के level के रखो, figure पर जवाब मत छापो, और पहले बने सवालों का digit बदला copy बिल्कुल मत बनाओ।`;
+    const madeRes = await geminiJson(
+      makePrompt(askBody, askWant, extra),
+      body.mode === "pdf" ? images : image,
       14000, (p) => Array.isArray((p as { questions?: unknown[] })?.questions)
-        && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q))) as
+        && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q)),
+      Math.max(20_000, deadline - Date.now() - 45_000));
+    const made = madeRes.value as
       { pattern?: string; questions?: unknown[] } | null;
     if (!made?.questions?.length) {
-      if (attempt === 0 && !verified.length) continue;
-      break;
+      lastReason = madeRes.reason;
+      console.error(`[hybrid] attempt ${attempt + 1}: banana fail (${lastReason})`);
+      if (attempt === 0 && !verified.length
+          && (lastReason === "quota" || lastReason === "no_key")) break;
+      continue;
     }
-    pattern = String(made.pattern ?? "").slice(0, 300);
+    pattern = String(made.pattern ?? "").slice(0, 300) || pattern;
     const drafts = made.questions.map(cleanDraft).filter(Boolean) as AiDraft[];
-    // Level ginti ka hisaab rakho — zyada aaye to kata, kam aaye to utne hi.
+    // Level ginti ka hisaab: kami se zyada aaye to kata, aur rata/
+    // duplicate server par hi roka — checker tak sirf saaf sawal.
     const capped: AiDraft[] = [];
     const perLevel: Record<string, number> = {};
     for (const d of drafts) {
       perLevel[d.level] = (perLevel[d.level] ?? 0) + 1;
-      if (perLevel[d.level] <= want[d.level]) capped.push(d);
+      if (perLevel[d.level] > (missing[d.level] ?? 0)) continue;
+      if (isRataOrDuplicate(d, "ai-server", [...rataPool,
+          ...verified.map((q) => ({ textHi: q.textHi, topicId: "ai-server",
+            fingerprint: fingerprint(q.textHi),
+            structuralKey: structuralKey(q.textHi, "ai-server") })),
+          ...capped.map((q) => ({ textHi: q.textHi, topicId: "ai-server",
+            fingerprint: fingerprint(q.textHi),
+            structuralKey: structuralKey(q.textHi, "ai-server") }))])) {
+        console.error("[hybrid] rata/duplicate draft server par roka");
+        continue;
+      }
+      capped.push(d);
     }
     madeCount += capped.length;
-    const fresh = await verifyDrafts(capped);
+    if (!capped.length) { lastReason = "check_failed"; continue; }
+    const check = await verifyDrafts(capped, checkCtx, deadline);
+    if (!check.passed.length) lastReason = check.reason;
     const seen = new Set(verified.map((q) => q.textHi));
-    verified = [...verified, ...fresh.filter((q) => !seen.has(q.textHi))];
-    const mcqGot = verified.filter((q) => q.type === "mcq").length;
-    if (verified.length && (!mcqExpected || mcqGot > 0)) break;
-    console.error(`[hybrid] attempt ${attempt + 1}: verified ${verified.length}, MCQ ${mcqGot} — ${attempt === 0 ? "ek baar aur try" : "haar"}`);
+    verified = [...verified, ...check.passed.filter((q) => !seen.has(q.textHi))];
+    console.error(`[hybrid] attempt ${attempt + 1}: verified ${verified.length}/${totalWant}`);
   }
+  const gotPerLevel: Partial<Record<LevelKey, number>> = {};
+  for (const d of verified) gotPerLevel[d.level] = (gotPerLevel[d.level] ?? 0) + 1;
+  const shortfall = levelShortfall(want, gotPerLevel);
   if (!verified.length)
-    return NextResponse.json({ ok: false, reason: madeCount ? "check_failed" : "ai_unavailable",
-      made: madeCount, pattern });
+    return failJson(madeCount ? "check_failed" : lastReason,
+      { made: madeCount, want: totalWant, pattern });
   return NextResponse.json({ ok: true, pattern, made: madeCount,
+    want: totalWant, verified: verified.length, perLevel: gotPerLevel,
+    shortfall, shortfallTotal: shortfallTotal(shortfall),
+    ...(shortfallTotal(shortfall)
+      ? { reason: lastReason, message: aiReasonText(lastReason, "wa"),
+          messageEn: aiReasonText(lastReason, "en") } : {}),
     questions: gateMj05Figures(verified, body.className) });
 }

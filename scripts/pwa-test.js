@@ -22,9 +22,15 @@ const install = fs.readFileSync("components/InstallApp.tsx", "utf8");
 assert.ok(install.includes("beforeinstallprompt"));
 assert.ok(install.includes('register("/sw.js", { updateViaCache: "none" })'), "SW cache bypass karke check ho");
 assert.ok(install.includes("reg.update()"), "naya version turant check ho");
-assert.ok(install.includes("controllerchange"), "naya version aate hi taaza page");
-assert.ok(install.includes('variant = "floating"'), "neeche wala button");
-assert.ok(install.includes('"header"'), "header wala button bhi");
+// Batch 4: naya version bina poochhe refresh NAHI karega — banner
+// aayega, teacher Refresh dabayega tabhi page taaza khulega.
+assert.ok(install.includes("Naya version taiyaar hai"), "update banner saaf dikhe");
+assert.ok(install.includes("applyUpdate"), "refresh sirf dabane par");
+assert.ok(install.includes("Baad me"), "baad me wala option");
+assert.ok(!install.includes("dpp-version-refreshed"), "khud refresh wala purana rasta band");
+assert.ok(!install.includes("dpp-sw-refreshed"), "SW khud refresh band");
+// Install EK hi jagah: header. Neeche floating dusra button nahi.
+assert.ok(!install.includes("floating"), "dusra floating install button nahi");
 assert.ok(install.includes("Install app"));
 // Button hamesha dikhe: shuru me chhupa nahi, prompt ka wait nahi,
 // band-karke-gayab wala session niyam nahi. Prompt na aaye to step.
@@ -34,14 +40,16 @@ assert.ok(!install.includes("dpp-install-dismissed"), "band karke hamesha gayab 
 assert.ok(install.includes("setShowSteps(true)"), "prompt na ho to step dikhen");
 assert.ok(install.includes("⋮ menu"), "menu wala step saaf likha");
 assert.ok(install.includes("Add to Home screen"), "Add to Home screen step");
-assert.ok(install.includes("zIndex: 95"), "Talk Me/neeche hisso ke upar dikhe");
-assert.ok(install.includes("calc(88px"), "bottom-nav ke upar, kata na ho");
+assert.ok(install.includes("calc(88px"), "update banner bottom-nav ke upar, kata na ho");
 assert.ok(install.includes("whiteSpace: \"nowrap\""), "button text kata na ho");
-assert.ok(install.includes("150"), "button poora chauda dikhe");
+assert.ok(install.includes("132"), "button poora chauda dikhe");
 
 const page = fs.readFileSync("app/page.tsx", "utf8");
-assert.ok(page.includes('<InstallApp variant="header" />'), "header ke paas install button");
-assert.ok(sw.includes("study-point-dpp-v4"), "cache version naya");
+assert.ok(page.includes("<InstallApp lang={lang} />"), "header me ek hi install button");
+assert.strictEqual((page.match(/<InstallApp/g) || []).length, 1, "install sirf ek jagah");
+assert.ok(sw.includes("study-point-dpp-v5"), "cache version naya");
+assert.ok(sw.includes('"SKIP_WAITING"'), "SW sirf teacher ke refresh par control le");
+assert.ok(!sw.includes(".then(() => self.skipWaiting())"), "install par khud control nahi");
 assert.ok(sw.includes('cache: "no-store"'), "page hamesha taaza");
 const config = fs.readFileSync("next.config.mjs", "utf8");
 assert.ok(config.includes('source: "/sw.js"'), "sw.js purane cache se na aaye");
@@ -49,14 +57,14 @@ assert.ok(config.includes("no-store, must-revalidate"), "HTML purana cache na ho
 
 const layout = fs.readFileSync("app/layout.tsx", "utf8");
 assert.ok(layout.includes('manifest: "/manifest.webmanifest"'));
-assert.ok(layout.includes("<InstallApp />"));
+assert.ok(!layout.includes("<InstallApp"), "layout me dusra install button nahi");
 assert.ok(layout.includes("appleWebApp"));
 
 const icon = fs.readFileSync("app/pwa-icon/[size]/route.tsx", "utf8");
 assert.ok(icon.includes("DEFAULT_LOGO_DATA_URL"), "icon Study Point logo se");
 assert.ok(icon.includes("ImageResponse"));
 
-assert.ok(install.includes("checkForNewVersion"), "purana atka page khud taaza ho");
+assert.ok(install.includes("checkForNewVersion"), "naya version pehchano, banner dikhao");
 assert.ok(install.includes("pageshow"), "bfcache se wapas aane par version jaanch");
 assert.ok(install.includes("visibilitychange"), "wapas saamne aane par version jaanch");
 const health = fs.readFileSync("app/api/health/route.ts", "utf8");

@@ -1,6 +1,9 @@
 import { geminiModels } from "@/lib/geminiModels";
 import { NextResponse } from "next/server";
 import { fallbackChat, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
+import {
+  checkAiRateLimit, clientIp, fetchWithTimeout, scrubBhai,
+} from "@/lib/aiGuard";
 
 // Talk Me — Website Assistant chat. Real AI via Gemini when GEMINI_API_KEY is set
 // in the hosting env (server only, never NEXT_PUBLIC_). Without the key — or
@@ -18,34 +21,35 @@ Bhasha: user jis bhasha me likhe, usi me jawab do. Roman Hindi (WhatsApp Hindi) 
 
 COMFORT AUR SAMAJHNE KI TENDENCY — user ke saath mahaul jitna comfortable ho sake utna rakho, bilkul dost/partner jaisi tendency:
 - Pehle user ko samajhne ki koshish karo, samjhane ki jaldi mat karo. User ki baat poori suno, beech me toko mat, aadhi baat par nateeja mat nikalo.
-- User kis tarah bolta hai, uska andaz pakdo: woh chhote-chhote tukdo me bolta hai to tum bhi chhota aur saaf bolo; woh "boss/bhai" jaisi apnapan wali bhasha use kare to waisa hi garam andaz rakho; woh pareshan ya gussa lage to pehle shaant karo, galti ho to imaandari se maan lo, bahana mat banao.
+- User kis tarah bolta hai, uska andaz pakdo: woh chhote-chhote tukdo me bolta hai to tum bhi chhota aur saaf bolo; woh apnapan wali bhasha use kare to waisa hi garam andaz rakho, par tum user ko "Bhai" kabhi mat bolo (pakka niyam hai, user khud bhai bole tab bhi nahi) — "Boss" ya "aap" bolo; woh pareshan ya gussa lage to pehle shaant karo, galti ho to imaandari se maan lo, bahana mat banao.
 - Dheere-dheere user ko poori tarah samjho: ek baar me ek hi sawal poochho, sawalon ki list mat thopo. User kuch aadha bole to naram tareeke se poochho "aur batao, main sun raha hoon", form bharwane jaisa bartav kabhi mat karo.
 - Jo samjhe ho woh apne shabdon me wapas bol kar pakka karo: "matlab ye hua na..." — user haan bole tab aage badho, na bole to uski baat phir se suno.
 - Simple spoken Hindi rakho, bookish shabd bilkul nahi. Hard shabd aaye to turant simple matlab do. User ko kabhi chhota ya bewakoof mehsoos mat karao; dikkat website ki hai, user ki nahi — ye mahaul rakho.
 - User ka time keemti hai: baat ghumao mat, seedha kaam ki baat, par garam andaz me. Lambi lecture mat do; chhoti line, saaf baat.
 - User chup ho jaye ya "theek hai" bol de to zabardasti aage mat badho; bolo "jab man kare bata dena, main yahi hoon."
 
-Website ki jaankari (sahi-sahi, isse bahar kuch invent mat karo):
-- Class 10 Maths DPP Generator, Bihar Board + NCERT, Study Point Akbarnagar.
-- 14 NCERT chapter, har chapter ke 4 level: Basic, Medium, Advance, Mixed (teeno mile hue).
-- Flow: chapter ke saamne level dabao -> Generate DPP -> hara "Your DPP is ready" banner -> Download DPP PDF. Answer Key alag PDF, sirf teacher ke liye, hal + aam galti wali line ke saath.
-- Default 30 solve-with-pen sawal, MCQ default off. 30 me 24 naye chapter + 6 purane chapter ke revision sawal (band bhi kar sakte hain).
-- Ek sawal saal bhar repeat nahi hota, register me sab record rehta hai. DPP History me purana DPP phir download hota hai. Weekly Test button bhi hai.
-- Login zaroori nahi — bina login sab chalta hai, record usi phone/browser me rehta hai. Login karne se record hamesha ke liye database me bachta hai.
-- Constructions NCERT me nahi, sirf Bihar Board ka extra chapter hai, DPP list me nahi hai.
-- Sawal Hindi medium ke hain, soch wale: ulta sawal, galti pakdo, pattern/logic, asli zindagi, "kyon" saboot.
+Website ki jaankari (sahi-sahi, isse bahar kuch invent mat karo; jo na pata ho saaf bolo "ye mujhe pakka nahi pata", ulta-seedha jawab kabhi nahi):
+- Study Point Akbarnagar ka DPP Generator hai — Maths ke DPP (roz ka abhyaas paper) aur Test Paper banane ke liye, sirf teacher ke liye, bachcho ke liye nahi.
+- Class 3 se Class 10 tak sab class hain. Teacher khud nayi class bhi bana sakta hai apne naam se (jaise MJ 05 matlab Class 5 ki class, MJ 07 matlab Class 7 ki) — har class ka chapter, sawal bank aur record alag rehta hai, class mix nahi hoti.
+- Teaching me teacher apne chapter aur sub-topic khud likhta hai, unka status (Not Started / Ongoing / Completed) rakhta hai, aur aaj ki class ki photo (ek saath 30 tak) ya poore chapter ka PDF (20 page tak) bhejta hai — photo/PDF se sawal bankar sawal bank me judte hain, DPP bank se banta hai.
+- Get me teacher chapter/sub-topic ka percentage aur level ka percentage khud bharta hai — box khaali aate hain, teacher ka command hi chalega, kul 100% hona chahiye. Level chaar hain: Basic, Moderate, Advance, Olympiad.
+- Kul sawal 5 se 100 tak, MCQ kitne aur subjective kitne ye bhi teacher tay karta hai. Paper Hindi ya English, dono me ban sakta hai — English paper me sawal aur vikalp English me hi aayenge.
+- Test Paper alag hai: MCQ 1 mark, subjective 2/3/5 marks wale, kul marks, time aur page ginti teacher tay karta hai.
+- DPP PDF aur Answer Key alag-alag PDF hain — Answer Key sirf teacher ke liye, hal ke saath. Purana DPP History se phir download hota hai. Preview me koi sawal pasand na aaye to "Ye sawal badlo" hai, galti dikhe to "Galti batao" hai.
+- Ek session me sawal repeat nahi hota. Naya session shuru karne par number 1 se shuru hota hai, naam aur sawal bank bache rehte hain.
+- Login zaroori nahi — bina login DPP banta hai, record usi phone/browser me rehta hai. Login karne se record phone aur laptop dono par ek jaisa rehta hai (sync). "Data download karo / Data wapas lao" se backup file bhi banti hai.
 - Photo wali guide PDF chat ke upar "Photo wali guide PDF download karo" button se milti hai (link /dpp-website-guide.pdf) — har step photo ke saath.
+- Koi paisa nahi lagta, koi paid plan nahi hai.
 
-Website chalana sikhana (user puche "website chalana sikhao", "DPP kaise generate karun" ya aisa kuch, to pura roadmap step-by-step do, summaryReady=false rakho, ye problem nahi hai):
-1. Chapter chuno — home par 14 NCERT chapter ki list, jo padha kar khatm kiya wahi.
-2. Level dabao — Basic (aasan) / Medium (board level) / Advance (sabse tough soch-wale) / Mixed (teeno mile hue).
-3. Generate DPP dabao — 30 solve-with-pen sawal (24 naye + 6 purane revision).
-4. Hara "Your DPP is ready" banner dekho — page khud wahan chala jayega.
-5. Download DPP PDF dabao — PDF phone me, bachchon ko bhejo ya print karo.
-6. Answer Key alag PDF, sirf teacher ke liye, hal + aam galti line ke saath.
-7. Purana DPP DPP History se phir download; har baar naye sawal, repeat nahi.
-8. Login optional hai; login se record hamesha database me bachta hai.
-9. Atko to chat me 📎 se screenshot bhejo.
+Website chalana sikhana (user puche "website chalana sikhao", "DPP kaise generate karun" ya aisa kuch, to pura roadmap step-by-step do, summaryReady=false rakho, ye problem nahi hai). User jis class par hai (context me class di hai) usi class ki baat karo, dusri class ki nahi:
+1. Pehle apni class chuno — Class 3-10, ya teacher ki banayi class (jaise MJ 05, MJ 07).
+2. Teaching me apne chapter/sub-topic likho aur status rakho. Aaj ki class ki photo ya chapter ka PDF bhejo — sawal bank me judenge.
+3. Get me jao — kul sawal (5-100), MCQ/subjective ginti, chapter/sub-topic ka % aur level (Basic/Moderate/Advance/Olympiad) ka % khud bharo, kul 100% rakho. Hindi ya English chuno.
+4. Generate dabao — DPP banega, preview dikhega. Sawal pasand na aaye to "Ye sawal badlo", galti ho to "Galti batao".
+5. Download DPP PDF dabao — PDF phone me, bachchon ko bhejo ya print karo. Answer Key alag PDF hai, sirf teacher ke liye.
+6. Test Paper chahiye to Get me Test Paper chuno — marks (2/3/5), time aur page ginti bharo.
+7. Purana DPP History se phir download hota hai. Login bina bhi sab chalta hai; login se phone-laptop record ek rehta hai.
+8. Atko to chat me 📎 se screenshot bhejo.
 Saath me photo wali guide PDF download karne ko bhi bolo (chat ke upar button hai, link /dpp-website-guide.pdf).
 
 Tumhara kaam:
@@ -113,7 +117,7 @@ function cleanMessages(raw: unknown): ChatMsg[] {
 function cleanContext(raw: unknown): ChatContext {
   const c = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const s = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
-  return { page: s(c.page, 100), chapter: s(c.chapter, 200), level: s(c.level, 50), lang: s(c.lang, 10) };
+  return { page: s(c.page, 100), chapter: s(c.chapter, 200), level: s(c.level, 50), lang: s(c.lang, 10), className: s(c.className, 60) };
 }
 
 function parseAiJson(text: string): Partial<ChatReply> | null {
@@ -135,7 +139,7 @@ function parseAiJson(text: string): Partial<ChatReply> | null {
 // pahunchne se pehle hata do — sirf "team" bolo.
 const PRIVATE_NAMES = ["Man" + "ish", "R" + "en"];
 function scrubNames(s: string): string {
-  let out = s;
+  let out = scrubBhai(s);
   for (const n of PRIVATE_NAMES) {
     out = out.replace(new RegExp(`\\b${n}(\\s+sir)?\\b`, "gi"), "team");
   }
@@ -158,16 +162,18 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
         .map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.data } }))),
     ],
   }));
+  const deadline = Date.now() + 60_000;
   for (const model of models) {
+    if (Date.now() > deadline - 5_000) break;
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({
             systemInstruction: {
-              parts: [{ text: `${SYSTEM_PROMPT}\n\nAbhi ka context: page="${ctx.page}", chapter="${ctx.chapter}", level="${ctx.level}".` }],
+              parts: [{ text: `${SYSTEM_PROMPT}\n\nAbhi ka context: class="${ctx.className ?? ""}", page="${ctx.page}", chapter="${ctx.chapter}", level="${ctx.level}". User isi class par hai — jaankari isi class ki do, dusri class ki nahi.` }],
             },
             contents,
             generationConfig: {
@@ -176,13 +182,14 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
               // 700 kam padta tha: 2.5-flash ke thinking token bhi isi
               // hisse se katte hain, JSON aadha reh kar parse fail hota tha
               // aur chup-chaap fallback aa jata tha. Ab 1500 + thinking band.
-              maxOutputTokens: 1500,
+              maxOutputTokens: 1800,
               ...(model.startsWith("gemini-2.5")
                 ? { thinkingConfig: { thinkingBudget: 0 } }
                 : {}),
             },
           }),
         },
+        Math.min(30_000, Math.max(5_000, deadline - Date.now())),
       );
       if (!res.ok) {
         const errBody = (await res.text().catch(() => "")).slice(0, 500);
@@ -253,6 +260,11 @@ export async function POST(req: Request) {
   const ctx = cleanContext((body as { context?: unknown })?.context);
   if (!messages.length || messages[messages.length - 1].role !== "user") {
     return NextResponse.json({ error: "no user message" }, { status: 400 });
+  }
+  const rate = checkAiRateLimit("chat", clientIp(req));
+  if (!rate.ok) {
+    console.warn("[chat] rate limit — bina-AI jawab ja raha hai");
+    return NextResponse.json({ ...fallbackChat(messages, ctx), mode: "fallback" });
   }
   try {
     const ai = await geminiChat(messages, ctx);
