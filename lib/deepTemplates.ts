@@ -1662,6 +1662,26 @@ export function deepSkillTemplates(
           textEn: `Volume of cuboid ${l} by ${w} by ${h} cm?`,
           solutionHi: `आयतन = ${l} × ${w} × ${h} = ${l * w * h} घन सेमी।`,
           figure: { kind: "cuboid", labels: [`${l} सेमी`, `${h} सेमी`, `${w} सेमी`] } }; },
+      (r, d) => { const L = pick(r, [14, 16, 18, 20, 24, 25]), a = pick(r, [2, 3, 4]),
+          b = pick(r, [4, 5, 6, 7]), c = pick(r, [6, 8, 9, 10]), e = pick(r, [2, 3, 4]);
+        const vol = L * (a * (b + e) + c * e);
+        return { topicId, answer: String(vol),
+          textHi: `आकृति में दो घनाभाकार टुकड़ों से बनी L-आकार की ठोस आकृति दिखाई गई है। फलक ABCDEFA के सभी कोण समकोण हैं और नाप आकृति में दिए गए हैं। इस ठोस का आयतन ज्ञात कीजिए।`,
+          textEn: `The figure shows an L-shaped solid made of two cuboid pieces. All angles of face ABCDEFA are right angles and the measurements are given in the figure. Find the volume of the solid.`,
+          solutionHi: `खड़ा टुकड़ा = ${L} × ${a} × (${b}+${e}) = ${L * a * (b + e)} घन सेमी। लेटा टुकड़ा = ${L} × ${c} × ${e} = ${L * c * e} घन सेमी। कुल आयतन = ${vol} घन सेमी।`,
+          figure: { kind: "l-shaped-solid",
+            labels: [`${L} सेमी`, `${a} सेमी`, `${b} सेमी`, `${c} सेमी`, `${e} सेमी`],
+            values: [L, a, b, c, e] } }; },
+      (r, d) => { const w = pick(r, [40, 50, 60, 80, 100]), h = pick(r, [10, 12, 15, 20]),
+          dep = pick(r, [20, 25, 30]);
+        const vol = w * dep * h * 6;
+        return { topicId, answer: String(vol),
+          textHi: `आकृति में तीन सीढ़ियों वाली सीढ़ी दिखाई गई है। नाप आकृति में दिए गए हैं। सीढ़ी बनाने में लगे ठोस का आयतन ज्ञात कीजिए।`,
+          textEn: `The figure shows a staircase with three steps. Measurements are given in the figure. Find the volume of the solid used to make it.`,
+          solutionHi: `तीनों सीढ़ियों की ऊँचाई ${h}, ${2 * h}, ${3 * h} सेमी है। आयतन = ${w} × ${dep} × (${h}+${2 * h}+${3 * h}) = ${vol} घन सेमी।`,
+          figure: { kind: "stairs",
+            labels: [`${w} सेमी`, `${h} सेमी`, `${dep} सेमी`],
+            values: [w, h, dep] } }; },
       (r, d) => { const s = ri(r, 3, 18 * m);
         return { topicId, answer: String(6 * s * s),
           textHi: `${s} सेमी भुजा वाले घन का कुल पृष्ठ क्षेत्रफल कितना है?`,

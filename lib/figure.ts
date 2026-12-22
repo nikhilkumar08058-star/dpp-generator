@@ -17,7 +17,9 @@ export type FigureKind =
   | "protractor" | "angle" | "semicircle" | "clock" | "ruler"
   | "set-square" | "compass" | "fraction-bar" | "grid"
   | "hemisphere" | "frustum" | "pyramid" | "prism" | "net"
-  | "combined-solid" | "hollow-cylinder";
+  | "combined-solid" | "hollow-cylinder" | "l-shaped-solid"
+  | "stairs" | "tent" | "toy" | "bucket" | "hollow-sphere"
+  | "composite-solid" | "custom-outline";
 
 export const FIGURE_KINDS: FigureKind[] = [
   "circle", "triangle", "right-triangle", "rectangle", "square",
@@ -26,7 +28,9 @@ export const FIGURE_KINDS: FigureKind[] = [
   "protractor", "angle", "semicircle", "clock", "ruler",
   "set-square", "compass", "fraction-bar", "grid",
   "hemisphere", "frustum", "pyramid", "prism", "net",
-  "combined-solid", "hollow-cylinder",
+  "combined-solid", "hollow-cylinder", "l-shaped-solid",
+  "stairs", "tent", "toy", "bucket", "hollow-sphere",
+  "composite-solid", "custom-outline",
 ];
 
 /** Source photo/PDF me figure ka type jaisa rahe, DPP me waisa hi
@@ -64,6 +68,21 @@ const FIGURE_ALIASES: Record<string, FigureKind> = {
   "संयुक्त-ठोस": "combined-solid", "जुड़ा-ठोस": "combined-solid",
   "hollow cylinder": "hollow-cylinder", "खोखला-बेलन": "hollow-cylinder",
   "pipe": "hollow-cylinder", "नली": "hollow-cylinder",
+  // L-aakar jude ghanabh (Manish 22 Dec raat, chitra 18.8 wala
+  // type): khada tukda + leta tukda, naap figure par.
+  "l-shaped": "l-shaped-solid", "l-shape": "l-shaped-solid",
+  "l-solid": "l-shaped-solid", "l-aakar": "l-shaped-solid",
+  "एल-आकार": "l-shaped-solid", "l-आकार": "l-shaped-solid",
+  "joined-cuboids": "l-shaped-solid", "two-cuboids": "l-shaped-solid",
+  "दो-घनाभाकार-टुकड़े": "l-shaped-solid", "जुड़े-घनाभ": "l-shaped-solid",
+  "step-solid": "stairs", "steps": "stairs", "seedhi": "stairs",
+  "सीढ़ी": "stairs", "सीढी": "stairs",
+  "tambu": "tent", "तंबू": "tent", "तंबु": "tent",
+  "khilona": "toy", "खिलौना": "toy",
+  "balti": "bucket", "बाल्टी": "bucket",
+  "hollow sphere": "hollow-sphere", "खोखला-गोला": "hollow-sphere",
+  "composite": "composite-solid", "संयुक्त": "composite-solid",
+  "custom": "custom-outline", "outline": "custom-outline",
   "right-triangle": "right-triangle", "samkon-tribhuj": "right-triangle",
   "समकोण-त्रिभुज": "right-triangle", "bar graph": "bar-graph",
   "number line": "number-line", "parallel lines": "parallel-lines",
@@ -77,6 +96,14 @@ export interface FigureSpec {
   labels?: string[];
   // Graph/bar-graph ke liye bindu/oonchai; baaki me naap ke number.
   values?: number[];
+  // Naya/anjaan type (Manish 22 Dec raat): teacher ko har figure
+  // ke liye baat na karni pade. AI composite-solid me hisse de
+  // (jaise khilona = ardhgola + belan, tambu = belan + shanku)
+  // ya custom-outline me aakriti ke kone ke bindu (0-100) de —
+  // aakriti usi varnan se banti hai, galat type kabhi nahi.
+  parts?: { kind: FigureKind; labels?: string[] }[];
+  points?: number[]; // custom-outline: x1,y1,x2,y2,... (0-100)
+  description?: string; // aakriti ka saaf varnan (text me bhi rahe)
 }
 
 const esc = (s: string) =>
@@ -87,9 +114,11 @@ const esc = (s: string) =>
 export function sanitizeFigure(raw: unknown): FigureSpec | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const d = raw as Record<string, unknown>;
-  const rawKind = typeof d.kind === "string"
-    ? d.kind.trim().toLowerCase().replace(/[\s_]+/g, "-")
-        .replace(/-(figure|diagram|shape)$/, "") : "";
+  const rawKind0 = typeof d.kind === "string"
+    ? d.kind.trim().toLowerCase().replace(/[\s_]+/g, "-") : "";
+  // "cuboid-figure" -> cuboid, par "l-shape" ka shape na kate.
+  const rawKind = rawKind0.length > 8
+    ? rawKind0.replace(/-(figure|diagram|shape)$/, "") : rawKind0;
   const kind = FIGURE_KINDS.includes(rawKind as FigureKind)
     ? (rawKind as FigureKind)
     : FIGURE_ALIASES[rawKind] ?? FIGURE_ALIASES[rawKind.replace(/-/g, " ")] ?? null;
@@ -103,9 +132,41 @@ export function sanitizeFigure(raw: unknown): FigureSpec | undefined {
         .slice(0, 12)
     : undefined;
   if (labels?.some((l) => /[<>{}]|__|TODO/i.test(l))) return undefined;
+  const parts = Array.isArray(d.parts)
+    ? d.parts.slice(0, 4).map((rawPart): { kind: FigureKind; labels?: string[] } | null => {
+        if (!rawPart || typeof rawPart !== "object") return null;
+        const pd = rawPart as Record<string, unknown>;
+        const pk = typeof pd.kind === "string"
+          ? pd.kind.trim().toLowerCase().replace(/[\s_]+/g, "-") : "";
+        const partKind = FIGURE_KINDS.includes(pk as FigureKind)
+          ? (pk as FigureKind)
+          : FIGURE_ALIASES[pk] ?? FIGURE_ALIASES[pk.replace(/-/g, " ")] ?? null;
+        if (!partKind || partKind === "composite-solid"
+          || partKind === "custom-outline") return null;
+        const pl = Array.isArray(pd.labels)
+          ? pd.labels.filter((x): x is string => typeof x === "string")
+              .map((x) => cleanDecimalNumbers(x.trim()).slice(0, 24))
+              .filter(Boolean).slice(0, 4) : undefined;
+        return { kind: partKind, ...(pl?.length ? { labels: pl } : {}) };
+      }).filter((x): x is { kind: FigureKind; labels?: string[] } => !!x)
+    : undefined;
+  const points = Array.isArray(d.points)
+    ? d.points.map((x) => Number(x))
+        .filter((x) => Number.isFinite(x) && x >= 0 && x <= 100).slice(0, 24)
+    : undefined;
+  const description = typeof d.description === "string"
+    ? d.description.trim().slice(0, 200) : "";
+  // custom-outline bina sahi bindu ke galat aakriti banegi — aisi
+  // figure chhodo, sawal varnan ke saath chalega, rukega nahi.
+  if (kind === "custom-outline" && (!points || points.length < 6
+    || points.length % 2 !== 0)) return undefined;
+  if (kind === "composite-solid" && !parts?.length) return undefined;
   return { kind,
     ...(labels?.length ? { labels } : {}),
-    ...(values?.length ? { values } : {}) };
+    ...(values?.length ? { values } : {}),
+    ...(parts?.length ? { parts } : {}),
+    ...(points?.length ? { points } : {}),
+    ...(description ? { description } : {}) };
 }
 
 // English paper me figure par Hindi naap kabhi nahi (Batch 2,
@@ -139,7 +200,9 @@ export function localizeFigure(
   fig: FigureSpec | undefined, lang: FigureLang,
 ): FigureSpec | undefined {
   if (!fig || lang !== "en") return fig;
-  return { ...fig, labels: fig.labels?.map((l) => localizeFigureLabel(l, lang)) };
+  return { ...fig, labels: fig.labels?.map((l) => localizeFigureLabel(l, lang)),
+    parts: fig.parts?.map((part) => ({ ...part,
+      labels: part.labels?.map((l) => localizeFigureLabel(l, lang)) })) };
 }
 
 
@@ -207,7 +270,8 @@ export function figureNeeded(
   // woh data figure me chhupa hai, figure hataya to sawal adhoora
   // ho jayega. Aisi figure zaroorat wali hai (Batch C, point 19).
   // Jo naap text me pehle se hai woh sajawat hai, woh nahi bachegi.
-  const labelNums = (q.figure.labels ?? [])
+  const labelNums = [...(q.figure.labels ?? []),
+    ...(q.figure.parts ?? []).flatMap((part) => part.labels ?? [])]
     .flatMap((l) => [...l.matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]));
   if (labelNums.some((n) => !new RegExp(`(^|[^0-9.])${n.replace(".", "\\.")}([^0-9.]|$)`).test(text)))
     return true;
@@ -562,6 +626,120 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
         <line x1="72" y1="30" x2="72" y2="118" ${SD}/><line x1="148" y1="30" x2="148" y2="118" ${SD}/>
         <path d="M52 118 A58 16 0 0 0 168 118" ${S}/>
         ${txt(110, 20, L[0] ?? "")}${txt(110, 142, L[1] ?? "")}${txt(186, 78, L[2] ?? "")}`;
+      break;
+    }
+
+    case "l-shaped-solid": {
+      // L-aakar jude ghanabh (chitra 18.8 type): khada tukda +
+      // leta tukda, falak ABCDEFA, saare kon samkon.
+      // labels kram: [lambai, khada chaudai, beech unchai,
+      // leta gehrai, leta unchai] — jaise 22, 2, 5, 8, 3.
+      // Aayatan = lambai × [khada chaudai×(beech+leta unchai)
+      //   + leta gehrai×leta unchai].
+      const A=[36,30],B=[60,30],C=[60,80],D=[156,80],E=[156,110],F=[36,110];
+      const ex=28, ey=-16;
+      const sh=(pt:number[])=>[pt[0]+ex,pt[1]+ey];
+      const poly=(pts:number[][])=>pts.map(q=>q.join(",")).join(" ");
+      const ln=(a:number[],b:number[],st=S)=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" ${st}/>`;
+      body = `<polygon points="${poly([A,B,C,D,E,F])}" ${S}/>
+        ${ln(A,sh(A))}${ln(B,sh(B))}${ln(C,sh(C))}${ln(D,sh(D))}${ln(E,sh(E))}
+        ${ln(F,sh(F),SD)}
+        ${ln(sh(A),sh(B))}${ln(sh(B),sh(C))}${ln(sh(C),sh(D))}${ln(sh(D),sh(E))}
+        ${txt(A[0]-6,A[1]+4,"A","end")}${txt(B[0]+8,B[1]+14,"B")}
+        ${txt(C[0]-8,C[1]+4,"C","end")}${txt(D[0]-4,D[1]-6,"D","end")}
+        ${txt(E[0]-6,E[1]-4,"E","end")}${txt(F[0]-8,F[1]+12,"F","end")}
+        ${txt(48,20,L[1] ?? "")}
+        ${txt(30,58,L[2] ?? "","end")}
+        ${txt(108,72,L[3] ?? "")}
+        ${txt(162,99,L[4] ?? "","start")}
+        ${txt(172,128,L[0] ?? "")}`;
+      break;
+    }
+    case "stairs": {
+      // Seedhi: teen seedhiyan, labels [chaudai, har seedhi unchai,
+      // har seedhi gehrai].
+      body = `<polyline points="36,118 36,88 76,88 76,60 116,60 116,32 156,32 156,118 36,118" ${S}/>
+        <line x1="36" y1="118" x2="64" y2="102" ${SD}/>
+        <line x1="156" y1="118" x2="184" y2="102" ${S}/>
+        <line x1="156" y1="32" x2="184" y2="16" ${S}/>
+        <polyline points="184,16 184,102" ${S}/>
+        ${txt(110,136,L[0] ?? "")}${txt(42,80,L[1] ?? "","start")}
+        ${txt(96,52,L[2] ?? "")}${txt(196,62,L[3] ?? "")}`;
+      break;
+    }
+    case "tent": {
+      // Tambu: neeche belan, upar shanku. labels [trijya/vyaas,
+      // belan unchai, shanku unchai].
+      body = `<polygon points="110,12 52,58 168,58" ${S}/>
+        <path d="M52 58 A58 13 0 0 0 168 58" ${S}/>
+        <line x1="52" y1="58" x2="52" y2="118" ${S}/>
+        <line x1="168" y1="58" x2="168" y2="118" ${S}/>
+        <path d="M52 118 A58 13 0 0 0 168 118" ${S}/>
+        <path d="M52 118 A58 13 0 0 1 168 118" ${SD}/>
+        <line x1="110" y1="12" x2="110" y2="58" ${SD}/>
+        ${txt(110,142,L[0] ?? "")}${txt(184,92,L[1] ?? "")}
+        ${txt(132,38,L[2] ?? "")}`;
+      break;
+    }
+    case "toy": {
+      // Khilona: ardhgola + belan (aam type). labels [trijya,
+      // belan unchai].
+      body = `<path d="M58 62 A52 52 0 0 1 162 62" ${S}/>
+        <ellipse cx="110" cy="62" rx="52" ry="12" ${S}/>
+        <line x1="58" y1="62" x2="58" y2="118" ${S}/>
+        <line x1="162" y1="62" x2="162" y2="118" ${S}/>
+        <path d="M58 118 A52 12 0 0 0 162 118" ${S}/>
+        <line x1="110" y1="62" x2="146" y2="28" ${S}/>${dot(110,62)}
+        ${txt(136,38,L[0] ?? "")}${txt(178,94,L[1] ?? "")}
+        ${txt(110,142,L[2] ?? "")}`;
+      break;
+    }
+    case "bucket": {
+      // Balti (chhinnak, upar khuli): labels [upar trijya/vyaas,
+      // neeche trijya/vyaas, unchai].
+      body = `<ellipse cx="110" cy="30" rx="62" ry="14" ${S}/>
+        <ellipse cx="110" cy="30" rx="50" ry="10" ${SD}/>
+        <line x1="48" y1="30" x2="72" y2="116" ${S}/>
+        <line x1="172" y1="30" x2="148" y2="116" ${S}/>
+        <path d="M72 116 A38 10 0 0 0 148 116" ${S}/>
+        <path d="M72 116 A38 10 0 0 1 148 116" ${SD}/>
+        ${txt(110,20,L[0] ?? "")}${txt(110,140,L[1] ?? "")}
+        ${txt(186,76,L[2] ?? "")}`;
+      break;
+    }
+    case "hollow-sphere": {
+      body = `<circle cx="110" cy="72" r="54" ${S}/>
+        <circle cx="110" cy="72" r="38" ${SD}/>
+        <line x1="110" y1="72" x2="148" y2="34" ${S}/>${dot(110,72)}
+        ${txt(142,48,L[0] ?? "")}${txt(110,142,L[1] ?? "")}`;
+      break;
+    }
+    case "composite-solid": {
+      // Naya jude thos: AI diye hisse ek ke upar ek chhoti
+      // aakriti me, har hisse ka naap saath. Galat badi aakriti
+      // ki jagah saaf hisse dikhte hain.
+      const parts = (fig.parts ?? []).slice(0, 4);
+      const slotH = 124 / Math.max(1, parts.length);
+      body = parts.map((part, i) => {
+        const inner = figureSvg({ kind: part.kind, labels: part.labels }, lang)
+          .replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+        const scale = Math.min(0.72, slotH / 96);
+        const x = 110 - 110 * scale;
+        const y = 2 + i * slotH - 12 * scale;
+        return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})">${inner}</g>`;
+      }).join("") + txt(110, 146, L[0] ?? "");
+      break;
+    }
+    case "custom-outline": {
+      // Anjaan aakriti: AI diye kone ke bindu (0-100) jod kar
+      // wahi outline, naap label aas-paas.
+      const pts: [number, number][] = [];
+      const raw = fig.points ?? [];
+      for (let i = 0; i + 1 < raw.length; i += 2)
+        pts.push([30 + raw[i] * 1.6, 12 + raw[i + 1] * 1.18]);
+      body = `<polygon points="${pts.map((q) => q.map((n) => n.toFixed(1)).join(",")).join(" ")}" ${S}/>
+        ${pts.map((q) => dot(q[0], q[1])).join("")}
+        ${L.map((l, i) => txt(30 + (i % 3) * 80, i < 3 ? 146 : 10, l)).join("")}`;
       break;
     }
     case "grid": {
