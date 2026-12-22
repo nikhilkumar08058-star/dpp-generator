@@ -36,7 +36,7 @@ export interface Question {
   id: string; chapterId: string; topicId: string; layer: CurriculumLayer;
   type: QuestionType; difficulty: Difficulty; direction?: string; // thinking direction (rotation)
   marks?: number; // sirf Test Paper me: MCQ 1 fixed, subjective 2/3/5 teacher set
-  textHi: string; textEn: string; options?: string[]; // MCQ only
+  textHi: string; textEn: string; options?: string[]; optionsEn?: string[]; // MCQ only (optionsEn = English paper ke vikalp)
   answer: string; solutionHi: string; solutionEn?: string;
   status: QuestionStatus; source: "template" | "gemini" | "manual";
   fingerprint: string; structuralKey: string;

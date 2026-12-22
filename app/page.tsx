@@ -23,7 +23,7 @@ import { STANDARD_CLASSES, classDisplayName, createCustomClass,
   loadCustomClasses, type CustomClass } from "@/lib/customClasses";
 import { mcqFirst, rotateDirections } from "@/lib/direction";
 import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
-import { questionOptionsOk } from "@/lib/mcqOptions";
+import { questionOptionsOk, questionEnglishReady } from "@/lib/mcqOptions";
 import { questionFitsChapter } from "@/lib/mixTemplates";
 import { mathPlain } from "@/lib/mathText";
 import dynamic from "next/dynamic";
@@ -1395,7 +1395,8 @@ export default function Home() {
         const { seg, sub, lv } = flat[i];
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
         let bankPool = state.bank.filter((q) => q.source === "gemini"
-          && q.status === "approved" && questionOptionsOk(q) && q.hybridLevel === lv.key
+          && q.status === "approved" && questionOptionsOk(q)
+          && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
           && q.hybridClassNo === builderClass
           && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
           && (q.chapterId === seg.chapterId
@@ -1444,7 +1445,8 @@ export default function Home() {
         if (fromBank.length < lv.count && sub?.topicId.startsWith("chapter-fallback:")) {
           const have = new Set(fromBank.map((q) => q.id));
           const chapterPool = state.bank.filter((q) => q.source === "gemini"
-            && q.status === "approved" && questionOptionsOk(q) && q.hybridLevel === lv.key
+            && q.status === "approved" && questionOptionsOk(q)
+            && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
             && q.hybridClassNo === builderClass
             && !usedThisSession.has(q.id) && !pickedIds.has(q.id) && !have.has(q.id)
             && (q.chapterId === seg.chapterId
@@ -1551,6 +1553,7 @@ export default function Home() {
               [...fresh, ...got, ...aiAddedAll]) : [];
             aiAddedAll.push(...added);
             const usable = added.filter((q) => questionOptionsOk(q)
+              && (qLang !== "en" || questionEnglishReady(q))
               && questionFitsChapter(q.textHi,
                 `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
             const takeMcq = usable.filter((q) => q.type === "mcq").slice(0, missingMcq);
@@ -1656,7 +1659,8 @@ export default function Home() {
     const pdf = await import("@/lib/pdf");
     // Paper ka prakar/marks/time usi paper ke record se — purana Test
     // Paper dobara download ho to bhi wahi kul marks/time chhape.
-    const opts = dpp ? { ...paperOptions, paperType: dpp.config.paperType ?? "dpp" as const,
+    const opts = dpp ? { ...paperOptions, language: dpp.config.language ?? qLang,
+      paperType: dpp.config.paperType ?? "dpp" as const,
       testMarks: dpp.config.testMarks, testMinutes: dpp.config.testMinutes,
       paperDate: dpp.config.paperDate,
       // Page ginti sirf paper ki hai, Answer Key ke page alag hain.
@@ -1694,6 +1698,7 @@ export default function Home() {
       const inDpp = new Set(questions.map((q) => q.id));
       const pool = state.bank.filter((q) => q.status === "approved"
         && questionOptionsOk(q) && q.type === old.type && !inDpp.has(q.id)
+        && ((dpp.config.language ?? qLang) !== "en" || questionEnglishReady(q))
         // Badla sawal wahi sub-topic aur wahi level ka ho — warna
         // teacher ke percentage/level hisaab chup-chaap badal jayega.
         && (!old.hybridLevel || q.hybridLevel === old.hybridLevel)
@@ -1823,7 +1828,7 @@ export default function Home() {
             <div key={q.id} className="flex items-center gap-2 rounded-lg border px-2 py-1"
               style={{ borderColor: "#DCE6F5" }}>
               <span className="min-w-0 flex-1 truncate text-sm">
-                <strong>{i + 1}.</strong> {mathPlain((q.textHi || q.textEn).slice(0, 90))}</span>
+                <strong>{i + 1}.</strong> {mathPlain(((dpp.config.language ?? qLang) === "en" && q.textEn ? q.textEn : q.textHi).slice(0, 90))}</span>
               <button type="button" className="btn-ghost shrink-0 px-3 py-2 text-sm font-black"
                 disabled={replaceBusy !== null}
                 onClick={() => { void replaceQuestionInDpp(dpp, questions, i); }}>

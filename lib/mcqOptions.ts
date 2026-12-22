@@ -157,3 +157,102 @@ export function makeNumericDistractors(n: number): string[] {
   }
   return out;
 }
+
+// --- English paper pakka English (Talk Me problem 22 Dec 2026) --------
+// English select karne par bhi DPP Hindi aa raha tha: (1) AI/bank sawal
+// bina textEn ke bhi bank me aa jate the aur paper Hindi par gir jata
+// tha, (2) MCQ options ka English roop hi nahi tha — sawal English,
+// options Hindi. Niyam: English paper me sirf wahi sawal jayega jiska
+// English text sach me English ho aur options bhi English ban sakein.
+const DEVA = /[\u0900-\u097f]/;
+export const hasUsableEnglishText = (t?: string): boolean => {
+  const s = (t ?? "").trim();
+  return s.length >= 4 && !DEVA.test(s) && (s.match(/[A-Za-z]/g) ?? []).length >= 3;
+};
+
+// Option me aane wale aam Hindi shabd/ikayi ka English roop. Poora
+// anuvaad na bane (koi ajnabee Hindi shabd bache) to null — woh sawal
+// English paper me nahi jayega, aadha Hindi option kabhi nahi chhapega.
+const HINDI_OPTION_WORDS: Record<string, string> = {
+  "सेमी": "cm", "मीटर": "metres", "मी": "m", "किमी": "km", "मिमी": "mm",
+  "किग्रा": "kg", "ग्राम": "grams", "लीटर": "litres", "रुपये": "rupees",
+  "रुपया": "rupee", "मिनट": "minutes", "घंटे": "hours", "घंटा": "hour",
+  "सेकंड": "seconds", "दिन": "days", "महीने": "months", "वर्ष": "years",
+  "और": "and", "या": "or", "है": "is", "हैं": "are", "नहीं": "not",
+  "से": "from", "पर": "on", "में": "in", "का": "of", "की": "of",
+  "के": "of", "तक": "to", "बाद": "later", "लगभग": "approximately",
+  "गुना": "times", "गुनी": "times", "बार": "times", "योग": "sum",
+  "अंतर": "difference", "गुणनफल": "product", "भागफल": "quotient",
+  "शेषफल": "remainder", "शेष": "remainder", "भाजक": "divisor",
+  "भाज्य": "dividend", "गुणनखंड": "factors", "अनुपात": "ratio",
+  "परिमेय": "rational", "अपरिमेय": "irrational", "वास्तविक": "real",
+  "संख्या": "number", "संख्याएँ": "numbers", "शून्य": "zero",
+  "शून्यक": "zeroes", "मूल": "roots", "घात": "power", "पद": "term",
+  "समीकरण": "equation", "हल": "solution", "मान": "value",
+  "धनात्मक": "positive", "ऋणात्मक": "negative", "बराबर": "equal",
+  "छोटा": "smaller", "छोटी": "smaller", "बड़ा": "bigger", "बड़ी": "bigger",
+  "न्यूनतम": "minimum", "अधिकतम": "maximum", "कुल": "total",
+  "माध्य": "mean", "माध्यिका": "median", "बहुलक": "mode",
+  "बारंबारता": "frequency", "बारंबारताएँ": "frequencies", "परास": "range",
+  "संचयी": "cumulative", "समूह": "group", "परिणाम": "result",
+  "ऊँचाई": "height", "ऊँचाइयों": "heights", "लंबाई": "length",
+  "चौड़ाई": "width", "त्रिज्या": "radius", "व्यास": "diameter",
+  "परिधि": "circumference", "परिमाप": "perimeter", "क्षेत्रफल": "area",
+  "आयतन": "volume", "पृष्ठ": "surface", "वर्ग": "square", "घन": "cube",
+  "भुजा": "side", "भुजाएँ": "sides", "कर्ण": "hypotenuse", "जीवा": "chord",
+  "चाप": "arc", "त्रिज्यखंड": "sector", "कोण": "angle", "समकोण": "right angle",
+  "त्रिभुज": "triangle", "बिंदु": "point", "केंद्र": "centre", "अक्ष": "axis",
+  "रेखा": "line", "रेखाएँ": "lines", "दूरी": "distance", "दूरियाँ": "distances",
+  "समरूप": "similar", "संरेख": "collinear", "स्पर्श": "tangent",
+  "इकाई": "units", "मध्य": "middle", "आधार": "base", "काटती": "cuts",
+  "कटान": "intersection", "तिर्यक": "transversal", "कसौटी": "criterion",
+  "गलत": "false", "सही": "true", "दोनों": "both", "कोई": "any",
+  "दो": "two", "पहला": "first", "प्रथम": "first", "दूसरा": "second",
+  "तीसरा": "third", "तीसरे": "third", "तीसरी": "third", "तृतीय": "third",
+  "नया": "new", "नए": "new", "असली": "real", "हमेशा": "always",
+  "भी": "also", "चाहिए": "should", "प्रत्येक": "each", "भाग": "part",
+  "भागों": "parts", "आधे": "half", "छिपा": "hidden", "लुप्त": "missing",
+  "बेहतर": "better", "अर्थहीन": "meaningless", "अंदाज़ा": "estimate",
+  "सोच": "thinking", "जाँच": "check", "कलम": "pens", "कॉपी": "notebooks",
+  "कुर्सियाँ": "chairs", "टोकरियाँ": "baskets", "पिता": "father",
+  "पुत्र": "son", "बेटा": "son", "लड़के": "boys", "लड़कियाँ": "girls",
+  "पेड़": "tree", "रास्ता": "path", "रास्ते": "path", "परछाई": "shadow",
+  "सीढ़ी": "ladder", "खंभे": "poles", "चक्कर": "rounds", "गोले": "sphere",
+  "बेलन": "cylinder", "शंकु": "cone", "कैनवास": "canvas", "रंग": "colour",
+  "लागत": "cost", "लाभ": "profit", "रस्सी": "rope", "विभाजन": "division",
+  "पढ़ी": "read", "जाएगी": "will be", "थोड़ी": "a little",
+};
+export function englishOptionText(s: string): string | null {
+  let out = (s ?? "").trim();
+  if (!out) return null;
+  if (!DEVA.test(out)) return out;
+  // "11 और 12 के बीच, 12 के पास" -> "between 11 and 12, closer to 12"
+  out = out.replace(/(-?\d+(?:\.\d+)?)\s*और\s*(-?\d+(?:\.\d+)?)\s*के\s*बीच/g,
+    "between $1 and $2");
+  out = out.replace(/(-?\d+(?:\.\d+)?)\s*के\s*(?:ज़्यादा\s*)?पास/g, "closer to $1");
+  out = out.replace(/(\d+)\s*(?:वाँ|वें|वीं)/g, "$1th");
+  out = out.replace(/[\u0900-\u097f]+/g, (w) => HINDI_OPTION_WORDS[w] ?? w);
+  if (DEVA.test(out)) return null;
+  return out.replace(/\s+/g, " ").replace(/\s+([,;])/g, "$1").trim();
+}
+
+/** English paper ke liye sawal taiyaar hai? Text + options dono English. */
+export function questionEnglishReady(q: {
+  type: string; textEn?: string; options?: string[]; optionsEn?: string[];
+}): boolean {
+  if (!hasUsableEnglishText(q.textEn)) return false;
+  if (q.type !== "mcq") return true;
+  const en = englishOptions(q);
+  return Boolean(en && en.length === 4);
+}
+
+/** MCQ options ka English roop (optionsEn pehle, warna anuvaad). */
+export function englishOptions(q: {
+  options?: string[]; optionsEn?: string[];
+}): string[] | null {
+  if (q.optionsEn?.length === 4 && q.optionsEn.every((o) => o.trim() && !DEVA.test(o)))
+    return q.optionsEn;
+  if (!q.options?.length) return null;
+  const out = q.options.map(englishOptionText);
+  return out.every((o) => o !== null) ? (out as string[]) : null;
+}

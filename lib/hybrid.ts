@@ -38,6 +38,7 @@ export interface AiDraft {
   textHi: string;
   textEn: string;
   options?: string[];
+  optionsEn?: string[]; // English paper ke vikalp (AI de to)
   answer: string;
   solutionHi: string;
   subTopic?: string; // poora chapter PDF: AI ne pehchana sub-topic
@@ -128,7 +129,15 @@ export function cleanDraft(raw: unknown): AiDraft | null {
     .filter((w) => !ALLOWED.has(w.toLowerCase()));
   if (latinWords.length > 2) return null;
   let options: string[] | undefined;
+  let optionsEn: string[] | undefined;
   if (type === "mcq") {
+    // English vikalp AI de to saaf 4 hon, warna chhod do — English
+    // paper me aisa sawal anuvaad/ready-check se hi jayega (22 Dec).
+    if (Array.isArray(d.optionsEn)) {
+      const oe = d.optionsEn.map((o) => s(o, 200)).filter(Boolean);
+      if (oe.length === 4 && new Set(oe).size === 4
+        && oe.every((o) => !/[\u0900-\u097f]/.test(o))) optionsEn = oe;
+    }
     if (!Array.isArray(d.options)) return null;
     options = d.options.map((o) => s(o, 200)).filter(Boolean);
     if (options.length !== 4 || new Set(options).size !== 4) return null;
@@ -146,13 +155,13 @@ export function cleanDraft(raw: unknown): AiDraft | null {
       if (idx < 0 || letter.length !== 1) return null;
       if (mcqOptionsProblem(options, options[idx])) return null;
       return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 2000)),
-        options, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: sanitizeFigure(d.figure) };
+        options, optionsEn, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: sanitizeFigure(d.figure) };
     }
   }
   // Na-mumkin vikalp wala AI sawal bank me nahi (sawal 37 wali galti).
   if (type === "mcq" && mcqOptionsProblem(options, answer)) return null;
   return { level, type, angle: s(d.angle, 40), textHi, textEn: stripLevelTag(s(d.textEn, 2000)),
-    options, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: sanitizeFigure(d.figure) };
+    options, optionsEn, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: sanitizeFigure(d.figure) };
 }
 
 export function draftDirection(d: AiDraft): Direction {
@@ -203,7 +212,7 @@ export function draftToQuestion(d: AiDraft, meta: HybridMeta, n: number): Questi
     chapterId: meta.chapterId, topicId: meta.topicId, layer: meta.layer,
     type: d.type, difficulty: HYBRID_DIFFICULTY[d.level],
     direction: draftDirection(d),
-    textHi: d.textHi, textEn: d.textEn, options: d.options,
+    textHi: d.textHi, textEn: d.textEn, options: d.options, optionsEn: d.optionsEn,
     answer: d.answer, solutionHi: d.solutionHi,
     status: "approved", source: "gemini",
     fingerprint: fingerprint(d.textHi),

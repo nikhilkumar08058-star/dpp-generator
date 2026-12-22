@@ -15,7 +15,7 @@ import { CLASS_TEMPLATES, CLASS_MIX_TEMPLATES } from "./classes";
 import { CLASS10_MIX } from "./mixTemplates";
 import { isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
-import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible } from "./mcqOptions";
+import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText } from "./mcqOptions";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -2008,6 +2008,14 @@ export function generateQuestions(args: {
       if (topicIds?.length && !topicIds.includes(draft.topicId)) { continue; }
       const topic = chapter.topics.find((t) => t.id === draft.topicId);
       if (!topic) { continue; }
+      // English select hai to sawal ka English text sach me English ho;
+      // warna paper chup-chaap Hindi par gir jata tha (Talk Me 22 Dec).
+      if (config.language === "en" && !hasUsableEnglishText(draft.textEn)) {
+        const enFails = (slotFails.get(tpl) ?? 0) + 1;
+        slotFails.set(tpl, enFails);
+        if (enFails >= 10) slotDead.add(tpl);
+        continue;
+      }
       // Family cap PAKKA (Manish 21 Dec, sawal 39-40 copy-paste):
       // ek pattern ek DPP me ek hi baar. Sirf number/naam/jagah/
       // hidayat badla sawal kabhi saath nahi aayega — koshish kitni
@@ -2053,6 +2061,13 @@ export function generateQuestions(args: {
       const mcqOptions = isMcq ? shuffle(r, [draft.answer,
         ...(numMatch ? makeNumericDistractors(Number(numMatch[1])).map((x) => numMatch[2] ? `${x} ${numMatch[2]}` : x)
           : makeAnswerDistractors(draft.answer))]) : undefined;
+      const mcqOptionsEn = isMcq ? englishOptions({ options: mcqOptions }) : null;
+      if (isMcq && config.language === "en" && !mcqOptionsEn) {
+        // Options Hindi me atke hain aur anuvaad pakka nahi — English
+        // paper me ye sawal subjective bane, aadha Hindi MCQ kabhi nahi.
+        if (forceMcq) { slotDead.add(tpl); continue; }
+        isMcq = false;
+      }
       if (isMcq && !mcqOptionsSensible(mcqOptions, draft.answer)) {
         // Saaf 4 vikalp nahi bane: MCQ majboori ho to dusra template try
         // karo, warna ye sawal pen-solve bane — bekaar vikalp nahi ghusega.
@@ -2068,7 +2083,7 @@ export function generateQuestions(args: {
         solutionHi: draft.solutionHi, solutionEn: draft.solutionEn, source: "template",
         fingerprint: fingerprint(draft.textHi), structuralKey: structuralKey(draft.textHi, draft.topicId),
         createdAt: new Date().toISOString(), usedInDppIds: [],
-        ...(isMcq ? { options: mcqOptions } : {}),
+        ...(isMcq ? { options: mcqOptions, ...(mcqOptionsEn ? { optionsEn: mcqOptionsEn } : {}) } : {}),
         ...(draft.figure ? { figure: draft.figure } : {}),
       };
       const explicitTopic = Boolean(topicIds?.includes(draft.topicId));

@@ -148,7 +148,7 @@ ${reference ? `\nPDF/bank pattern reference — अध्यापक के द
 1. किताब/photo के सवाल COPY बिल्कुल नहीं। Concept वही, सवाल तुम्हारा अपना नया।
 2. सिर्फ digit/number/नाम बदल कर वही सवाल दोबारा नहीं — ये रटा है, मना है। हर सवाल का ANGLE अलग हो।
 3. Angle सिर्फ इनमें से चुनो, लगातार दो सवाल एक angle के न हों: ${ANGLE_LIST}।
-4. भाषा: textHi सिर्फ देवनागरी अक्षर में आसान बोली वाली हिंदी — Roman Hindi बिल्कुल मना है, ऐसा सवाल reject हो जाएगा। किताबी शब्द नहीं (जैसे पुस्तक/उपग्रह नहीं)। textEn आसान English में वही सवाल।
+4. भाषा: textHi सिर्फ देवनागरी अक्षर में आसान बोली वाली हिंदी — Roman Hindi बिल्कुल मना है, ऐसा सवाल reject हो जाएगा। किताबी शब्द नहीं (जैसे पुस्तक/उपग्रह नहीं)। textEn आसान English में वही सवाल — textEn खाली या Hindi में बिल्कुल नहीं, English paper में वही छपेगा। MCQ हो तो options के साथ optionsEn भी दो: वही चार विकल्प आसान English में, उसी क्रम में।
 5. साफ format: कोई underline, bold निशान, LaTeX, $ या अजीब चिह्न नहीं। ये Maths का DPP है — सारे गणित के निशान बच्चों वाले रूप में लिखो: घात ऊपर छोटी (2⁵, x²), वर्गमूल √139, गुणा ×, भाग ÷, भिन्न सही रूप में (⁷⁄₈ जैसा)। Computer language बिल्कुल नहीं — 2^5, sqrt(), * गुणा, / वाला भिन्न कभी मत लिखो।
 6. हर सवाल का एक ही पक्का जवाब हो। MCQ के 4 विकल्प अलग-अलग, जवाब उनमें से एक (answer में विकल्प का पूरा रूप लिखो, अक्षर नहीं)। विकल्प समझदारी वाले और मुमकिन हों — digit बदल-बदल कर अजीब विकल्प बिल्कुल नहीं। "12 और 12 के बीच", "22 और 12 के बीच" (उल्टा क्रम), HCF/LCM 0, ऋणात्मक लंबाई जैसा नामुमकिन विकल्प कभी नहीं। हर गलत विकल्प भी ऐसा हो जो बच्चा सच में सोच सकता है (पास की संख्या, आम गलती), भरने वाला विकल्प ("इनमें से कोई नहीं" आदि) नहीं।
 7. solutionHi में छोटा साफ हल (2-4 line), जवाब तक का रास्ता, देवनागरी में।
@@ -173,7 +173,7 @@ ${avoid ? `\nये सवाल bank में पहले से हैं �
 
 ${extraNote}
 जवाब सिर्फ इस JSON में दो, बाहर कुछ नहीं:
-{"pattern":"photo/topic से समझा pattern एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"answer":"...","solutionHi":"देवनागरी हल","subTopic":"sub-topic का नाम या खाली","figure":{"kind":"circle","labels":["O","7 सेमी"]}}]}
+{"pattern":"photo/topic से समझा pattern एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"optionsEn":["...","...","...","..."],"answer":"...","solutionHi":"देवनागरी हल","subTopic":"sub-topic का नाम या खाली","figure":{"kind":"circle","labels":["O","7 सेमी"]}}]}
 Subjective में options मत दो। Figure based सवाल में ही "figure" खाना दो, बाकी सवालों में figure मत दो।`;
 }
 
