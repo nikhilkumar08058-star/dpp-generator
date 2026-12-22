@@ -86,7 +86,10 @@ function score(teacher: string, candidate: string): number {
   const jaccard = hit / new Set([...ta, ...tb]).size;
   // Saare chhote naam ke shabd mil jayein to pakka match; warna aadhe se
   // zyada milna chahiye — galat chapter ke sawal chup-chaap kabhi nahi.
-  return contain === 1 ? 85 : jaccard >= 0.5 ? 70 + jaccard * 10 : 0;
+  // Aadha milan (Speed and Distance -> Heights and Distances jaisa)
+  // galat chapter de deta tha — ab pakka milan hi chalega, warna
+  // chapter teacher ke apne naam se AI/bank se banega.
+  return contain === 1 ? 85 : jaccard >= 0.66 ? 70 + jaccard * 10 : 0;
 }
 
 export function chaptersOfClass(cls: number): Chapter[] {
@@ -100,12 +103,17 @@ export function chaptersOfClass(cls: number): Chapter[] {
  *  nahi hota tha (Manish 22 Dec). Custom class me sab classes ke
  *  chapter me naam milao, taaki wahi chapter ke sawal ban sakein. */
 export function matchTeachingTopic(
-  cls: number, name: string, className?: string,
+  cls: number, name: string, className?: string, baseClass?: number,
 ): TopicMatch | null {
   // MJ 05 = Class 5, MJ 07 = Class 7 pakka (Batch 2): naam me class
   // number ho to sirf usi class ke chapter milenge, dusri class ka
   // ek-naam wala chapter (jaise Fractions) kabhi nahi ghusega.
-  const base = cls >= 101 ? baseClassOfCustomName(className) : undefined;
+  const base = cls >= 101
+    ? (Number.isInteger(baseClass) ? baseClass : baseClassOfCustomName(className))
+    : undefined;
+  // Class 11/12 ka ready syllabus list nahi hai — chapter teacher ke
+  // apne naam se AI/bank se banega, neeche ki class ka chapter kabhi nahi.
+  if (base !== undefined && base > 10) return null;
   const chapters = cls >= 101
     ? base
       ? chaptersOfClass(base)

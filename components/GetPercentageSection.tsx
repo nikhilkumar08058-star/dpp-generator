@@ -46,6 +46,7 @@ export function GetPercentageSection(props: {
   // Saari class: 3-10 + teacher ki banayi class (naam teacher ka likha).
   classOptions?: { id: number; name: string }[];
   className?: string;
+  baseClass?: number; // custom class ka pakka level
   count: number; onCountChange: (n: number) => void;
   paperType: "dpp" | "test"; onPaperType: (p: "dpp" | "test") => void;
   qLang: "hi" | "en"; onQLang: (l: "hi" | "en") => void;
@@ -164,7 +165,7 @@ export function GetPercentageSection(props: {
 
   const rows = useMemo(() => topics.map((t) => {
     const entry = entryOf(t.id);
-    const match = matchTeachingTopic(cls, t.name, props.className);
+    const match = matchTeachingTopic(cls, t.name, props.className, props.baseClass);
     const subs = (t.subs ?? []).map((s) => {
       const se = cleanEntry(entry.subs?.[s.id]);
       const levelPct = Object.fromEntries(LEVEL_KEYS.map((k) => [k, se[k] ?? 0])) as Record<LevelKey, number>;
@@ -182,7 +183,7 @@ export function GetPercentageSection(props: {
       // Mix off: sub-topic me kuch bhara to sub-topic wala hisaab.
       subMode: !entry.mix && subs.some((s) => s.pct > 0 || s.levelTotal > 0) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [topics, plan, cls]);
+  }), [topics, plan, cls, props.className, props.baseClass]);
   const totalPct = rows.reduce((a, r) => a + r.pct, 0);
   // Khaali ginti par 30 chipakna band (Manish 20 Dec 20:54): box khaali
   // ho to safeCount 0, Generate par saaf message aayega, 30 ka DPP

@@ -77,6 +77,7 @@ export interface DppConfig {
   // session Test number, chapter wala dusra number bilkul nahi.
   classNo?: number;
   className?: string; // teacher ki banayi class ka likha naam; paper par wahi chhapega
+  baseClassNo?: number; // custom class ka pakka level (3-12), teacher chunta hai
   sessionId?: string; // kaun sa session (reset par naya, numbering 1 se)
   sessionName?: string; // teacher ka set kiya session naam; khaali = nahi chhapega
   paperNumber?: number; // DPP No. / Test No. (session, kabhi peeche nahi)

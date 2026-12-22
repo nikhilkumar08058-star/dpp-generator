@@ -18,9 +18,9 @@ import { cleanDraft, draftToQuestion, isMj05Class, isRataOrDuplicate, loadPhotoR
   removePhotoRecordsForClass, resolveSubTopic, savePhotoRecord,
   touchRefillTry, HYBRID_LEVELS,
   type AiDraft, type PhotoRecord } from "@/lib/hybrid";
-import { STANDARD_CLASSES, classDisplayName, createCustomClass,
+import { STANDARD_CLASSES, baseClassOfCustom, classDisplayName, createCustomClass,
   customClassNameError, deleteCustomClass, isCustomClassId,
-  loadCustomClasses, type CustomClass } from "@/lib/customClasses";
+  loadCustomClasses, setCustomClassBase, type CustomClass } from "@/lib/customClasses";
 import { mcqFirst, rotateDirections } from "@/lib/direction";
 import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
 import { questionOptionsOk, questionEnglishReady, englishOptions, englishOptionText, hasDevanagari, hasUsableEnglishText } from "@/lib/mcqOptions";
@@ -169,9 +169,14 @@ export default function Home() {
   // poori class system me ready — Teaching/bank/Get/numbering sab alag.
   const [customClasses, setCustomClasses] = useState<CustomClass[]>([]);
   const [newClassName, setNewClassName] = useState("");
+  // Nayi class ka level teacher banate samay chunta hai — naam se
+  // andaza nahi, har nayi class ke liye Manish ko batana nahi (22 Dec).
+  const [newClassBase, setNewClassBase] = useState("");
   const [newClassError, setNewClassError] = useState("");
   const [deleteClassAsk, setDeleteClassAsk] = useState<CustomClass | null>(null);
   const classNameOf = (cls: number) => classDisplayName(cls, customClasses);
+  const baseClassOf = (cls: number) => isCustomClassId(cls)
+    ? baseClassOfCustom(customClasses.find((c) => c.id === cls)) : undefined;
   const allClassOptions = [
     ...STANDARD_CLASSES.map((c) => ({ id: c, name: `Class ${c}` })),
     ...customClasses.map((c) => ({ id: c.id, name: c.name })),
@@ -189,14 +194,14 @@ export default function Home() {
             "Ye class pehle se hai. Dusra naam likho."));
       return;
     }
-    const created = createCustomClass(newClassName);
+    const created = createCustomClass(newClassName, newClassBase ? Number(newClassBase) : undefined);
     if (!created) {
       setNewClassError(L("Class could not be made. Please try once more.",
         "Class nahi ban payi. Ek baar phir try karo."));
       return;
     }
     setCustomClasses(loadCustomClasses());
-    setNewClassName(""); setNewClassError(""); setDeleteClassAsk(null);
+    setNewClassName(""); setNewClassBase(""); setNewClassError(""); setDeleteClassAsk(null);
     setTeacherClass(created.id);
     setMsg(L(`✓ ${created.name} is ready. Add your chapters in Teaching, send photo/PDF — questions will fill its own bank.`,
       `✓ ${created.name} taiyaar hai. Teaching me apne chapter add karo, photo/PDF bhejo — sawal iske apne bank me bharenge.`));
@@ -1182,7 +1187,7 @@ export default function Home() {
   // DPP hamesha bank se turant — ye kaam DPP ko kabhi roke nahi.
   // AI fail/limit ho to photo feedback se team tak jaati hi hai.
   const hybridMetaFor = (cls: number, chapterName: string, subTopicName: string) => {
-    const match = matchTeachingTopic(cls, chapterName, isCustomClassId(cls) ? classNameOf(cls) : undefined);
+    const match = matchTeachingTopic(cls, chapterName, isCustomClassId(cls) ? classNameOf(cls) : undefined, baseClassOf(cls));
     const subMatch = match && subTopicName
       ? matchTeachingSubTopic(match.chapter, subTopicName) : null;
     const topic = match?.chapter.topics.find((t) => t.id === subMatch?.topicId);
@@ -1251,7 +1256,7 @@ export default function Home() {
     onProgress?: (line: string) => void) => {
     const ctrl = new AbortController();
     const limitMs = body.mode === "translate" ? 90000
-      : body.mode === "refill" ? 75000 : 270000;
+      : body.mode === "refill" ? 150000 : 270000;
     const started = Date.now();
     const timer = setTimeout(() => ctrl.abort(), limitMs);
     const ticker = onProgress ? setInterval(() => {
@@ -1308,7 +1313,7 @@ export default function Home() {
     for (const lv of wantLevels) touchRefillTry(fresh.id, lv);
     try {
       const data = await callHybrid({ mode: "refill", classNo: fresh.classNo,
-        className: fresh.className,
+        className: fresh.className, baseClassNo: baseClassOf(fresh.classNo),
         chapterName: fresh.chapterName, subTopicName: fresh.subTopicName,
         note: fresh.note, levels: want,
         // Sab classes: refill me bank sawal ke saath figure ka type
@@ -1409,6 +1414,7 @@ export default function Home() {
       const mimeType = head.match(/data:(image\/[a-z]+)/)?.[1] ?? "image/jpeg";
       const result = await callHybrid({ mode: "photo", classNo: cls,
         className: isCustomClassId(cls) ? classNameOf(cls) : undefined,
+        baseClassNo: baseClassOf(cls),
         chapterName: p.chapterName, subTopicName: p.subTopicName,
         subTopicNames: p.subTopicNames, note: p.note,
         image: { mimeType, data },
@@ -1487,6 +1493,7 @@ export default function Home() {
         });
         const result = await callHybrid({ mode: "pdf", classNo: cls,
           className: isCustomClassId(cls) ? classNameOf(cls) : undefined,
+          baseClassNo: baseClassOf(cls),
           chapterName: p.chapterName, subTopicName: p.subTopicName,
           subTopicNames: p.subTopicNames, note: p.note,
           images, levels: { basic: thisPer, moderate: thisPer, advance: thisPer, olympiad: thisPer },
@@ -1559,7 +1566,7 @@ export default function Home() {
     // MJ 05 = Class 5, MJ 07 = Class 7 pakka (Batch 2): custom class
     // ke naam me class number ho to dusri class ka chapter band.
     const baseClass = isCustomClassId(builderClass)
-      ? baseClassOfCustomName(classNameOf(builderClass)) : builderClass;
+      ? baseClassOf(builderClass) : builderClass;
     const wrongClass = baseClass === undefined ? undefined
       : segments.find((seg) =>
         !seg.chapterId.startsWith("photo-chapter:")
@@ -1617,13 +1624,16 @@ export default function Home() {
         paperType === "dpp"
           ? ongoingChapterName(builderClass)
             ?? [...segments].sort((a, b) => b.count - a.count)[0]?.chapterName
-          : undefined) };
+          : undefined),
+      classNo: builderClass,
+      className: isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined,
+      baseClassNo: baseClassOf(builderClass) };
     try {
       const fresh: Question[] = [];
       // Poori generation ki samay-seema: AI hisse kul 2 minute se zyada
       // nahi khayenge — uske baad saaf message, DPP "ban raha hai" par
       // atka nahi rahega (Manish 22 Dec, MJ 05).
-      const aiDeadline = Date.now() + 120000;
+      const aiDeadline = Date.now() + 240000;
       // Hybrid: DPP pehle bank se — photo wale check-pass sawal jo is
       // session me use nahi hue, wahi pehle aayein. Baaki template se.
       const usedThisSession = new Set(sessionBank().map((q) => q.id));
@@ -1657,13 +1667,76 @@ export default function Home() {
       // Slice kam pade to kami sirf usi chapter/sub-topic/level ke
       // bank/AI se bharegi (Batch 3 sudhaar) — dusre hisse se bharna
       // band hai, na bhare to saaf galti, kul hisaab exact rahega.
+      // Nayi class / anjaan chapter (22 Dec): chapter kitab se na mile
+      // to sawal sirf AI se bante hain. Pehle har level ki alag AI call
+      // chalti thi, samay-seema khatam ho jati thi aur DPP atak jata
+      // tha. Ab poore chapter ke saare level EK AI call me bharte hain,
+      // phir hisse bank se bante hain — nayi class add karte hi user
+      // apna kaam karega, Manish ko batana nahi padega.
+      const prefilled: Question[] = [];
+      {
+        const groups = new Map<string, { seg: PercentageSegment;
+          sub?: PercentageSubSegment; idx: number[] }>();
+        flat.forEach((f, i) => {
+          if (!f.seg.chapterId.startsWith("photo-chapter:")) return;
+          const key = `${normName(f.seg.chapterName)}|${normName(f.sub?.subName ?? "")}`;
+          const g = groups.get(key) ?? { seg: f.seg, sub: f.sub, idx: [] };
+          g.idx.push(i); groups.set(key, g);
+        });
+        for (const g of groups.values()) {
+          if (Date.now() >= aiDeadline) break;
+          const want: Partial<Record<LevelKey, number>> = {};
+          let groupMcq = 0;
+          for (const i of g.idx) {
+            const lv = flat[i].lv;
+            groupMcq += Math.min(lv.count, mcqAlloc[i]);
+            const existing = state.bank.filter((q) => q.source === "gemini"
+              && q.status === "approved" && q.hybridLevel === lv.key
+              && q.hybridClassNo === builderClass && !usedThisSession.has(q.id)
+              && normName(q.hybridChapterName ?? "") === normName(g.seg.chapterName)
+              && (!g.sub || normName(q.hybridSubTopicName ?? "") === normName(g.sub.subName))).length;
+            const short = lv.count - existing;
+            if (short > 0) want[lv.key] = Math.min(8, short + 2);
+          }
+          const wantTotal = Object.values(want).reduce((a, b) => a + (b ?? 0), 0);
+          if (!wantTotal) continue;
+          const existingMcq = state.bank.filter((q) => q.source === "gemini"
+            && q.status === "approved" && q.type === "mcq"
+            && q.hybridClassNo === builderClass && !usedThisSession.has(q.id)
+            && normName(q.hybridChapterName ?? "") === normName(g.seg.chapterName)
+            && (!g.sub || normName(q.hybridSubTopicName ?? "") === normName(g.sub.subName))).length;
+          const wantMcq = Math.max(0, Math.min(wantTotal, groupMcq - existingMcq + 1));
+          setGenProgress(L(
+            `New chapter "${g.seg.chapterName}" — AI is making its questions in one go…`,
+            `Naya chapter "${g.seg.chapterName}" — AI ek saath iske sawal bana raha hai…`));
+          const data = await callHybrid({ mode: "refill", classNo: builderClass,
+            className: isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined,
+            baseClassNo: baseClassOf(builderClass),
+            chapterName: g.seg.chapterName, subTopicName: g.sub?.subName ?? "",
+            levels: want, needMcq: wantMcq, needSubjective: wantTotal - wantMcq,
+            testMarksPlan: paperType === "test" && testPlan
+              ? { two: testPlan.two, three: testPlan.three, five: testPlan.five }
+              : undefined,
+            avoidTexts: state.bank.filter((q) => q.source === "gemini"
+              && q.hybridClassNo === builderClass
+              && normName(q.hybridChapterName ?? "") === normName(g.seg.chapterName))
+              .slice(-40).map((q) => q.textHi) },
+            (line) => setGenProgress(line)).catch(() => null);
+          const drafts = (Array.isArray(data?.questions) ? data.questions : [])
+            .map(cleanDraft).filter(Boolean) as AiDraft[];
+          if (data?.ok && drafts.length)
+            prefilled.push(...addHybridDrafts(drafts,
+              hybridMetaFor(builderClass, g.seg.chapterName, g.sub?.subName ?? ""),
+              builderClass, g.seg.chapterName, g.sub?.subName ?? "", prefilled));
+        }
+      }
       const deficits: { seg: PercentageSegment; sub?: PercentageSubSegment;
         lv: { key: LevelKey; pct: number; count: number };
         missing: number; missingMcq: number }[] = [];
       for (let i = 0; i < flat.length; i++) {
         const { seg, sub, lv } = flat[i];
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
-        let bankPool = state.bank.filter((q) => q && typeof q.textHi === "string"
+        let bankPool = [...state.bank, ...prefilled].filter((q) => q && typeof q.textHi === "string"
           && q.source === "gemini"
           && q.status === "approved" && questionOptionsOk(q)
           // Kharab/adhoora purana bank record DPP me nahi (Batch 2),
@@ -1797,6 +1870,7 @@ export default function Home() {
               && (!sub || normName(q.hybridSubTopicName ?? "") === normName(sub.subName)));
             const data = await callHybrid({ mode: "refill", classNo: builderClass,
               className: isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined,
+              baseClassNo: baseClassOf(builderClass),
               chapterName: seg.chapterName, subTopicName: sub?.subName ?? "",
               note: rec?.note, levels: { [lv.key]: wantTotal },
               needMcq: wantMcq, needSubjective: wantSubj,
@@ -1910,6 +1984,7 @@ export default function Home() {
             && (!sub || normName(q.hybridSubTopicName ?? "") === normName(sub.subName)));
           const data = await callHybrid({ mode: "refill", classNo: builderClass,
             className: isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined,
+            baseClassNo: baseClassOf(builderClass),
             chapterName: seg.chapterName, subTopicName: sub?.subName ?? "",
             levels: { [lv.key]: wantTotal },
             needMcq: wantMcq, needSubjective: wantTotal - wantMcq,
@@ -2934,14 +3009,21 @@ export default function Home() {
               <h4 className="text-lg font-black text-brand">
                 + {L("Make a new class","Nayi class banao")}</h4>
               <p className="text-sm text-slate-600">{L(
-                "Write any class name — e.g. Class 11, Class 12, Olympiad Batch. Its Teaching chapters, photo/PDF question bank, DPP numbering and record will all be separate, like every other class.",
-                "Class ka koi bhi naam likho — jaise Class 11, Class 12, Olympiad Batch. Uske Teaching chapter, photo/PDF sawal-bank, DPP numbering aur record sab alag honge, baaki class ki tarah.")}</p>
+                "Write any class name — e.g. Evening Batch, Class 11, Olympiad Batch — and choose which class level it is. Then DPP/Test will be made at that level from the first day. Its Teaching chapters, question bank, numbering and record will all be separate.",
+                "Class ka koi bhi naam likho — jaise Evening Batch, Class 11, Olympiad Batch — aur chuno ki ye kis class ke level ki hai. Phir pehle din se DPP/Test usi level ka banega. Uske Teaching chapter, sawal-bank, numbering aur record sab alag honge.")}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <input className="input min-w-0 flex-1 text-lg font-bold" value={newClassName}
                   placeholder={L("New class name, e.g. Class 11","Nayi class ka naam, jaise Class 11")}
                   aria-label={L("New class name","Nayi class ka naam")}
                   onChange={(e) => { setNewClassName(e.target.value); setNewClassError(""); }}
                   onKeyDown={(e) => { if (e.key === "Enter") makeCustomClass(); }} />
+                <select className="input px-3 py-3 text-lg font-bold" value={newClassBase}
+                  aria-label={L("Which class level is this class?","Ye class kis class ke level ki hai?")}
+                  onChange={(e) => setNewClassBase(e.target.value)}>
+                  <option value="">{L("Which class level? (choose)","Kis class ke level ki hai? (chuno)")}</option>
+                  {[3,4,5,6,7,8,9,10,11,12].map((c) => (
+                    <option key={c} value={c}>Class {c} {L("level","level")}</option>))}
+                </select>
                 <button className="btn-primary px-5 py-3 text-lg font-black" onClick={makeCustomClass}>
                   + {L("Make class","Class banao")}</button>
               </div>
@@ -2987,6 +3069,21 @@ export default function Home() {
                   onClick={() => setTab("builder")}>
                   {L("Go to Get — make DPP/Test","Get me jao — DPP/Test banao")}</button>
               </div>
+              <label className="mt-3 flex flex-wrap items-center gap-2 font-bold text-slate-700">
+                {L("This class is of level:","Ye class kis level ki hai:")}
+                <select className="input px-3 py-2 font-bold"
+                  value={baseClassOf(selClass ?? 0) ?? ""}
+                  aria-label={L("Class level","Class level")}
+                  onChange={(e) => setCustomClasses(
+                    setCustomClassBase(selClass ?? 0, e.target.value ? Number(e.target.value) : undefined))}>
+                  <option value="">{L("Choose level","Level chuno")}</option>
+                  {[3,4,5,6,7,8,9,10,11,12].map((c) => (
+                    <option key={c} value={c}>Class {c} {L("level","level")}</option>))}
+                </select>
+                <span className="text-sm font-semibold text-slate-600">{L(
+                  "DPP/Test questions will be made at this level.",
+                  "DPP/Test ke sawal isi level ke banenge.")}</span>
+              </label>
               {customClasses.find((c) => c.id === selClass) && (
                 <button className="btn-ghost mt-3 px-4 py-2 font-bold text-red-700"
                   onClick={() => setDeleteClassAsk(
@@ -3257,6 +3354,7 @@ export default function Home() {
           <GetPercentageSection key={sessionEpoch} lang={lang} cls={builderClass}
             classOptions={allClassOptions}
             className={isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined}
+            baseClass={baseClassOf(builderClass)}
             onClassChange={(cls) => { setTeacherClass(cls);
               const first = chaptersOfClass(cls)[0];
               if (first) { setSelChapter(first.id); setSelChapters([first.id]); }

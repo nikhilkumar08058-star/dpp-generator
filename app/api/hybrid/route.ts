@@ -29,6 +29,7 @@ interface HybridBody {
   texts?: string[]; // translate: Hindi sawal/options ki list
   classNo?: number;
   className?: string; // teacher ki banayi class ka naam
+  baseClassNo?: number; // custom class ka pakka level (teacher chunta hai)
   chapterName?: string;
   subTopicName?: string;
   note?: string;
@@ -123,6 +124,20 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
 
 const ANGLE_LIST = HYBRID_ANGLES.map((a) => `${a.key} (${a.hi})`).join(", ");
 
+// Custom class ka level AI ko saaf mile: "Evening Batch (Class 8 level
+// ke bachche)" — naam se andaza lagane par sawal galat level ke bante
+// the aur checker sab fail kar deta tha (nayi class, 22 Dec).
+function classLabelOf(body: HybridBody): string {
+  const base = Number.isInteger(body.baseClassNo)
+    && (body.baseClassNo as number) >= 3 && (body.baseClassNo as number) <= 12
+    ? body.baseClassNo : undefined;
+  const name = body.className?.trim();
+  if (isMj05Class(name)) return "MJ 05 (Class 5 level ke bachche)";
+  if (name && base) return `${name} (Class ${base} level ke bachche)`;
+  if (name) return `${name} (teacher ki banayi class — chapter ke vishay par aam school level ke sawal)`;
+  return `Class ${body.classNo ?? 10}`;
+}
+
 function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote = ""): string {
   const total = Object.values(want).reduce((a, b) => a + b, 0);
   const avoid = (body.avoidTexts ?? []).slice(0, 40)
@@ -140,9 +155,7 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote 
   // (Roman prompt par model Roman Hindi sawal de raha tha — live test).
   // MJ 05 me AI ko saaf mile ki bachcha Class 5 ka hai (Manish 21 Dec
   // raat) — dusri class ka naam pehle jaisa hu-ba-hu.
-  const classLabel = isMj05Class(body.className)
-    ? "MJ 05 (Class 5)"
-    : body.className?.trim() || `Class ${body.classNo ?? 10}`;
+  const classLabel = classLabelOf(body);
   // Source-figure system sab classes ke liye (Manish 22 Dec latest).
   const figureRule = `18. Figure based सवाल — source जैसा figure, वैसा ही DPP में (Manish 21 Dec, पक्की): भेजे गए photo/PDF के page में जिस-जिस type की figure है, पहले उसका type पहचानो, और सवाल generate करते समय उसी type की आकृति नाप के साथ बनाओ — जैसा source में रहेगा, वैसा ही figure DPP के अंदर आएगा। जैसे page में चाँदा (protractor) से कोण नापने की figure है तो सवाल में चाँदे वाली ही आकृति आएगी, कोण की दूसरी भुजा सही degree के निशान पर होगी। geometry वाले chapter/topic में कुछ सवाल figure based ज़रूर बनाओ। सवाल के text में आकृति का साफ ज़िक्र हो ("आकृति में...") और JSON में "figure" खाना दो: {"kind":"protractor","labels":["50°","O"],"values":[50]}। kind सिर्फ इनमें से हो: circle (वृत्त), triangle (त्रिभुज), right-triangle (समकोण त्रिभुज), rectangle (आयत), square (वर्ग), cube (घन), cuboid (घनाभ), cylinder (बेलन), cone (शंकु), sphere (गोला), graph, parallel-lines (समांतर रेखा), trapezium (समलंब), number-line (संख्या रेखा), bar-graph, protractor (चाँदा), angle (कोण), semicircle (अर्धवृत्त), clock (घड़ी), ruler (स्केल), set-square, compass (परकार), fraction-bar (भिन्न पट्टी), grid (जाली)। labels में आकृति पर लिखने वाले नाम/नाप उसी क्रम में दो जो सवाल के number से मिलते हों — figure के नाप और सवाल के number एक ही हों, अलग-अलग बिल्कुल नहीं। "values" में: protractor/angle में कोण degree में [50], clock में [घंटा, मिनट], fraction-bar में [रंगा भाग, कुल भाग], grid में [खाने चौड़ाई में, खाने ऊँचाई में], graph/bar-graph में बिंदु/ऊँचाई के number। Source की figure का type इस list में बिल्कुल न मिले तो गलत type की आकृति मत लगाओ — उस सवाल में "figure" खाना छोड़ दो और सवाल के text में आकृति का साफ वर्णन लिखो ताकि बिना figure भी सवाल समझ आए; बाकी सवालों में list वाला सही type ही लगेगा। Figure वाला सवाल भी साफ हो, फालतू बात नहीं (नियम 15)।`;
   return `तुम एक गणित अध्यापक के लिए DPP (रोज़ का अभ्यास) के सवाल बनाने वाले हो।
@@ -150,7 +163,7 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote 
 ${classLabel}, Chapter: "${body.chapterName ?? ""}"${body.subTopicName ? `, Sub-topic: "${body.subTopicName}"` : ""}।
 ${MJ05_AI_RULE}\n${body.mode === "photo" || body.mode === "pdf"
   ? "साथ में chapter के page/photo हैं — उन्हें ध्यान से पढ़ो: कौन सा concept, किस level तक पढ़ाया, सवाल का pattern कैसा है, page में chapter के example (हल किए हुए उदाहरण) कौन-कौन से हैं और exercise के सवाल कौन-कौन से हैं, हर example सवाल कितना लंबा है, और PDF में किस-किस TYPE के सवाल हैं — lengthy (लंबे case/कहानी वाले), figure based (आकृति वाले), tricky, या सीधे। Base/reference हमेशा यही PDF है: PDF में जिस-जिस type के सवाल हैं, उसी type के सवाल बनाओ (नियम 17)। उसी concept/pattern पर सवाल बनाओ, example/exercise वाली शर्त नीचे नियम 12 में है।"
-  : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ (photo/PDF पहले आ चुका है, ये bank भरने के लिए है)। जो सवाल bank में पहले से हैं (नीचे avoid list) उन्हें दोबारा मत बनाओ। नियम 12 के हिसाब से बनाओ: Basic में exercise के बचे हुए सवाल हल्का modify करके ताकि पूरी exercise धीरे-धीरे एक बार cover हो जाए, Moderate में example जैसे सवाल (लंबाई example जैसी ही, concept हल्का change + angle change), Advance में exercise+example से बेहतर सवाल, Olympiad में exercise+example+Advance से बेहतर सवाल।"}
+  : "इसी chapter/sub-topic के concept पर नए सवाल बनाओ। Chapter का नाम अध्यापक का अपना लिखा नाम हो सकता है — किताब के chapter नाम से अलग हो तो भी उसी विषय पर सवाल बनाओ, विषय बदलना बिल्कुल नहीं। Photo/PDF आया हो तो उसी pattern पर, न आया हो तो chapter नाम के विषय पर उसी class level के सवाल बनाओ। जो सवाल bank में पहले से हैं (नीचे avoid list) उन्हें दोबारा मत बनाओ। नियम 12 के हिसाब से बनाओ: Basic में exercise के बचे हुए सवाल हल्का modify करके ताकि पूरी exercise धीरे-धीरे एक बार cover हो जाए, Moderate में example जैसे सवाल (लंबाई example जैसी ही, concept हल्का change + angle change), Advance में exercise+example से बेहतर सवाल, Olympiad में exercise+example+Advance से बेहतर सवाल।"}
 ${body.note ? `अध्यापक का note: ${body.note}` : ""}
 ${!body.subTopicName && (body.subTopicNames ?? []).length ? `
 ये पूरे chapter का PDF/photo है, एक sub-topic का नहीं। अध्यापक के sub-topic ये हैं:
@@ -225,7 +238,7 @@ async function verifyDrafts(
     const marksLine = ctx.testMarksPlan
       ? `Test Paper marks hisaab: subjective me 2 marks ke ${ctx.testMarksPlan.two}, 3 marks ke ${ctx.testMarksPlan.three}, 5 marks ke ${ctx.testMarksPlan.five} sawal hain; MCQ 1 mark ka hai. 5 marks wala sawal lamba/mushkil (do-teen charan) hona chahiye, 2 marks wala chhota/seedha — isse ulta ho to fail karo.`
       : "Ye DPP hai, marks nahi hain.";
-    const prompt = `Tum ek sakht Maths checker ho. Ye sawal ${ctx.classLabel} ke bachche ke liye hain, Chapter: "${ctx.chapterName}"${ctx.subTopicName ? `, Sub-topic: "${ctx.subTopicName}"` : ""}. ${marksLine}
+    const prompt = `Tum ek sakht Maths checker ho. Ye sawal ${ctx.classLabel} ke bachche ke liye hain, Chapter: "${ctx.chapterName}"${ctx.subTopicName ? `, Sub-topic: "${ctx.subTopicName}"` : ""}. Chapter ka naam teacher ka apna likha naam ho sakta hai (kitab se alag) — sawal usi vishay ka ho to sirf naam alag hone par fail mat karo. ${marksLine}
 Har sawal ko KHUD hal karke dekho. Inme se ek bhi galti ho to sawal FAIL karo, daya bilkul nahi:
 1. Diya jawab galat hai, ya hal jawab tak nahi pahunchta, ya do hisse poochhe par jawab ek hisse ka hai.
 2. MCQ me ek se zyada vikalp sahi hai, ya sahi jawab vikalpo me hai hi nahi.
@@ -361,9 +374,7 @@ async function handleHybrid(body: HybridBody) {
   if (!totalWant)
     return NextResponse.json({ ok: false, reason: "nothing_wanted" });
 
-  const classLabel = isMj05Class(body.className)
-    ? "MJ 05 (Class 5)"
-    : body.className?.trim() || `Class ${classNo}`;
+  const classLabel = classLabelOf(body);
   const checkCtx: CheckContext = { classLabel, chapterName,
     subTopicName: String(body.subTopicName ?? ""),
     testMarksPlan: body.testMarksPlan };

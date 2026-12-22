@@ -10,6 +10,11 @@ export interface CustomClass {
   id: number; // andar ki pehchan (101 se shuru), paper par nahi chhapta
   name: string; // teacher ka likha naam, waisa hi chhapega
   createdAt: string;
+  // Ye class kis class ke level ki hai (3-12), teacher class banate
+  // samay chunta hai. Isi se chapter match aur AI ka level pakka hota
+  // hai — "Evening Batch" naam se system andaza nahi lagayega, aur
+  // har nayi class ke liye Manish ko batana nahi padega (22 Dec).
+  baseClass?: number;
 }
 
 export const CUSTOM_CLASSES_KEY = "dpp-custom-classes-v1";
@@ -31,7 +36,9 @@ export function loadCustomClasses(): CustomClass[] {
     return list.filter((c) => c && Number.isInteger(c.id)
       && c.id >= FIRST_CUSTOM_CLASS_ID && typeof c.name === "string" && c.name.trim())
       .map((c) => ({ id: c.id, name: cleanName(c.name),
-        createdAt: typeof c.createdAt === "string" ? c.createdAt : "" }));
+        createdAt: typeof c.createdAt === "string" ? c.createdAt : "",
+        ...(Number.isInteger(c.baseClass) && (c.baseClass as number) >= 3
+          && (c.baseClass as number) <= 12 ? { baseClass: c.baseClass } : {}) }));
   } catch { return []; }
 }
 
@@ -61,11 +68,18 @@ export const isCustomClassId = (cls: number) => cls >= FIRST_CUSTOM_CLASS_ID;
  *  Naam me class number na mile to undefined (aam custom class). */
 export function baseClassOfCustomName(name?: string): number | undefined {
   const clean = (name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-  const mj = clean.match(/^mj\s*0?(\d{1,2})\b/);
-  if (mj) { const n = Number(mj[1]); return n >= 3 && n <= 10 ? n : undefined; }
-  const cls = clean.match(/^class\s*0?(\d{1,2})\b/);
-  if (cls) { const n = Number(cls[1]); return n >= 3 && n <= 10 ? n : undefined; }
+  const mj = clean.match(/\bmj\s*0?(\d{1,2})\b/);
+  if (mj) { const n = Number(mj[1]); return n >= 3 && n <= 12 ? n : undefined; }
+  const cls = clean.match(/\bclass\s*0?(\d{1,2})\b/);
+  if (cls) { const n = Number(cls[1]); return n >= 3 && n <= 12 ? n : undefined; }
   return undefined;
+}
+
+/** Custom class ka pakka level: teacher ka chuna baseClass pehle,
+ *  warna naam se (MJ 05 / Class 8 Evening / Class 11). */
+export function baseClassOfCustom(c?: CustomClass | null): number | undefined {
+  if (!c) return undefined;
+  return c.baseClass ?? baseClassOfCustomName(c.name);
 }
 export const isStandardClassId = (cls: number) => STANDARD_CLASSES.includes(cls);
 
@@ -88,11 +102,13 @@ export function customClassNameError(name: string, custom: CustomClass[]): strin
   return "";
 }
 
-export function createCustomClass(name: string): CustomClass | null {
+export function createCustomClass(name: string, baseClass?: number): CustomClass | null {
   const store = loadStore();
   if (customClassNameError(name, store.classes)) return null;
+  const base = Number.isInteger(baseClass) && (baseClass as number) >= 3
+    && (baseClass as number) <= 12 ? baseClass : baseClassOfCustomName(name);
   const created: CustomClass = { id: store.nextId, name: cleanName(name),
-    createdAt: new Date().toISOString() };
+    createdAt: new Date().toISOString(), ...(base ? { baseClass: base } : {}) };
   saveStore({ nextId: store.nextId + 1, classes: [...store.classes, created] });
   // Save fail ho jaye (browser storage full) to "class taiyaar hai"
   // jhooth mat bolo — reload par class gayab ho jayegi.
@@ -108,4 +124,15 @@ export function deleteCustomClass(id: number): CustomClass[] {
   const classes = store.classes.filter((c) => c.id !== id);
   saveStore({ nextId: store.nextId, classes });
   return classes;
+}
+
+/** Purani banayi class ka level baad me set karo (naam me number na ho
+ *  to teacher yahi se pakka karega — Manish ko batana nahi padega). */
+export function setCustomClassBase(id: number, baseClass?: number): CustomClass[] {
+  const store = loadStore();
+  const classes = store.classes.map((c) => c.id !== id ? c
+    : { ...c, ...(Number.isInteger(baseClass) && (baseClass as number) >= 3
+        && (baseClass as number) <= 12 ? { baseClass } : { baseClass: undefined }) });
+  saveStore({ nextId: store.nextId, classes });
+  return loadCustomClasses();
 }

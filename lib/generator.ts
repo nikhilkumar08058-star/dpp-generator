@@ -1767,6 +1767,8 @@ export function generateQuestions(args: {
     layer: args.config?.layer === "enrichment" ? "enrichment" : "bihar_board",
     className: typeof args.config?.className === "string"
       ? args.config.className : undefined,
+    baseClassNo: Number.isInteger(args.config?.baseClassNo)
+      ? args.config.baseClassNo : undefined,
     testSubjectiveMarks: args.config?.testSubjectiveMarks,
     testMarks: args.config?.testMarks,
     testMinutes: args.config?.testMinutes,
@@ -1794,7 +1796,7 @@ export function generateQuestions(args: {
   // dusri class ke sawal chup-chaap nahi diye jayenge.
   const expectedClass = config.classNo !== undefined && config.classNo < 101
     ? config.classNo
-    : baseClassOfCustomName(config.className);
+    : config.baseClassNo ?? baseClassOfCustomName(config.className);
   if (expectedClass && chapters.some((c) =>
     c.classNo !== undefined && c.classNo !== expectedClass))
     return emptyResult(`This chapter is not a Class ${expectedClass} chapter — DPP was not made, and no other class's questions were given. Choose the right class first.`);
