@@ -267,13 +267,19 @@ const hasHindi = (s) => /[ऀ-ॿ]/.test(s ?? '');
     textEn: 'Find the area of the triangle in the figure.',
     figure: { kind: 'triangle', labels: ['A', 'B', 'C', '8 सेमी', '', '12 सेमी'] } };
   assert.ok(F.figureNeeded(hidden), 'P19 figure me chhupa data = zaroorat');
-  // Source photo/PDF figure: type waisa hi bache.
-  assert.ok(F.figureNeeded(deco, true), 'P19 source figure hamesha bachegi');
-  assert.strictEqual(F.applyFigureRule(deco, true).figure.kind, 'triangle');
+  // Source photo/PDF se bana sawal ho tab bhi sajawat figure
+  // nahi bachegi (Manish 22 Dec raat, sawal 18); zaroorat wali
+  // source figure (hidden data) type ke saath bachegi.
+  assert.strictEqual(F.figureNeeded(deco, true), false,
+    'P19 source sajawat figure nahi bachegi');
+  assert.strictEqual(F.applyFigureRule(hidden, true).figure.kind, 'triangle');
   const { gateMj05Figures } = L('hybrid.ts');
-  const gated = gateMj05Figures([{ ...deco }], 'MJ 05', true);
+  const gated = gateMj05Figures([{ ...hidden }], 'MJ 05', true);
   assert.strictEqual(gated[0].figure.kind, 'triangle',
     'P19 source photo figure type bana raha');
+  const gatedDeco = gateMj05Figures([{ ...deco }], 'MJ 05', true);
+  assert.strictEqual(gatedDeco[0].figure, undefined,
+    'P19 PDF mode sajawat figure hati');
   const gatedAi = gateMj05Figures([{ ...deco }], 'MJ 05', false);
   assert.strictEqual(gatedAi[0].figure, undefined,
     'P19 AI ki sajawat figure hati');

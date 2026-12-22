@@ -65,8 +65,10 @@ export function gateMj05Figures<T extends {
   textHi: string; textEn?: string; figure?: FigureSpec;
 }>(drafts: T[], _className?: string, sourceFigure = false): T[] {
   // Sab classes me source figure chalega — koi class gate nahi.
-  // Teacher ke photo/PDF wali figure hamesha rahegi; AI ki apni
-  // lagayi bina-zaroorat figure hat jayegi (Manish 22 Dec).
+  // Par photo/PDF mode hone se har figure pakki nahi hoti
+  // (Manish 22 Dec raat, sawal 18): source type ki figure tabhi
+  // rahegi jab sawal ko sach me chahiye ho; saara data text me
+  // ho to sajawat figure hat jayegi, text bhi saaf hoga.
   return drafts.map((d) => applyFigureRule(d, sourceFigure));
 }
 

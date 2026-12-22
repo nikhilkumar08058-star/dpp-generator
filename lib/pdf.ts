@@ -10,7 +10,7 @@ import { extractLogoColor, NAVY } from "./logoColor";
 import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 import { cleanDecimalNumbers, mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
-import { figureImg } from "./figure";
+import { applyFigureRule, figureImg } from "./figure";
 import { stripFigureAnswer } from "./questionQuality";
 import { englishOptions, englishOptionText, hasUsableEnglishText, isSubjectiveOnlyQuestion, optionsStacked } from "./mcqOptions";
 export { cleanDecimalNumbers, mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
@@ -506,10 +506,12 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   // (Manish 21 Dec photo). Preview jaisa hi figure chhapega.
   // Figure par jawab na chhape aur English paper me Hindi naap na
   // aaye (Batch 2, Problem 5/6) — purana bank record ho tab bhi.
-  const safeQ = stripFigureAnswer(q);
+  // Aakhiri darwaza (Manish 22 Dec raat, sawal 18): bina-zaroorat
+  // figure PDF me nahi chhapegi, text se "आकृति में" bhi saaf.
+  const safeQ = applyFigureRule(stripFigureAnswer(q));
   const fig = safeQ.figure
     ? figureImg(safeQ.figure, opts.language === "en" ? "en" : "hi") : "";
-  return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(q.textHi)) : hasUsableEnglishText(q.textEn) ? cleanQuestionText(q.textEn) : "Question is being translated into English…")}</div>${marksTag}</div>${fig}${options}${key}</div>`;
+  return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(safeQ.textHi)) : hasUsableEnglishText(safeQ.textEn) ? cleanQuestionText(safeQ.textEn) : "Question is being translated into English…")}</div>${marksTag}</div>${fig}${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }

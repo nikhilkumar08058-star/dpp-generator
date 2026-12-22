@@ -23,8 +23,9 @@ assert.strictEqual(figureNeeded(q16),false,'sawal 16 figure nahi');
 assert.ok(figureNeeded({textHi:'चाँदे से कोण नापिए।',figure:{kind:'protractor',values:[50]}}));
 assert.ok(figureNeeded({textHi:'आकृति में दिखाए गए वर्ग में कितनी सममिति रेखाएँ होती हैं?',figure:{kind:'square',labels:['A','B','C','D']}}));
 assert.ok(figureNeeded({textHi:'ग्राफ़ पढ़कर बताइए।',figure:{kind:'bar-graph',values:[1,2]}}));
-// Source figure hamesha rahegi
-assert.ok(figureNeeded(q16,true),'source figure rahe');
+// Source/PDF se bana sawal ho tab bhi sajawat figure nahi rahegi
+// (Manish 22 Dec raat, sawal 18) — zaroorat wali hi bachegi.
+assert.strictEqual(figureNeeded(q16,true),false,'source sajawat figure nahi');
 
 // Aam DPP: bina-zaroorat figure na aaye, zaroorat wali aaye
 const solid=matchTeachingTopic(101,'Basic geometry','MJ 05');

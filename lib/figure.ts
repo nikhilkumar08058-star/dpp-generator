@@ -15,7 +15,9 @@ export type FigureKind =
   | "cube" | "cuboid" | "cylinder" | "cone" | "sphere"
   | "graph" | "parallel-lines" | "trapezium" | "number-line" | "bar-graph"
   | "protractor" | "angle" | "semicircle" | "clock" | "ruler"
-  | "set-square" | "compass" | "fraction-bar" | "grid";
+  | "set-square" | "compass" | "fraction-bar" | "grid"
+  | "hemisphere" | "frustum" | "pyramid" | "prism" | "net"
+  | "combined-solid" | "hollow-cylinder";
 
 export const FIGURE_KINDS: FigureKind[] = [
   "circle", "triangle", "right-triangle", "rectangle", "square",
@@ -23,6 +25,8 @@ export const FIGURE_KINDS: FigureKind[] = [
   "graph", "parallel-lines", "trapezium", "number-line", "bar-graph",
   "protractor", "angle", "semicircle", "clock", "ruler",
   "set-square", "compass", "fraction-bar", "grid",
+  "hemisphere", "frustum", "pyramid", "prism", "net",
+  "combined-solid", "hollow-cylinder",
 ];
 
 /** Source photo/PDF me figure ka type jaisa rahe, DPP me waisa hi
@@ -45,6 +49,24 @@ const FIGURE_ALIASES: Record<string, FigureKind> = {
   ghan: "cube", "घन": "cube", ghanabh: "cuboid", "घनाभ": "cuboid",
   belan: "cylinder", "बेलन": "cylinder", shanku: "cone", "शंकु": "cone",
   gola: "sphere", "गोला": "sphere", samlamb: "trapezium", "समलंब": "trapezium",
+  // Mensuration PDF wale type (Manish 22 Dec raat, sawal 18 wala
+  // paper): ye pehchan na hone se AI ki figure chup-chaap gir
+  // jati thi aur DPP me source type ka sawal aata hi nahi tha.
+  ardhgola: "hemisphere", "अर्धगोला": "hemisphere", "semi-sphere": "hemisphere",
+  chhinnak: "frustum", "छिन्नक": "frustum", "cone-frustum": "frustum",
+  "frustum-of-cone": "frustum", "शंकु-छिन्नक": "frustum",
+  piramid: "pyramid", "पिरामिड": "pyramid", "square-pyramid": "pyramid",
+  prizm: "prism", "प्रिज़्म": "prism", "triangular-prism": "prism",
+  jaal: "net", "जाल": "net", "cuboid-net": "net", "cube-net": "net",
+  "net-of-cuboid": "net", "net-of-cube": "net", "solid-net": "net",
+  "combined solid": "combined-solid", "joined-solids": "combined-solid",
+  "joined-solid": "combined-solid", "two-solids": "combined-solid",
+  "संयुक्त-ठोस": "combined-solid", "जुड़ा-ठोस": "combined-solid",
+  "hollow cylinder": "hollow-cylinder", "खोखला-बेलन": "hollow-cylinder",
+  "pipe": "hollow-cylinder", "नली": "hollow-cylinder",
+  "right-triangle": "right-triangle", "samkon-tribhuj": "right-triangle",
+  "समकोण-त्रिभुज": "right-triangle", "bar graph": "bar-graph",
+  "number line": "number-line", "parallel lines": "parallel-lines",
 };
 
 export type FigureLang = "hi" | "en";
@@ -65,9 +87,12 @@ const esc = (s: string) =>
 export function sanitizeFigure(raw: unknown): FigureSpec | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const d = raw as Record<string, unknown>;
-  const rawKind = typeof d.kind === "string" ? d.kind.trim().toLowerCase() : "";
+  const rawKind = typeof d.kind === "string"
+    ? d.kind.trim().toLowerCase().replace(/[\s_]+/g, "-")
+        .replace(/-(figure|diagram|shape)$/, "") : "";
   const kind = FIGURE_KINDS.includes(rawKind as FigureKind)
-    ? (rawKind as FigureKind) : FIGURE_ALIASES[rawKind] ?? null;
+    ? (rawKind as FigureKind)
+    : FIGURE_ALIASES[rawKind] ?? FIGURE_ALIASES[rawKind.replace(/-/g, " ")] ?? null;
   if (!kind) return undefined;
   const labels = Array.isArray(d.labels)
     ? d.labels.filter((x): x is string => typeof x === "string")
@@ -129,40 +154,53 @@ export function localizeFigure(
 const VISUAL_KINDS = new Set<FigureKind>([
   "protractor", "angle", "parallel-lines", "clock", "ruler",
   "set-square", "compass", "fraction-bar", "grid", "graph",
-  "bar-graph", "number-line",
+  "bar-graph", "number-line", "net", "combined-solid",
 ]);
 const FIGURE_WORD = /आकृति|चित्र|ग्राफ़|ग्राफ|figure|diagram|graph|chart/i;
 // Aisi baat jo figure ke bina samajh hi na aaye: chhaya hua hissa,
 // kata/joda hua hissa, jaal (net), upar/saamne se dikhai, parat,
 // modna, sammiti rekha aakriti par, naap kar batao, pehchano.
-const NEEDS_FIGURE = /छायांकित|छाया हुआ|रंगा हुआ भाग|काटकर|काटा गया|जोड़कर बनाई|जाल \(net\)|net\b|ऊपर से|सामने से|बगल से|दृश्य|परत|मोड़ने पर|मोड़कर|सममिति रेखा|परावर्तन|नापकर|नाप कर|पढ़कर बताइ|पढ़िए|पहचानिए|गिनकर बताइ|रचना कीजिए|बनाकर दिखाइए|shaded|cut out|fold|reflection|lines? of symmetry|read the|measure the|identify|construct|draw the|front view|top view|side view/i;
+const NEEDS_FIGURE = /जुड़े हुए ठोस|संयुक्त ठोस|दो ठोस|खोखला|छायांकित|छाया हुआ|रंगा हुआ भाग|काटकर|काटा गया|जोड़कर बनाई|जाल \(net\)|net\b|ऊपर से|सामने से|बगल से|दृश्य|परत|मोड़ने पर|मोड़कर|सममिति रेखा|परावर्तन|नापकर|नाप कर|पढ़कर बताइ|पढ़िए|पहचानिए|गिनकर बताइ|रचना कीजिए|बनाकर दिखाइए|shaded|cut out|fold|combined solid|joined solids|hollow|reflection|lines? of symmetry|read the|measure the|identify|construct|draw the|front view|top view|side view/i;
 
 function stripFigureWords(text: string): string {
   if (!text) return text ?? "";
   return text
+    // "आकृति में दर्शाए गए घनाभ का..." (Manish 22 Dec raat, sawal
+    // 18): figure hati to ye tukda bhi hate, sawal saaf bane —
+    // "एक घनाभ का कुल पृष्ठीय क्षेत्रफल..." jaisa.
+    .replace(/आकृति में\s+(दर्शाए गए|दिखाए गए|दिए गए|दर्शाया गया|दिखाया गया|दिया गया)\s+/g, "")
+    .replace(/चित्र में\s+(दर्शाए गए|दिखाए गए|दिए गए|दर्शाया गया|दिखाया गया|दिया गया)\s+/g, "")
     .replace(/^आकृति में\s+/, "")
     .replace(/^आकृति के\s+/, "")
     .replace(/^आकृति की\s+/, "")
     .replace(/^चित्र में\s+/, "")
-    .replace(/\s*आकृति में दिखाया गया है[।.]?/g, "")
-    .replace(/\s*आकृति में दिया गया है[।.]?/g, "")
+    .replace(/\s*आकृति में (दिखाया|दिया|दर्शाया) गया है[।.]?/g, "")
+    .replace(/\s*चित्र में (दिखाया|दिया|दर्शाया) गया है[।.]?/g, "")
+    .replace(/\s+आकृति में\s+/g, " ")
+    .replace(/\s+चित्र में\s+/g, " ")
     .replace(/^In the figure,?\s+/i, "")
     .replace(/^The figure shows\s+(a|an|the)\s+/i, (_m, a) =>
       a.toLowerCase() === "the" ? "The " : "A ")
+    .replace(/\b(shown|given|drawn) in the figure\s+/gi, "")
     .replace(/\s+shown in the figure/gi, "")
     .replace(/\s+in the figure/gi, "")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
 }
 
-/** Sawal ko figure chahiye ya nahi. sourceFigure=true matlab teacher
- *  ke photo/PDF wali figure — woh hamesha rahegi, type bhi wahi. */
+/** Sawal ko figure chahiye ya nahi. sourceFigure=true matlab sawal
+ *  teacher ke photo/PDF se bana hai — par isse har figure pakki
+ *  nahi hoti (Manish 22 Dec raat, sawal 18: PDF se bane sawal me
+ *  ghanaabh ki sajawat figure aa gayi, saara data text me tha).
+ *  Source type ki figure tabhi rahegi jab sawal ko sach me
+ *  chahiye ho — visual type, figure me chhupa naap, ya text
+ *  figure ke bina adhoora. Sajawat har raste se hategei. */
 export function figureNeeded(
   q: { textHi?: string; textEn?: string; figure?: FigureSpec },
   sourceFigure = false,
 ): boolean {
+  void sourceFigure;
   if (!q.figure) return false;
-  if (sourceFigure) return true;
   if (VISUAL_KINDS.has(q.figure.kind)) return true;
   const text = `${q.textHi ?? ""} ${q.textEn ?? ""}`;
   // Figure ke label me aisa naap jo sawal ke text me hai hi nahi —
@@ -190,6 +228,28 @@ export function applyFigureRule<T extends {
   return { ...q, figure: undefined,
     textHi: stripFigureWords(q.textHi),
     ...(q.textEn ? { textEn: stripFigureWords(q.textEn) } : {}) };
+}
+
+/** Bank se chunte samay source/PDF type ke zaroorat-wale figure
+ *  sawal ko jagah do (Manish 22 Dec raat: PDF me figure type tha,
+ *  DPP me us type ka ek bhi sawal nahi aaya — bank me the bhi to
+ *  chayan me peeche reh gaye). Zyada se zyada max figure sawal
+ *  aage aayein, baaki kram waisa hi — poora paper figure se
+ *  bharna bhi nahi hai. */
+export function prioritizeFigureQuestions<T extends {
+  textHi?: string; textEn?: string; figure?: FigureSpec;
+}>(pool: T[], max = 3): T[] {
+  const fig = pool.filter((q) => q.figure && figureNeeded(q)).slice(0, max);
+  if (!fig.length) return pool;
+  const rest = pool.filter((q) => !fig.includes(q));
+  const out: T[] = [];
+  let fi = 0;
+  rest.forEach((q, i) => {
+    out.push(q);
+    if ((i + 1) % 6 === 0 && fi < fig.length) out.push(fig[fi++]);
+  });
+  while (fi < fig.length) out.splice(Math.min(out.length, 2 + fi * 6), 0, fig[fi++]);
+  return out;
 }
 
 const S = `fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"`;
@@ -431,6 +491,77 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
         `<rect x="${x0 + i * w}" y="52" width="${w}" height="42" ${S}/>
          ${i < shaded ? `<line x1="${x0 + i * w}" y1="94" x2="${x0 + (i + 1) * w}" y2="52" ${SD}/>` : ""}`).join("")}
         ${txt(110, 40, L[0] ?? "")}${txt(110, 118, L[1] ?? `${shaded}/${total}`)}`;
+      break;
+    }
+    case "hemisphere": {
+      body = `<path d="M34 104 A76 76 0 0 1 186 104" ${S}/>
+        <ellipse cx="110" cy="104" rx="76" ry="17" ${S}/>
+        <path d="M34 104 A76 17 0 0 1 186 104" ${SD}/>
+        <line x1="110" y1="104" x2="164" y2="50" ${S}/>${dot(110, 104)}
+        ${txt(102, 128, L[0] && !/\d/.test(L[0]) ? L[0] : "O")}
+        ${txt(150, 66, L.find((x) => /\d/.test(x)) ?? "")}`;
+      break;
+    }
+    case "frustum": {
+      body = `<polygon points="76,34 144,34 172,116 48,116" ${S}/>
+        <ellipse cx="110" cy="34" rx="34" ry="9" ${S}/>
+        <path d="M48 116 A62 14 0 0 0 172 116" ${S}/>
+        <path d="M48 116 A62 14 0 0 1 172 116" ${SD}/>
+        <line x1="110" y1="34" x2="110" y2="116" ${SD}/>
+        ${txt(110, 24, L[0] ?? "")}${txt(110, 142, L[1] ?? "")}${txt(182, 78, L[2] ?? "")}`;
+      break;
+    }
+    case "pyramid": {
+      body = `<polygon points="110,16 40,116 180,116" ${S}/>
+        <polygon points="40,116 76,96 146,96 180,116" ${S}/>
+        <line x1="110" y1="16" x2="76" y2="96" ${S}/>
+        <line x1="110" y1="16" x2="146" y2="96" ${S}/>
+        <line x1="110" y1="16" x2="110" y2="106" ${SD}/>
+        ${txt(110, 142, L[0] ?? "")}${txt(126, 66, L[1] ?? "")}${txt(196, 110, L[2] ?? "")}`;
+      break;
+    }
+    case "prism": {
+      body = `<polygon points="52,116 52,44 118,44 118,116" ${S}/>
+        <polygon points="52,44 84,24 150,24 118,44" ${S}/>
+        <line x1="150" y1="24" x2="150" y2="96" ${S}/>
+        <line x1="118" y1="116" x2="150" y2="96" ${S}/>
+        <line x1="52" y1="116" x2="84" y2="96" ${SD}/>
+        <line x1="84" y1="96" x2="150" y2="96" ${SD}/>
+        ${txt(85, 136, L[0] ?? "")}${txt(38, 84, L[1] ?? "")}${txt(142, 116, L[2] ?? "")}`;
+      break;
+    }
+    case "net": {
+      // Ghanaabh/ghan ka jaal (net): beech kataar 4, upar-neeche 1-1.
+      const cw = 42, ch = 34, x0 = 26, y0 = 58;
+      const cell = (cx: number, cy: number) =>
+        `<rect x="${x0 + cx * cw}" y="${y0 + cy * ch}" width="${cw}" height="${ch}" ${S}/>`;
+      body = `${cell(0, 0)}${cell(1, 0)}${cell(2, 0)}${cell(3, 0)}
+        ${cell(1, -1)}${cell(1, 1)}
+        ${txt(x0 + cw * 1.5, y0 + ch + 18, L[0] ?? "")}
+        ${txt(x0 + cw * 4 + 14, y0 + ch / 2 + 4, L[1] ?? "")}
+        ${txt(110, 146, L[2] ?? "")}`;
+      break;
+    }
+    case "combined-solid": {
+      // Do jude thos: neeche ghanaabh, upar belan/shanku jaisa hissa.
+      body = `<rect x="46" y="82" width="128" height="44" ${S}/>
+        <line x1="46" y1="82" x2="74" y2="64" ${S}/>
+        <line x1="174" y1="82" x2="202" y2="64" ${S}/>
+        <line x1="74" y1="64" x2="202" y2="64" ${S}/>
+        <line x1="202" y1="64" x2="202" y2="108" ${S}/>
+        <line x1="174" y1="126" x2="202" y2="108" ${S}/>
+        <path d="M84 64 L110 20 L136 64" ${S}/>
+        <path d="M84 64 A26 7 0 0 0 136 64" ${S}/>
+        ${txt(110, 144, L[0] ?? "")}${txt(150, 44, L[1] ?? "")}${txt(196, 96, L[2] ?? "")}`;
+      break;
+    }
+    case "hollow-cylinder": {
+      body = `<ellipse cx="110" cy="30" rx="58" ry="16" ${S}/>
+        <ellipse cx="110" cy="30" rx="38" ry="10" ${S}/>
+        <line x1="52" y1="30" x2="52" y2="118" ${S}/><line x1="168" y1="30" x2="168" y2="118" ${S}/>
+        <line x1="72" y1="30" x2="72" y2="118" ${SD}/><line x1="148" y1="30" x2="148" y2="118" ${SD}/>
+        <path d="M52 118 A58 16 0 0 0 168 118" ${S}/>
+        ${txt(110, 20, L[0] ?? "")}${txt(110, 142, L[1] ?? "")}${txt(186, 78, L[2] ?? "")}`;
       break;
     }
     case "grid": {

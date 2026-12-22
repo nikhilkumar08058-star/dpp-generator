@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Question } from "@/lib/types";
 import { extractLogoColor, NAVY } from "@/lib/logoColor";
 import { mathSegments } from "@/lib/mathText";
-import { figureSvg } from "@/lib/figure";
+import { applyFigureRule, figureSvg } from "@/lib/figure";
 import { stripFigureAnswer } from "@/lib/questionQuality";
 import { englishOptions, hasUsableEnglishText, optionsStacked } from "@/lib/mcqOptions";
 import { answerKeyCandidates, answerKeyGridHtml, answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, DEFAULT_LAYOUT, PAGE_SIZE, paginateHeights, effectivePageCount, layoutCandidates, layoutScore, headerHtml, questionHtml, watermarkText, WATERMARK_STYLE, type PaperLayout, type PaperOptions } from "@/lib/pdf";
@@ -227,14 +227,19 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
     </div>
   );
 
-  const questionBlock = (q: Question, i: number) => (
+  const questionBlock = (rawQ: Question, i: number) => {
+    // Aakhiri darwaza (Manish 22 Dec raat, sawal 18): purana bank/
+    // History sawal ho tab bhi bina-zaroorat figure preview me
+    // nahi dikhegi, "आकृति में" wali baat bhi saaf hogi.
+    const q = applyFigureRule(stripFigureAnswer(rawQ));
+    return (
     <div key={q.id} className="print-q" style={{ position: "relative", zIndex: 1, marginBottom: layout.gap }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
         <p><strong>{i + 1}.</strong> <MathText text={en ? (hasUsableEnglishText(q.textEn) ? cleanQuestionText(q.textEn) : "Question is being translated into English…") : hindiPaperText(cleanQuestionText(q.textHi))} /></p>
         {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
           [{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
       </div>
-      {q.figure && <div dangerouslySetInnerHTML={{ __html: figureSvg(stripFigureAnswer(q).figure, en ? "en" : "hi") }} />}
+      {q.figure && <div dangerouslySetInnerHTML={{ __html: figureSvg(q.figure, en ? "en" : "hi") }} />}
       {q.type === "mcq" && (en ? englishOptions(q) : q.options) && (() => {
         const opts = (en ? englishOptions(q)! : q.options!)
           .map((o) => en ? cleanOptionText(o) : hindiPaperText(cleanOptionText(o)));
@@ -249,7 +254,8 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
         <p className="ml-6">Options are being translated into English…</p>
       )}
     </div>
-  );
+    );
+  };
 
   // Answer Key hamesha ek A4 page.
   if (answerKey) {

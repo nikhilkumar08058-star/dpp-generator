@@ -67,7 +67,8 @@ assert(H.isMj05Class('MJ 05') && H.isMj05Class('mj05') && !H.isMj05Class('Class 
 const gated = H.gateMj05Figures([
   { textHi: 'चाँदे से कोण नापिए।', figure: { kind: 'protractor', values: [50] } },
   { textHi: 'वृत्त की त्रिज्या 7 सेमी है। क्षेत्रफल निकालिए।', figure: { kind: 'circle', labels: ['O', '7 सेमी'] } }], 'Class 6', true);
-assert(gated[0].figure && gated[1].figure, 'sab classes me source figure raha (Manish 22 Dec)');
+assert(gated[0].figure, 'sab classes me source chanda raha (Manish 22 Dec)');
+assert(!gated[1].figure, 'PDF mode me bhi sajawat vritt hata (sawal 18, 22 Dec raat)');
 const refill = H.gateMj05Figures([
   { textHi: 'वृत्त की त्रिज्या 7 सेमी है। क्षेत्रफल निकालिए।', figure: { kind: 'circle', labels: ['O', '7 सेमी'] } }], 'Class 6');
 assert(!refill[0].figure, 'bina-zaroorat figure hata (Manish 22 Dec)');

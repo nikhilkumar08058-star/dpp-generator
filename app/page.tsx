@@ -28,6 +28,7 @@ import { questionFitsChapter } from "@/lib/mixTemplates";
 import { bankQuestionFitsSlice } from "@/lib/bankMatch";
 import { assignTestMarks, deriveMarksPlan, questionMarksOf, restoreTestMarks, totalMarksOf } from "@/lib/marks";
 import { questionQualityOk, stripFigureAnswer } from "@/lib/questionQuality";
+import { applyFigureRule, prioritizeFigureQuestions } from "@/lib/figure";
 import { baseClassOfCustomName } from "@/lib/customClasses";
 import { mathPlain } from "@/lib/mathText";
 import { aiReasonText } from "@/lib/aiGuard";
@@ -1843,7 +1844,7 @@ export default function Home() {
             const coreCount = [...fresh, ...already, ...chosen]
               .filter((c) => conceptKey(c.textHi) === conceptKey(q.textHi)).length;
             if (coreCount >= 3) continue;
-            chosen.push(stripFigureAnswer(q));
+            chosen.push(applyFigureRule(stripFigureAnswer(q)));
           }
         };
         take(true, Math.min(count, mcqWant));
@@ -1981,6 +1982,12 @@ export default function Home() {
           }
           bankPool = mixedPool;
         }
+        // Source/PDF figure sawal ko chayan me jagah (Manish 22
+        // Dec raat): PDF me figure type tha par DPP me us type ka
+        // ek bhi sawal nahi aaya. Zaroorat-wale figure sawal
+        // (zyada se zyada 3) aage bikhre aayein, sajawat wale
+        // pickFromBank me figure niyam se hat jayenge.
+        bankPool = prioritizeFigureQuestions(bankPool, 3);
         // Mix on (Manish 21 Dec): bank sawal saare sub-topic se ghuma
         // kar lo, ek hi sub-topic ke sawal ikatthe na aa jayein.
         if (seg.mix && !sub && bankPool.length > 1) {
@@ -2158,7 +2165,7 @@ export default function Home() {
           const takeMcq = usable.filter((q) => q.type === "mcq").slice(0, missingMcq);
           const takeSubj = usable.filter((q) => q.type !== "mcq")
             .slice(0, missing - takeMcq.length);
-          const takenMore = [...takeMcq, ...takeSubj].map(stripFigureAnswer);
+          const takenMore = [...takeMcq, ...takeSubj].map((q) => applyFigureRule(stripFigureAnswer(q)));
           takenMore.forEach((q) => pickedIds.add(q.id));
           fresh.push(...takenMore);
           missing -= takenMore.length;
