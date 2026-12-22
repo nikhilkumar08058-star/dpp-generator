@@ -345,7 +345,8 @@ export async function submitAttempt(
 // email ko teacher banata hai; dusra account sync nahi kar payega aur
 // student option bilkul nahi hai. Login na ho to website/DPP pehle jaisa
 // khula chalega — sync sirf record ko phone/laptop par ek rakhta hai.
-import { parseSnapshot, type TeacherSnapshot } from "./teacherSync";
+import { isPredeterminedTeacherEmail, parseSnapshot,
+  type TeacherSnapshot } from "./teacherSync";
 
 export interface TeacherSession {
   userId: string;
@@ -356,6 +357,10 @@ export interface TeacherSession {
 const TEACHER_SYNC_KEY = "teacher_sync_v1";
 
 async function teacherProfile(user: User): Promise<TeacherSession | null> {
+  // Ek teacher pakka: tay email ke alawa koi account teacher
+  // session nahi payega, chahe database me uska role teacher
+  // pada ho — record dusra email dekhe/badle, ye band hai.
+  if (!isPredeterminedTeacherEmail(user.email)) return null;
   const sb = db(); if (!sb) return null;
   const { data: profile, error } = await sb
     .from("profiles").select("role, status").eq("id", user.id).maybeSingle();
@@ -377,6 +382,8 @@ export async function currentTeacherSession(): Promise<TeacherSession | null> {
 }
 
 export async function signInTeacher(email: string, password: string): Promise<TeacherSession> {
+  if (!isPredeterminedTeacherEmail(email))
+    throw new Error("Ye teacher account nahi hai. Sirf tay teacher email se login karo.");
   const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) throw err(error);
@@ -392,6 +399,8 @@ export async function signUpTeacher(
   email: string,
   password: string,
 ): Promise<{ teacher: TeacherSession | null; needsEmailConfirm: boolean }> {
+  if (!isPredeterminedTeacherEmail(email))
+    throw new Error("Ye teacher account nahi bana. Sirf tay teacher email se account banao.");
   const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
   const { data, error } = await sb.auth.signUp({
     email,
@@ -418,6 +427,8 @@ export async function signOutTeacher(): Promise<void> {
 }
 
 export async function sendTeacherPasswordReset(email: string): Promise<void> {
+  if (!isPredeterminedTeacherEmail(email))
+    throw new Error("Password badalne ka link sirf tay teacher email par jayega.");
   const sb = db(); if (!sb) throw new Error("Login abhi connected nahi hai");
   const { error } = await sb.auth.resetPasswordForEmail(email, {
     redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,

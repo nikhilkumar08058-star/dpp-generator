@@ -101,23 +101,34 @@ export const isTimeoutError = (e: unknown): boolean =>
 // baat-cheet halki. Teacher ka aam kaam (PDF ke 4 batch, refill,
 // 40+ sawal ka anuvaad tukdo me) seema ke andar rahe, par koi
 // script ghuma-ghuma kar quota khaali na kar paye.
+// Seema pakki (Batch A, point 5): teacher ka asal kaam (photo
+// batch, PDF batch, refill, bada English anuvaad tukdo me) seema
+// ke andar rahe, par bina-login script ghuma-ghuma kar muft AI
+// quota khaali na kar paye. DPP/Test Paper bina login banta
+// rahega — seema sirf AI kharch par hai, paper par nahi.
 export const AI_RATE_LIMITS: Record<string,
   { perIp: number; global: number; windowMs: number }> = {
-  hybrid: { perIp: 60, global: 240, windowMs: 10 * 60_000 },
-  translate: { perIp: 120, global: 480, windowMs: 10 * 60_000 },
-  chat: { perIp: 90, global: 360, windowMs: 10 * 60_000 },
-  health: { perIp: 12, global: 60, windowMs: 10 * 60_000 },
-  generate: { perIp: 60, global: 240, windowMs: 10 * 60_000 },
+  hybrid: { perIp: 24, global: 120, windowMs: 10 * 60_000 },
+  translate: { perIp: 60, global: 240, windowMs: 10 * 60_000 },
+  chat: { perIp: 60, global: 240, windowMs: 10 * 60_000 },
+  health: { perIp: 6, global: 30, windowMs: 10 * 60_000 },
+  generate: { perIp: 30, global: 120, windowMs: 10 * 60_000 },
 };
 
 const hits = new Map<string, number[]>();
 const inFlight = new Map<string, number>();
-export const AI_MAX_IN_FLIGHT_PER_IP = 3;
+export const AI_MAX_IN_FLIGHT_PER_IP = 2;
 
 export function clientIp(req: Request): string {
   const h = req.headers;
-  const fwd = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return fwd || h.get("x-real-ip")?.trim() || "unknown";
+  // x-forwarded-for ka pehla hissa bahar wala khud likh sakta hai
+  // (seema ghumane ka rasta) — server ka lagaya x-real-ip pehle,
+  // warna forwarded list ka aakhiri (proxy ka joda) hissa lo.
+  const real = h.get("x-real-ip")?.trim();
+  if (real) return real;
+  const parts = (h.get("x-forwarded-for") ?? "")
+    .split(",").map((x) => x.trim()).filter(Boolean);
+  return parts[parts.length - 1] || "unknown";
 }
 
 function prune(key: string, now: number, windowMs: number): number[] {

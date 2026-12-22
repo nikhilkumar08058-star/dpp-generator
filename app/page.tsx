@@ -33,7 +33,7 @@ import { aiReasonText, chunkTexts } from "@/lib/aiGuard";
 import dynamic from "next/dynamic";
 import type { TeacherSession } from "@/lib/db";
 import { applySnapshot, collectSnapshot, deletionsFromChange,
-  mergeSnapshots, snapshotHash, SYNC_KEYS,
+  isPredeterminedTeacherEmail, mergeSnapshots, snapshotHash, SYNC_KEYS,
   type SyncDeletions, type TeacherSnapshot } from "@/lib/teacherSync";
 import { BACKUP_MAX_BYTES, backupFileName, backupSummary, createBackup,
   parseBackup, restoreBackup } from "@/lib/backup";
@@ -179,6 +179,10 @@ export default function Home() {
   const classNameOf = (cls: number) => classDisplayName(cls, customClasses);
   const baseClassOf = (cls: number) => isCustomClassId(cls)
     ? baseClassOfCustom(customClasses.find((c) => c.id === cls)) : undefined;
+  // Level-bandish ke liye asal class: custom class ka teacher-chuna
+  // level, warna wahi class. Sab classes, DPP+Test Paper dono.
+  const levelClassOf = (cls: number) => baseClassOf(cls)
+    ?? (cls >= 3 && cls <= 10 ? cls : undefined);
   const allClassOptions = [
     ...STANDARD_CLASSES.map((c) => ({ id: c, name: `Class ${c}` })),
     ...customClasses.map((c) => ({ id: c.id, name: c.name })),
@@ -761,6 +765,11 @@ export default function Home() {
       setMsg(L("Write the teacher email correctly.", "Teacher ka email sahi likho."));
       return;
     }
+    if (authMode !== "recovery" && !isPredeterminedTeacherEmail(email)) {
+      setMsg(L("Only the fixed teacher email can login. DPP and Test Paper still work without login.",
+        "Sirf tay teacher email se login hoga. Bina login bhi DPP aur Test Paper chalega."));
+      return;
+    }
     if (authMode !== "forgot" && authPass.length < 6) {
       setMsg(L("Password must be at least 6 letters.", "Password kam se kam 6 akshar ka rakho."));
       return;
@@ -1297,7 +1306,7 @@ export default function Home() {
     onProgress?: (line: string) => void) => {
     const ctrl = new AbortController();
     const limitMs = body.mode === "translate" ? 90000
-      : body.mode === "refill" ? 210000 : 270000;
+      : body.mode === "refill" ? 175000 : 240000;
     const started = Date.now();
     const timer = setTimeout(() => ctrl.abort(), limitMs);
     const ticker = onProgress ? setInterval(() => {
@@ -1368,7 +1377,7 @@ export default function Home() {
             .slice(-20), fresh.className) }),
         avoidTexts: avoidTextsFor(fresh.chapterName, fresh.subTopicName) });
       const drafts = (Array.isArray(data?.questions) ? data.questions : [])
-        .map(cleanDraft).filter(Boolean) as AiDraft[];
+        .map((d: unknown) => cleanDraft(d, levelClassOf(fresh.classNo))).filter(Boolean) as AiDraft[];
       const meta = hybridMetaFor(fresh.classNo, fresh.chapterName, fresh.subTopicName);
       const added = data?.ok ? addHybridDrafts(drafts, meta, fresh.classNo,
         fresh.chapterName, fresh.subTopicName) : [];
@@ -1464,7 +1473,7 @@ export default function Home() {
           `✓ Photo mil gayi. ${line}`)));
       if (!result?.ok) failReason = aiReasonLine(result);
       const drafts = (Array.isArray(result?.questions) ? result.questions : [])
-        .map(cleanDraft).filter(Boolean) as AiDraft[];
+        .map((d: unknown) => cleanDraft(d, levelClassOf(cls))).filter(Boolean) as AiDraft[];
       const added = result?.ok
         ? addHybridGrouped(drafts, cls, p.chapterName, p.subTopicName, p.subTopicNames) : [];
       if (added.length) {
@@ -1544,7 +1553,7 @@ export default function Home() {
             `Hissa ${b + 1}/${batches.length}: ${line}`)));
         if (!result?.ok && !failReason) failReason = aiReasonLine(result);
         const drafts = (Array.isArray(result?.questions) ? result.questions : [])
-          .map(cleanDraft).filter(Boolean) as AiDraft[];
+          .map((d: unknown) => cleanDraft(d, levelClassOf(cls))).filter(Boolean) as AiDraft[];
         if (result?.ok) {
           anyOk = true;
           addedAll.push(...addHybridGrouped(drafts, cls, p.chapterName,
@@ -1674,7 +1683,7 @@ export default function Home() {
       // Poori generation ki samay-seema: AI hisse kul 2 minute se zyada
       // nahi khayenge — uske baad saaf message, DPP "ban raha hai" par
       // atka nahi rahega (Manish 22 Dec, MJ 05).
-      const aiDeadline = Date.now() + 300000;
+      const aiDeadline = Date.now() + 180000;
       // Hybrid: DPP pehle bank se — photo wale check-pass sawal jo is
       // session me use nahi hue, wahi pehle aayein. Baaki template se.
       const usedThisSession = new Set(sessionBank().map((q) => q.id));
@@ -1737,7 +1746,7 @@ export default function Home() {
               && normName(q.hybridChapterName ?? "") === normName(g.seg.chapterName)
               && (!g.sub || normName(q.hybridSubTopicName ?? "") === normName(g.sub.subName))).length;
             const short = lv.count - existing;
-            if (short > 0) want[lv.key] = Math.min(8, short + 1);
+            if (short > 0) want[lv.key] = Math.min(10, short + 2);
           }
           const wantTotal = Object.values(want).reduce((a, b) => a + (b ?? 0), 0);
           if (!wantTotal) continue;
@@ -1764,7 +1773,7 @@ export default function Home() {
               .slice(-40).map((q) => q.textHi) },
             (line) => setGenProgress(line)).catch(() => null);
           const drafts = (Array.isArray(data?.questions) ? data.questions : [])
-            .map(cleanDraft).filter(Boolean) as AiDraft[];
+            .map((d: unknown) => cleanDraft(d, levelClassOf(builderClass))).filter(Boolean) as AiDraft[];
           if (data?.ok && drafts.length)
             prefilled.push(...addHybridDrafts(drafts,
               hybridMetaFor(builderClass, g.seg.chapterName, g.sub?.subName ?? ""),
@@ -1782,7 +1791,7 @@ export default function Home() {
           && q.status === "approved" && questionOptionsOk(q)
           // Kharab/adhoora purana bank record DPP me nahi (Batch 2),
           // par usse poora Generate bhi nahi rukega.
-          && questionQualityOk(q)
+          && questionQualityOk({ ...q, classNo: levelClassOf(builderClass) })
           && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
           && q.hybridClassNo === builderClass
           && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
@@ -1892,7 +1901,7 @@ export default function Home() {
             const missingSubj = missing - missingMcq;
             // Check me kuch sawal ruk sakte hain — thoda zyada mangao,
             // bache hue bank me rahenge, agle DPP me kaam aayenge.
-            const wantTotal = Math.min(8, missing + 2);
+            const wantTotal = Math.min(10, missing + 3);
             const wantMcq = missingMcq === 0 ? 0
               : missingSubj === 0 ? wantTotal
               : Math.min(wantTotal - missingSubj, missingMcq + 1);
@@ -1928,7 +1937,7 @@ export default function Home() {
               (line) => setGenProgress(line))
               .catch(() => null);
             const drafts = (Array.isArray(data?.questions) ? data.questions : [])
-              .map(cleanDraft).filter(Boolean) as AiDraft[];
+              .map((d: unknown) => cleanDraft(d, levelClassOf(builderClass))).filter(Boolean) as AiDraft[];
             const added = data?.ok ? addHybridDrafts(
               drafts.filter((d) => d.level === lv.key),
               hybridMetaFor(builderClass, seg.chapterName, sub?.subName ?? ""),
@@ -1967,7 +1976,7 @@ export default function Home() {
           advance: "Advance", olympiad: "Olympiad" }[lv.key];
         const takeUsable = (pool: Question[]) => {
           const usable = pool.filter((q) => q.status === "approved"
-            && questionQualityOk(q) && questionOptionsOk(q)
+            && questionQualityOk({ ...q, classNo: levelClassOf(builderClass) }) && questionOptionsOk(q)
             && (qLang !== "en" || questionEnglishReady(q))
             && !fresh.some((f) => f.id === q.id)
             && !hasNearDuplicate(q.textHi, fresh)
@@ -2011,7 +2020,7 @@ export default function Home() {
         // 2) Usi chapter/sub-topic/level ka AI refill ek baar aur.
         if (missing > 0 && Date.now() < aiDeadline) {
           const missingSubj = missing - missingMcq;
-          const wantTotal = Math.min(8, missing + 2);
+          const wantTotal = Math.min(10, missing + 3);
           const wantMcq = missingMcq === 0 ? 0
             : missingSubj === 0 ? wantTotal
             : Math.min(wantTotal - missingSubj, missingMcq + 1);
@@ -2037,7 +2046,7 @@ export default function Home() {
               ...fresh.map((q) => q.textHi)].slice(-40) },
             (line) => setGenProgress(line)).catch(() => null);
           const drafts = (Array.isArray(data?.questions) ? data.questions : [])
-            .map(cleanDraft).filter(Boolean) as AiDraft[];
+            .map((d: unknown) => cleanDraft(d, levelClassOf(builderClass))).filter(Boolean) as AiDraft[];
           const added = data?.ok ? addHybridDrafts(
             drafts.filter((d) => d.level === lv.key),
             hybridMetaFor(builderClass, seg.chapterName, sub?.subName ?? ""),

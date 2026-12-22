@@ -9,6 +9,15 @@
 // teacher ki banayi class, photo/PDF refill record aur teacher settings.
 // Talk Me chat aur feedback queue sync nahi hoti.
 
+// Ek teacher niyam (Batch A, point 4): sirf ye ek pehle se tay
+// teacher email hi record dekhega/badlega. Dusra koi email —
+// chahe uska purana account ho — login/sync me nahi aayega.
+// Bina login DPP/Test Paper pehle jaisa chalega.
+export const PREDETERMINED_TEACHER_EMAIL =
+  "studypointakbarnagar2023@gmail.com";
+export const isPredeterminedTeacherEmail = (email?: string | null) =>
+  (email ?? "").trim().toLowerCase() === PREDETERMINED_TEACHER_EMAIL;
+
 export const SYNC_KEYS = [
   "dpp-generator-state-v1",
   "dpp-teaching-my-topics-v1",

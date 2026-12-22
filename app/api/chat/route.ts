@@ -2,7 +2,8 @@ import { geminiModels } from "@/lib/geminiModels";
 import { NextResponse } from "next/server";
 import { fallbackChat, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
 import {
-  checkAiRateLimit, clientIp, fetchWithTimeout, scrubBhai,
+  acquireAiSlot, checkAiRateLimit, clientIp, fetchWithTimeout,
+  releaseAiSlot, scrubBhai,
 } from "@/lib/aiGuard";
 
 // Talk Me — Website Assistant chat. Real AI via Gemini when GEMINI_API_KEY is set
@@ -261,16 +262,19 @@ export async function POST(req: Request) {
   if (!messages.length || messages[messages.length - 1].role !== "user") {
     return NextResponse.json({ error: "no user message" }, { status: 400 });
   }
-  const rate = checkAiRateLimit("chat", clientIp(req));
-  if (!rate.ok) {
+  const ip = clientIp(req);
+  const rate = checkAiRateLimit("chat", ip);
+  if (!rate.ok || !acquireAiSlot("chat", ip)) {
     console.warn("[chat] rate limit — bina-AI jawab ja raha hai");
     return NextResponse.json({ ...fallbackChat(messages, ctx), mode: "fallback" });
   }
   try {
     const ai = await geminiChat(messages, ctx);
+    releaseAiSlot("chat", ip);
     if (ai) return NextResponse.json({ ...ai, mode: "ai" });
     console.warn("[chat] saare Gemini model fail — fallback jawab ja raha hai");
   } catch (err) {
+    releaseAiSlot("chat", ip);
     // AI down / key galat — baat rukni nahi chahiye, fallback chalega.
     // Par wajah server log me dikhegi, chup-chaap nahi.
     console.error("[chat] geminiChat unexpected fail:", err instanceof Error ? err.message : String(err));

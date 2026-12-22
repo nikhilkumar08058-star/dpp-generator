@@ -24,7 +24,8 @@ assert(rule.includes('Figure zabardasti nahi'), 'point 3: figure zabardasti nahi
 assert(rule.includes('Time and Work'), 'point 3: Time-Work me figure nahi');
 
 // AI ko class label me saaf mile: MJ 05 (Class 5); niyam sirf MJ 05 par lage
-assert(route.includes('"MJ 05 (Class 5)"'), 'AI ko MJ 05 (Class 5) label mile');
+assert(route.includes('"MJ 05 (Class 5 level ke bachche)"'),
+  'AI ko MJ 05 (Class 5) label mile');
 assert(route.includes('${MJ05_AI_RULE}'), 'niyam sab classes par lage');
 
 // 4: refill reference — MJ 05 me figure type jaye, dusri class me sirf text
@@ -47,11 +48,18 @@ assert(page.includes('referenceTextsForRefill(chapterBank.slice(-20)'),
   'Get kami-bhar refill me figure type jaye');
 assert(page.includes('referenceTexts:'), 'peeche wala refill reference sab classes par jaye');
 
-// Purani class suraksha: naye figure type ab bhi MJ 05 ke bahar hatein
+// Figure sirf zaroorat par (22 Dec): source figure sab classes
+// me rahega, bina-zaroorat figure hat jayega.
 const gated = H.gateMj05Figures(
-  [{ figure: { kind: 'protractor', values: [50] } },
-   { figure: { kind: 'circle', labels: ['O'] } }], 'Class 10');
+  [{ textHi: 'आकृति में चाँदे से कोण नापिए।',
+     figure: { kind: 'protractor', values: [50] } },
+   { textHi: 'आकृति में वृत्त का केंद्र O है, त्रिज्या कितनी है?',
+     figure: { kind: 'circle', labels: ['O'] } }], 'Class 10', true);
 assert(gated[0].figure && gated[1].figure, 'sab classes me source figure raha');
+const unneeded = H.gateMj05Figures(
+  [{ textHi: '12 और 5 का योग कितना होगा?',
+     figure: { kind: 'circle', labels: ['O'] } }], 'Class 10');
+assert(!unneeded[0].figure, 'bina-zaroorat figure hata');
 assert(H.isMj05Class('MJ 05') && !H.isMj05Class('Class 5'),
   'MJ 05 pehchan sahi, aam Class 5 alag rahe');
 

@@ -11,6 +11,10 @@ export interface QualityInput {
   answer?: string;
   solutionHi?: string;
   figure?: FigureSpec;
+  // Asal class level (3-12): custom class me teacher ka chuna
+  // baseClass. Level-bandish (rinatmak/dashamlav) isi se lagegi,
+  // sab classes ke liye ek hi niyam (Batch A).
+  classNo?: number;
 }
 
 const PLACEHOLDER = /undefined|NaN|Infinity|\[object|TODO|lorem|XXX|__|\*\*/i;
@@ -279,6 +283,216 @@ export function stripFigureAnswer<T extends QualityInput>(q: T): T {
     ...(labels.length ? { labels } : { labels: undefined }) } };
 }
 
+
+// --- Galat hisaab checker (Batch A, point 6) ----------------------
+// "12+5=18" jaisa galat hisaab sawal, hal ya jawab — kahin bhi ho,
+// sawal pass nahi hoga. Sirf shudh ank-hisaab jaancha jata hai:
+// akshar wala samikaran (2x+3=7), anupaat (2:3=4:6), pratishat,
+// pi=22/7 jaisi baatein is jaanch se bahar hain, taaki sahi sawal
+// galti se na ruke. Dashamlav gol kiya jawab chalega (10/3=3.33).
+function evalArith(expr: string): number | null {
+  const t = expr.replace(/,/g, "").replace(/−/g, "-")
+    .replace(/×/g, "*").replace(/÷/g, "/").trim();
+  if (!t || !/^[0-9.+\-*/() ]+$/.test(t)) return null;
+  if (/\d\s+\d/.test(t.replace(/\s*([+\-*/()])\s*/g, "$1")))
+    return null; // mishrit bhinn "1 1/2" — andaza nahi lagayenge
+  let i = 0;
+  const peek = () => t[i];
+  function parseExpr(): number | null {
+    let v = parseTerm();
+    if (v === null) return null;
+    while (peek() === " ") i++;
+    while (peek() === "+" || peek() === "-") {
+      const op = t[i++];
+      const w = parseTerm();
+      if (w === null) return null;
+      v = op === "+" ? v + w : v - w;
+      while (peek() === " ") i++;
+    }
+    return v;
+  }
+  function parseTerm(): number | null {
+    let v = parseFactor();
+    if (v === null) return null;
+    while (peek() === " ") i++;
+    while (peek() === "*" || peek() === "/") {
+      const op = t[i++];
+      const w = parseFactor();
+      if (w === null || (op === "/" && w === 0)) return null;
+      v = op === "*" ? v * w : v / w;
+      while (peek() === " ") i++;
+    }
+    return v;
+  }
+  function parseFactor(): number | null {
+    while (peek() === " ") i++;
+    if (peek() === "(") {
+      i++;
+      const v = parseExpr();
+      while (peek() === " ") i++;
+      if (v === null || peek() !== ")") return null;
+      i++;
+      return v;
+    }
+    if (peek() === "-" || peek() === "+") {
+      const sign = peek() === "-" ? -1 : 1;
+      i++;
+      const v = parseFactor();
+      return v === null ? null : sign * v;
+    }
+    const m = t.slice(i).match(/^\d+(?:\.\d+)?/);
+    if (!m) return null;
+    i += m[0].length;
+    return Number(m[0]);
+  }
+  const v = parseExpr();
+  while (peek() === " ") i++;
+  return v !== null && i === t.length && Number.isFinite(v) ? v : null;
+}
+
+const plainDecimalPlaces = (seg: string): number | null => {
+  const m = seg.trim().match(/^-?\d+\.(\d+)$/);
+  return m ? m[1].length : null;
+};
+
+function arithEqual(aSeg: string, a: number, bSeg: string, b: number): boolean {
+  const diff = Math.abs(a - b);
+  if (diff < 1e-9) return true;
+  // Gol kiya dashamlav jawab chalega: 10/3 = 3.33 sahi, 3.34 galat.
+  for (const seg of [aSeg, bSeg]) {
+    const places = plainDecimalPlaces(seg);
+    if (places !== null && diff <= 0.5 * 10 ** -places + 1e-9) return true;
+  }
+  return diff <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+}
+
+/** Ek text me likha har "hisaab = maan" jaancho. Galat mile to wajah. */
+export function arithmeticProblemInText(text: string): string | null {
+  const t = (text ?? "").replace(/≈/g, " ~ ");
+  // Hisaab ki ladi: ank-hisaab (= ank-hisaab)+ , beech me akshar nahi.
+  const chainRe = /-?[0-9(][0-9.,+\-−×÷*/() ]*=[0-9.,+\-−×÷*/() ]*[0-9)]/g;
+  for (const m of t.matchAll(chainRe)) {
+    const before = t[(m.index ?? 0) - 1] ?? "";
+    const after = t[(m.index ?? 0) + m[0].length] ?? "";
+    // Anupaat/samaye ke baad wala tukda (2:3=4:6) hisaab nahi hai.
+    if (before === ":" || after === ":" || before === "%" || before === "°")
+      continue;
+    const segs = m[0].split("=").map((x) => x.trim());
+    if (segs.length < 2) continue;
+    const vals = segs.map(evalArith);
+    if (vals.some((v) => v === null)) continue;
+    // Kisi ek hisse me asal hisaab (+-×÷) ho tabhi jaanch — "17=17"
+    // ya tarikh jaisi barabari par sawal nahi rukega.
+    const hasOp = segs.some((seg) => /[+×÷*/]/.test(seg)
+      || /\d\s*[-−]\s*\d/.test(seg));
+    if (!hasOp) continue;
+    const plain = (seg: string) => /^-?\d+(?:\.\d+)?$/.test(seg.trim());
+    for (let k = 0; k + 1 < segs.length; k++) {
+      if (!plain(segs[k]) && !plain(segs[k + 1])) continue;
+      if (!arithEqual(segs[k], vals[k] as number, segs[k + 1], vals[k + 1] as number))
+        return `galat hisaab likha hai (${segs[k]} = ${segs[k + 1]})`;
+    }
+  }
+  return null;
+}
+
+/** Seedha hisaab poochha ho ("12 + 5 kitna hai?") to jawab wahi ho.
+ *  Sirf saaf roop jaancha jata hai — "ankon ka yog", "dahai wale
+ *  sthan par 8 jodne" jaise sawal isse nahi rukenge. */
+export function directArithmeticProblem(
+  text: string, answer: string,
+): string | null {
+  const ans = (answer ?? "").trim().match(/^(-?\d+(?:\.\d+)?)\s*\S{0,12}$/);
+  if (!ans) return null;
+  const ansVal = Number(ans[1]);
+  const t = text ?? "";
+  let want: number | null = null;
+  // Roop 1: "12 + 5 kitna/ka maan hoga?" — hisaab sawal ki shuruaat
+  // me ya "nikaliye: 12 + 5" jaise saaf roop me ho.
+  const expr = t.match(
+    /(?:^|[:：]\s*)(-?\d+(?:\.\d+)?)\s*([+\-−×÷*/])\s*(-?\d+(?:\.\d+)?)\s*(?:कितना|कितनी|का मान|होगा|=|\?|।|$)/);
+  if (expr && numsIn(t).length === 2) {
+    const a = Number(expr[1]), b = Number(expr[3]);
+    want = expr[2] === "+" ? a + b
+      : expr[2] === "-" || expr[2] === "−" ? a - b
+      : expr[2] === "×" || expr[2] === "*" ? a * b
+      : b !== 0 ? a / b : null;
+  }
+  // Roop 2: "12 aur 5 ka yog/antar/gunanphal kitna hai?"
+  if (want === null) {
+    const word = t.match(
+      /(\d+(?:\.\d+)?)\s*(?:और|and)\s*(\d+(?:\.\d+)?)\s*(?:का|of)?\s*(योग|अंतर|गुणनफल|sum|difference|product)/i)
+      ?? t.match(/(योग|अंतर|गुणनफल|sum|difference|product)[^।?]{0,20}?(\d+(?:\.\d+)?)\s*(?:और|and)\s*(\d+(?:\.\d+)?)/i);
+    if (word && numsIn(t).length === 2) {
+      const isWordFirst = /योग|अंतर|गुणनफल|sum|difference|product/i.test(word[1]);
+      const a = Number(isWordFirst ? word[2] : word[1]);
+      const b = Number(isWordFirst ? word[3] : word[2]);
+      const op = (isWordFirst ? word[1] : word[3]).toLowerCase();
+      if (/अंतर|difference/.test(op)) {
+        if (Math.abs(ansVal - Math.abs(a - b)) < 1e-9
+          || Math.abs(ansVal - (a - b)) < 1e-9) return null;
+        want = Math.abs(a - b);
+      } else want = /गुणनफल|product/.test(op) ? a * b : a + b;
+    }
+  }
+  if (want === null || !Number.isFinite(want)) return null;
+  const places = plainDecimalPlaces(ans[1]);
+  const tol = places !== null ? 0.5 * 10 ** -places + 1e-9 : 1e-9;
+  return Math.abs(ansVal - want) <= tol
+    ? null : `seedhe hisaab ka jawab galat hai (sahi ${want})`;
+}
+
+// --- Level bandish (Batch A, point 3) ------------------------------
+// Sab classes ke liye ek niyam: Class 3-5 me rinatmak sankhya
+// nahi (purnank Class 6 se), Class 3 me dashamlav nahi, aur
+// be-matlab wrapper sawal kisi class me nahi.
+const BE_MATLAB = [
+  /100\s*से\s*कितना\s*अलग/,
+  /1000\s*के\s*बीच\s*कितना\s*अंतर/,
+  /पहले\s*विद्यार्थी\s*का\s*उत्तर[^।?]*दूसरे\s*का\s*उत्तर\s*उससे\s*\d+\s*कम/,
+  /(?:HCF|LCM)\s*को\s*\d+\s*बराबर\s*भागों\s*में/,
+  /^\s*\d+\s*[+\-−×÷]\s*\d+\s*को\s*\d+\s*बराबर\s*भागों\s*में/,
+  /का\s*\d+\/\d+\s*भाग\s*को\s*\d+\s*बराबर\s*भागों\s*में/,
+  /तिगुने\s*और\s*उसी\s*मान\s*का\s*अंतर/,
+  /निकालिए\s*और\s*उसका\s*दोगुना\s*भी/,
+  /different from 100\b/i,
+];
+
+function hasNegativeNumber(text: string): boolean {
+  const t = text ?? "";
+  for (const m of t.matchAll(/[-−]\d/g)) {
+    const at = m.index ?? 0;
+    // Minus se pehle wala asal akshar: ank ho to ye ghataav hai
+    // ("12-5"), rinatmak sankhya nahi. Bracket/barabar/comma/
+    // shuruaat ke baad wala minus hi rinatmak sankhya hai.
+    let j = at - 1;
+    while (j >= 0 && t[j] === " ") j--;
+    if (j < 0) return true;
+    if (/[0-9A-Za-z°%²³)]/.test(t[j])) continue;
+    return true;
+  }
+  return /ऋणात्मक/.test(t);
+}
+
+export function levelProblem(q: QualityInput): string | null {
+  const cls = q.classNo;
+  const text = `${q.textHi ?? ""} ${q.textEn ?? ""}`;
+  for (const re of BE_MATLAB)
+    if (re.test(q.textHi ?? "") || re.test(q.textEn ?? ""))
+      return "be-matlab wrapper sawal hai";
+  if (cls !== undefined && cls >= 3 && cls <= 5) {
+    if (hasNegativeNumber(text) || hasNegativeNumber(q.answer ?? ""))
+      return `Class ${cls} me rinatmak sankhya wala sawal nahi aayega`;
+  }
+  if (cls === 3) {
+    const noDate = (x: string) => x.replace(/\d+\.\d+\.\d+/g, "");
+    if (/\d\.\d/.test(noDate(q.answer ?? ""))
+      || /\d\.\d/.test(noDate(q.textHi ?? "")))
+      return "Class 3 me dashamlav wala sawal/jawab nahi aayega";
+  }
+  return null;
+}
+
 /** Poori quality jaanch — wajah mile to sawal DPP/bank me nahi jayega. */
 export function questionQualityProblem(q: QualityInput): string | null {
   const text = q.textHi ?? "";
@@ -293,6 +507,15 @@ export function questionQualityProblem(q: QualityInput): string | null {
       && /\b(is|are|was|were|joined|made|placed|kept)\b/i.test(q.textEn)
       && !hasAsk(q.textEn)
       ? "English sawal me kya nikaalna hai poochha hi nahi hai" : null)
+    // Galat hisaab (12+5=18) sawal/hal/jawab kahin bhi ho to ruke,
+    // aur level-bandish (Class 3 rinatmak/dashamlav) pakki — DPP
+    // aur Test Paper dono me, sab classes me (Batch A).
+    ?? arithmeticProblemInText(text)
+    ?? (q.textEn ? arithmeticProblemInText(q.textEn) : null)
+    ?? arithmeticProblemInText(q.answer ?? "")
+    ?? (q.solutionHi ? arithmeticProblemInText(q.solutionHi) : null)
+    ?? directArithmeticProblem(text, q.answer ?? "")
+    ?? levelProblem(q)
     ?? twoPartProblem(text, q.answer ?? "")
     ?? (q.solutionHi !== undefined && q.solutionHi.trim().length < 8
       ? "hal adhoora hai" : null);

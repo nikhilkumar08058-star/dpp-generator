@@ -90,7 +90,7 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
               ...(model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
             },
           }) },
-        Math.min(75_000, remaining));
+        Math.min(45_000, remaining));
       if (!res.ok) {
         reason = aiReasonFromStatus(res.status);
         if (res.status === 503 || res.status === 429) transient = true;
@@ -114,7 +114,7 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
     }
     }
     if (!transient || round === 1) break;
-    const wait = Math.min(15_000, Math.max(0, deadline - Date.now() - 20_000));
+    const wait = Math.min(6_000, Math.max(0, deadline - Date.now() - 20_000));
     if (wait < 2_000) break;
     console.error("[hybrid] sab model asthayi fail (503/429) — ruk kar dobara try");
     await new Promise((r) => setTimeout(r, wait));
@@ -147,7 +147,7 @@ function makePrompt(body: HybridBody, want: Record<LevelKey, number>, extraNote 
   const marksNeed = body.testMarksPlan
     ? `\nTest Paper marks hisaab (पक्का): subjective में 2 marks के ${body.testMarksPlan.two}, 3 marks के ${body.testMarksPlan.three} और 5 marks के ${body.testMarksPlan.five} सवाल हैं। 5 marks वाला सवाल लंबा और मुश्किल बनाओ (दो-तीन चरण, case/figure वाला), 3 marks वाला बीच का, 2 marks वाला छोटा और सीधा। MCQ हमेशा 1 mark का है।`
     : "";
-  const qualityNeed = `\nSawal quality (पक्की): अधूरा सवाल कभी नहीं — data वाला वाक्य पूरा हो, कोई number गायब न हो। नामुमकिन गणित कभी नहीं (जैसे 20, 5, 15 भुजाओं वाला त्रिभुज बन ही नहीं सकता)। दो हिस्से पूछो तो जवाब दोनों हिस्सों का दो। Figure पर जवाब मत छापो — figure पर सिर्फ दिया गया नाप हो। MCQ विकल्प tricky हों, सिर्फ ±1/±2 digit वाले नहीं, और नामुमकिन विकल्प बिल्कुल नहीं।`;
+  const qualityNeed = `\nSawal quality (पक्की): अधूरा सवाल कभी नहीं — data वाला वाक्य पूरा हो, कोई number गायब न हो। नामुमकिन गणित कभी नहीं (जैसे 20, 5, 15 भुजाओं वाला त्रिभुज बन ही नहीं सकता)। दो हिस्से पूछो तो जवाब दोनों हिस्सों का दो। Figure पर जवाब मत छापो — figure पर सिर्फ दिया गया नाप हो। MCQ विकल्प tricky हों, सिर्फ ±1/±2 digit वाले नहीं, और नामुमकिन विकल्प बिल्कुल नहीं। एक ही जवाब दो रूप में विकल्प कभी नहीं — जैसे "6" और "06", "6.0" और "6", "1/2" और "2/4" दोनों सही हो जाएँगे, ऐसा MCQ reject होगा। Class 3-5 में ऋणात्मक संख्या बिल्कुल नहीं, Class 3 में दशमलव वाला सवाल/जवाब बिल्कुल नहीं। हर हिसाब सही लिखो — "12+5=18" जैसा गलत हिसाब सवाल या हल में आया तो सवाल reject होगा।`;
   const typeNeed = body.needMcq != null || body.needSubjective != null
     ? `\nइस batch में बिल्कुल ${Math.max(0, body.needMcq ?? 0)} MCQ और ${Math.max(0, body.needSubjective ?? 0)} subjective सवाल बनाओ — DPP की कमी भरनी है, आधा-आधा वाला हिसाब इस batch पर नहीं चलेगा।`
     : "";
@@ -368,7 +368,7 @@ async function handleHybrid(body: HybridBody) {
   const want: Record<LevelKey, number> = body.mode === "refill" || body.mode === "pdf"
     ? { basic: 0, moderate: 0, advance: 0, olympiad: 0,
         ...Object.fromEntries(Object.entries(body.levels ?? {})
-          .map(([k, v]) => [k, Math.min(8, Math.max(0, Math.round(Number(v) || 0)))])) }
+          .map(([k, v]) => [k, Math.min(12, Math.max(0, Math.round(Number(v) || 0)))])) }
     : { basic: 6, moderate: 6, advance: 6, olympiad: 6 };
   const totalWant = Object.values(want).reduce((a, b) => a + b, 0);
   if (!totalWant)
@@ -378,9 +378,11 @@ async function handleHybrid(body: HybridBody) {
   const checkCtx: CheckContext = { classLabel, chapterName,
     subTopicName: String(body.subTopicName ?? ""),
     testMarksPlan: body.testMarksPlan };
-  // Poori mang ki samay-seema: banana + jaanch + top-up sab mila kar
-  // 4 minute ke andar, warna imaandaar timeout karan ke saath ruko.
-  const deadline = Date.now() + 240_000;
+  // Poori mang ki samay-seema (Batch A, point 2): banana + jaanch
+  // + top-up sab mila kar 165 second ke andar — nayi class ka
+  // anjaan chapter 3 minute se zyada atkana band. Samay khatam
+  // ho to imaandaar timeout karan ke saath ruko, atakna nahi.
+  const deadline = Date.now() + 165_000;
   // Rata server par hi roko (Batch 3): bank ke sawal (avoid list) aur
   // is mang me pehle bane sawal — digit-badla copy checker tak bhi
   // nahi jayega, quota bhi bachega.
@@ -420,9 +422,9 @@ async function handleHybrid(body: HybridBody) {
     const madeRes = await geminiJson(
       makePrompt(askBody, askWant, extra),
       body.mode === "pdf" ? images : image,
-      14000, (p) => Array.isArray((p as { questions?: unknown[] })?.questions)
-        && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q)),
-      Math.max(20_000, deadline - Date.now() - 45_000));
+      Math.min(14000, 1500 + totalWant * 500), (p) => Array.isArray((p as { questions?: unknown[] })?.questions)
+        && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q, body.baseClassNo ?? (body.classNo && body.classNo <= 10 ? body.classNo : undefined))),
+      Math.max(20_000, deadline - Date.now() - 35_000));
     const made = madeRes.value as
       { pattern?: string; questions?: unknown[] } | null;
     if (!made?.questions?.length) {
@@ -433,7 +435,7 @@ async function handleHybrid(body: HybridBody) {
       continue;
     }
     pattern = String(made.pattern ?? "").slice(0, 300) || pattern;
-    const drafts = made.questions.map(cleanDraft).filter(Boolean) as AiDraft[];
+    const drafts = made.questions.map((q) => cleanDraft(q, body.baseClassNo ?? (body.classNo && body.classNo <= 10 ? body.classNo : undefined))).filter(Boolean) as AiDraft[];
     // Level ginti ka hisaab: kami se zyada aaye to kata, aur rata/
     // duplicate server par hi roka — checker tak sirf saaf sawal.
     const capped: AiDraft[] = [];

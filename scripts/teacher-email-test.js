@@ -28,8 +28,12 @@ for (const [file, min] of Object.entries(lists)) {
 }
 
 const sync = fs.readFileSync(path.join(root, "supabase/teacher_sync.sql"), "utf8");
-check("teacher_sync.sql me signup trigger me email hai",
-  sync.includes(`lower(new.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com', '${EMAIL}')`));
+check("teacher_sync.sql me sirf ek tay teacher email teacher banta hai",
+  sync.includes(`lower(new.email) = '${EMAIL}'`)
+  && !sync.includes("lower(new.email) in ("));
+check("teacher_sync.sql record policy sirf tay email ke liye hai",
+  sync.includes("auth.jwt() ->> 'email'")
+  && sync.split(EMAIL).length - 1 >= 3);
 check("teacher_sync.sql purane account ko bhi teacher karta hai",
   sync.includes(`lower(u.email) = '${EMAIL}'`) && sync.includes("role = 'teacher'"));
 

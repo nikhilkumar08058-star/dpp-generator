@@ -1959,6 +1959,16 @@ export function generateQuestions(args: {
     (count >= 30 ? Math.round(count * 0.25) : count >= 15 ? 4 : count >= 8 ? 2 : 1)
     - sameDpp.filter((q) => isLengthyText(q.textHi)).length);
   let figureMade = 0, lengthyMade = 0;
+  // 50 sawal wala rasta (Batch A, point 1): pool ke pattern se
+  // zyada sawal maange jayein to level-band dheela — warna band
+  // ke bahar ke pattern kabhi chune hi nahi jate the aur DPP
+  // 41-45 par ruk jata tha. 30 wala aam rasta pehle jaisa.
+  const poolPatternCount = new Set(
+    [...allPoolTemplates].map((t) => templatePatternKey(t))).size;
+  const bandRelaxed = count > poolPatternCount * 0.65;
+  // Jo template ek poore slot me har baar fail ho, woh is DPP me
+  // dobara har slot ko atkayega nahi (tez, atakna band).
+  const globalDead = new Set<Template>();
   for (let slotIdx = 0; slotIdx < slotList.length; slotIdx++) {
     const difficulty = slotList[slotIdx];
     // Naya pattern hi nahi bacha to baaki slot bhi nahi bharenge —
@@ -1968,7 +1978,8 @@ export function generateQuestions(args: {
       const pp = pools.get(c.id)!;
       return [...pp.base, ...pp.think, ...pp.mix].some((t) => {
         const k = templatePatternKey(t);
-        return !basePatternUse.has(k) && !sameDppPatternCounts.has(k);
+        return !globalDead.has(t) && !basePatternUse.has(k)
+          && !sameDppPatternCounts.has(k);
       });
     });
     if (!anyFreshPattern) break;
@@ -1979,9 +1990,9 @@ export function generateQuestions(args: {
     // template 2500 baar try hokar slot khaali reh jata tha — 30 ka DPP
     // 27 par ruk gaya. Jo template is slot me baar-baar fail ho, use is
     // slot ke liye chhod kar dusra template lo.
-    const slotDead = new Set<Template>();
+    const slotDead = new Set<Template>(globalDead);
     const slotFails = new Map<Template, number>();
-    while (!placed && slotAttempts < 900 && usableChapters.length) {
+    while (!placed && slotAttempts < 350 && usableChapters.length) {
       attempts++; slotAttempts++;
       // Chapter jisme naya pattern bacha ho woh pehle. Sirf template
       // unused hona kaafi nahi: ek hi skill ki dusri copy (dusra
@@ -2018,7 +2029,7 @@ export function generateQuestions(args: {
         // chhota sawal, Advance/Olympiad me lamba/do-charan/soch wala
         // sawal pehle. Pool chhota ho to bandish dheeli — DPP adhoora
         // nahi rukega.
-        if (levelBand && chosen.length > 8) {
+        if (levelBand && !bandRelaxed && chosen.length > 8) {
           const sorted = [...chosen].sort((x, y) =>
             templateLevelScore(x) - templateLevelScore(y));
           const cut = Math.max(4, Math.floor(sorted.length * 0.6));
@@ -2042,7 +2053,13 @@ export function generateQuestions(args: {
       const needLengthy = lengthyMade < lengthyTarget;
       const mixLengthy = freshMix.filter((t) => templateIsLengthy(t));
       let tpl: Template;
-      if (needLengthy && mixLengthy.length
+      const sweepPool = [...new Set([...freshThink, ...freshBase, ...freshMix])];
+      if (slotAttempts > 80 && sweepPool.length)
+        // Random chunav baar-baar wahi fail template utha raha ho
+        // to kram se saare fresh template ek-ek karke try karo —
+        // slot atkega nahi, bacha pattern milega hi.
+        tpl = sweepPool[(slotAttempts * 7) % sweepPool.length];
+      else if (needLengthy && mixLengthy.length
         && (slotsLeftNow <= (lengthyTarget - lengthyMade) * 2 + 4 || r() < 0.5))
         tpl = pick(r, mixLengthy);
       else if (freshThink.length && freshBase.length)
@@ -2078,7 +2095,7 @@ export function generateQuestions(args: {
       }));
       // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit,
       // do-hissa sawal me ek hisse ka jawab — DPP me kabhi nahi.
-      if (questionQualityProblem(draft)) {
+      if (questionQualityProblem({ ...draft, classNo: expectedClass })) {
         const fails = (slotFails.get(tpl) ?? 0) + 1;
         slotFails.set(tpl, fails);
         if (fails >= 6) slotDead.add(tpl);
@@ -2225,6 +2242,7 @@ export function generateQuestions(args: {
         if (out.filter((x) => x.status === 'quarantined').length < 5 && attempts % 23 === 0) { out.push(q); } // few quarantined visible; do not pollute bank checks
       }
     }
+    if (!placed) for (const t of slotDead) globalDead.add(t);
   }
   const approvedQs = out.filter((q) => q.status === "approved");
   const approved = approvedQs.length;

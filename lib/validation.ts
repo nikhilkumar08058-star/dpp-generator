@@ -1,6 +1,6 @@
 import type { Question, ValidationReport, ValidationCheck } from "./types";
 import { checkDuplicate } from "./duplicates";
-import { topicById } from "./syllabus";
+import { chapterById, topicById } from "./syllabus";
 import { isSubjectiveOnlyQuestion, mcqOptionsProblem } from "./mcqOptions";
 import { questionQualityProblem } from "./questionQuality";
 
@@ -27,7 +27,8 @@ export function validateQuestion(
     detail: "Sawal ka text poora aur saaf" });
   // Batch 2 quality: adhoora sawal, na-mumkin ganit, do-hissa sawal
   // me ek hisse ka jawab — teeno band, sab classes me.
-  const qualityProblem = questionQualityProblem(q);
+  const qualityProblem = questionQualityProblem({ ...q,
+    classNo: chapterById(q.chapterId)?.classNo });
   checks.push({ name: "question_quality", passed: !qualityProblem,
     detail: qualityProblem ?? "Sawal poora, ganit mumkin, jawab saare hisso ka" });
   if (q.type === "mcq") {

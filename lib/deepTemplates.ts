@@ -2091,6 +2091,9 @@ export function deepSkillTemplates(
   };
   return [...(T[skill] ?? []), ...deepAngleTemplates(skill, topicId, cls),
     ...deepAngleTemplates2(skill, topicId, cls),
+    ...deepAngleTemplates3(skill, topicId, cls),
+    ...deepAngleTemplates4(skill, topicId, cls),
+    ...deepAngleTemplates5(skill, topicId, cls),
     ...deepExtraTemplates(skill, topicId, cls)];
 }
 
@@ -2199,43 +2202,62 @@ export function deepAngleTemplates(
   const m = cls <= 5 ? 1 : cls <= 7 ? 2 : 3;
   const mk = (make: (c: Core, r: R, d: Difficulty) => Omit<DeepDraft, "topicId">): DeepTemplate =>
     (r, d) => ({ topicId, ...make(skillCore(skill, r, m), r, d) });
+  const rd = (x: number) => Math.round(x * 100) / 100;
   return [
-    mk((c, r) => { const wrong = c.ans + pick(r, [2, 5, 10]);
+    mk((c, r) => { const wrong = rd(c.ans + pick(r, [2, 5, 10]));
       return { answer: String(c.ans),
         textHi: `गलती पकड़िए: एक विद्यार्थी ने ${c.hi} ${wrong} लिखा। सही मान कितना है?`,
         textEn: `A student wrote ${c.en} as ${wrong}. Correct value?`,
         solutionHi: c.sol }; }),
-    mk((c) => ({ answer: `${c.ans}, ${c.ans % 2 === 0 ? "सम" : "विषम"}`,
-      textHi: `${c.hi} निकालिए और बताइए कि वह मान सम है या विषम।`,
-      textEn: `Find ${c.en} and say whether it is even or odd.`,
-      solutionHi: `${c.sol} मान ${c.ans % 2 === 0 ? "सम" : "विषम"} है।` })),
-    mk((c, r) => { const delta = ri(r, 3, 30);
+    // Sam/visham sirf poornank maan par; dashamlav maan ho to
+    // nikattam poornank poochho (ajeeb sawal band, Batch A).
+    mk((c) => Number.isInteger(c.ans)
+      ? { answer: `${c.ans}, ${c.ans % 2 === 0 ? "सम" : "विषम"}`,
+        textHi: `${c.hi} निकालिए और बताइए कि वह मान सम है या विषम।`,
+        textEn: `Find ${c.en} and say whether it is even or odd.`,
+        solutionHi: `${c.sol} मान ${c.ans % 2 === 0 ? "सम" : "विषम"} है।` }
+      : { answer: `${c.ans}, ${Math.round(c.ans)}`,
+        textHi: `${c.hi} निकालिए और बताइए कि वह किस पूर्णांक के सबसे पास है।`,
+        textEn: `Find ${c.en} and the whole number it is closest to.`,
+        solutionHi: `${c.sol} सबसे पास पूर्णांक ${Math.round(c.ans)} है।` }),
+    // Ulta sawal: dusri sankhya kabhi rinatmak nahi banegi
+    // (Class 3-5 me -7 jaisi sankhya ghus gayi thi, Batch A).
+    mk((c, r) => { const delta = c.ans > 4
+        ? Math.min(ri(r, 3, 30), Math.floor(c.ans) - 1) : ri(r, 3, 12);
+      const base = rd(c.ans - delta);
       return { answer: String(c.ans),
-        textHi: `${c.hi} किसी संख्या से ${delta} अधिक है और वह संख्या ${c.ans - delta} है। ${c.hi} कितना है?`,
-        textEn: `${c.en} is ${delta} more than ${c.ans - delta}. Find it.`,
-        solutionHi: `${c.ans - delta} + ${delta} = ${c.ans}। ${c.sol}` }; }),
-    mk((c) => ({ answer: `${c.ans}, ${c.ans * 2}`,
-      textHi: `${c.hi} निकालिए और उसका दोगुना भी निकालिए।`,
-      textEn: `Find ${c.en} and also its double.`,
-      solutionHi: `${c.sol} दोगुना ${c.ans * 2}।` })),
+        textHi: `${c.hi} किसी संख्या से ${delta} अधिक है और वह संख्या ${base} है। ${c.hi} कितना है?`,
+        textEn: `${c.en} is ${delta} more than ${base}. Find it.`,
+        solutionHi: `${base} + ${delta} = ${c.ans}। ${c.sol}` }; }),
+    // Tulna: core maan nikaal kar diye maan se tulna (doguna
+    // wala be-matlab dusra hissa band).
+    mk((c, r) => { const other = rd(c.ans + pick(r, [-15, -8, 9, 20].filter((x) => c.ans + x > 0)) || c.ans + 9);
+      const big = Math.max(c.ans, other);
+      return { answer: `${big}, ${rd(Math.abs(c.ans - other))}`,
+        textHi: `${c.hi} और संख्या ${other} में कौन-सा मान बड़ा है और दोनों का अंतर कितना है?`,
+        textEn: `Which is bigger, ${c.en} or ${other}, and what is the difference?`,
+        solutionHi: `${c.sol} बड़ा मान ${big} है, अंतर ${rd(Math.abs(c.ans - other))}।` }; }),
     mk((c, r) => { const est = Math.round(c.ans / 10) * 10;
       return { answer: `${est}, ${c.ans}`,
         textHi: `${c.hi} का निकटतम दहाई तक अनुमान लगाइए और फिर सही मान भी निकालिए।`,
         textEn: `Estimate ${c.en} to nearest ten, then find exact value.`,
         solutionHi: `अनुमान ${est}। ${c.sol}` }; }),
-    mk((c) => ({ answer: c.ans > 50 ? "हाँ" : "नहीं",
-      textHi: `कथन की जाँच कीजिए: "${c.hi} 50 से अधिक है।" कथन सही है या गलत — हाँ या नहीं में उत्तर दीजिए।`,
-      textEn: `Is ${c.en} more than 50? Yes or no.`,
-      solutionHi: `${c.sol} मान 50 से ${c.ans > 50 ? "अधिक" : "अधिक नहीं"} है।` })),
+    mk((c) => { const th = Math.max(10, Math.round(c.ans / 10) * 10);
+      return { answer: c.ans > th ? "हाँ" : "नहीं",
+      textHi: `कथन की जाँच कीजिए: "${c.hi} ${th} से अधिक है।" कथन सही है या गलत — हाँ या नहीं में उत्तर दीजिए।`,
+      textEn: `Is ${c.en} more than ${th}? Yes or no.`,
+      solutionHi: `${c.sol} मान ${th} से ${c.ans > th ? "अधिक" : "अधिक नहीं"} है।` }; }),
     mk((c, r) => { const add = ri(r, 5, 60);
-      return { answer: String(c.ans + add),
+      return { answer: String(rd(c.ans + add)),
         textHi: `${c.hi} में ${add} जोड़ने पर कितना मिलेगा?`,
         textEn: `Add ${add} to ${c.en}. Result?`,
-        solutionHi: `${c.sol} जोड़ने पर ${c.ans} + ${add} = ${c.ans + add}।` }; }),
-    mk((c) => ({ answer: `${c.ans}, ${Math.abs(c.ans - 100)}`,
-      textHi: `${c.hi} निकालिए और बताइए कि वह 100 से कितना अलग है।`,
-      textEn: `Find ${c.en} and its difference from 100.`,
-      solutionHi: `${c.sol} 100 से अंतर ${Math.abs(c.ans - 100)}।` })),
+        solutionHi: `${c.sol} जोड़ने पर ${c.ans} + ${add} = ${rd(c.ans + add)}।` }; }),
+    // Nikattam saikda poornaankan (100 se alag wala be-matlab band).
+    mk((c) => { const near = Math.round(c.ans / 100) * 100;
+      return { answer: `${c.ans}, ${near}`,
+        textHi: `${c.hi} निकालिए और उसे निकटतम सैकड़े तक पूर्णांकित भी कीजिए।`,
+        textEn: `Find ${c.en} and round it to the nearest hundred.`,
+        solutionHi: `${c.sol} निकटतम सैकड़ा ${near} है।` }; }),
   ];
 }
 
@@ -2390,37 +2412,258 @@ export function deepAngleTemplates2(
     (r, d) => ({ topicId, ...make(skillCore(skill, r, m), r, d) });
   const rd = (x: number) => Math.round(x * 100) / 100;
   return [
-    mk((c) => ({ answer: String(rd(c.ans + (c.ans + 25))),
-      textHi: `${c.hi} और उससे 25 अधिक संख्या का योग कितना होगा?`,
-      textEn: `Sum of ${c.en} and the number 25 more than it?`,
-      solutionHi: `${c.sol} योग = ${c.ans} + ${c.ans + 25} = ${rd(c.ans + c.ans + 25)}।` })),
-    mk((c) => ({ answer: String(rd(2 * c.ans)),
-      textHi: `${c.hi} के तिगुने और उसी मान का अंतर निकालिए।`,
-      textEn: `Difference between thrice ${c.en} and ${c.en} itself?`,
-      solutionHi: `${c.sol} अंतर = ${rd(3 * c.ans)} − ${c.ans} = ${rd(2 * c.ans)}।` })),
+    // Do maan ka yog: dusra maan hamesha dhanatmak (Batch A).
+    mk((c, r) => { const k = c.ans > 20 ? Math.min(25, Math.floor(c.ans / 2)) : ri(r, 4, 15);
+      return { answer: String(rd(c.ans + (c.ans + k))),
+      textHi: `${c.hi} और उससे ${k} अधिक संख्या का योग कितना होगा?`,
+      textEn: `Sum of ${c.en} and the number ${k} more than it?`,
+      solutionHi: `${c.sol} योग = ${c.ans} + ${rd(c.ans + k)} = ${rd(c.ans + c.ans + k)}।` }; }),
+    // Aadha/tulna wala asal do-charan (tiguna-antar be-matlab band):
+    // maan ka aadha nikaalo, phir yog — dashamlav jawab Class 3
+    // me checker rokega, baaki class me ye sahi do-charan hai.
+    mk((c) => ({ answer: String(rd(c.ans + c.ans / 2)),
+      textHi: `${c.hi} और उसके आधे का योग कितना होगा?`,
+      textEn: `Sum of ${c.en} and its half?`,
+      solutionHi: `${c.sol} आधा ${rd(c.ans / 2)}, योग = ${c.ans} + ${rd(c.ans / 2)} = ${rd(c.ans + c.ans / 2)}।` })),
     mk((c) => ({ answer: `${c.ans}, निकटतम दहाई ${Math.round(c.ans / 10) * 10}`,
       textHi: `${c.hi} निकालिए और उसे निकटतम दहाई तक पूर्णांकित भी कीजिए।`,
       textEn: `Find ${c.en} and round it to the nearest ten.`,
       solutionHi: `${c.sol} निकटतम दहाई ${Math.round(c.ans / 10) * 10} है।` })),
-    mk((c) => ({ answer: String(rd(Math.abs(1000 - c.ans))),
-      textHi: `${c.hi} और 1000 के बीच कितना अंतर है?`,
-      textEn: `Difference between ${c.en} and 1000?`,
-      solutionHi: `${c.sol} अंतर = ${rd(Math.abs(1000 - c.ans))}।` })),
-    mk((c) => ({ answer: `${c.ans}, कथन ${c.ans < 200 ? "सही" : "गलत"}`,
-      textHi: `कथन जाँचिए: "${c.hi} 200 से छोटा है।" सही मान निकालकर बताइए कथन सही है या गलत।`,
-      textEn: `Check: "${c.en} is less than 200." Find the value and judge.`,
-      solutionHi: `${c.sol} मान ${c.ans} है, इसलिए कथन ${c.ans < 200 ? "सही" : "गलत"} है।` })),
-    mk((c) => ({ answer: String(rd((c.ans + 7) * 2)),
-      textHi: `${c.hi} में 7 जोड़कर मिले मान को 2 से गुणा करने पर क्या मिलेगा?`,
-      textEn: `Add 7 to ${c.en}, then multiply by 2. Result?`,
-      solutionHi: `${c.sol} (${c.ans} + 7) × 2 = ${rd((c.ans + 7) * 2)}।` })),
-    mk((c) => ({ answer: String(rd(c.ans / 5)),
-      textHi: `${c.hi} को 5 बराबर भागों में बाँटा जाए तो हर भाग कितना होगा?`,
-      textEn: `${c.en} split into 5 equal parts. Each part?`,
-      solutionHi: `${c.sol} हर भाग = ${c.ans} ÷ 5 = ${rd(c.ans / 5)}।` })),
-    mk((c) => ({ answer: String(rd(c.ans + (c.ans - 15))),
-      textHi: `पहले विद्यार्थी का उत्तर ${c.hi} है। दूसरे का उत्तर उससे 15 कम है। दोनों उत्तरों का योग कितना है?`,
-      textEn: `First answer is ${c.en}; second is 15 less. Sum of both?`,
-      solutionHi: `${c.sol} योग = ${c.ans} + ${c.ans - 15} = ${rd(c.ans + c.ans - 15)}।` })),
+    // Ank-yog jaanch (1000 se antar wala be-matlab band).
+    mk((c) => { const whole = Math.abs(Math.round(c.ans));
+      const digitSum = String(whole).split("").reduce((x, ch) => x + Number(ch), 0);
+      return { answer: `${c.ans}, ${digitSum}`,
+      textHi: `${c.hi} निकालिए और उसके निकटतम पूर्णांक के अंकों का योग भी बताइए।`,
+      textEn: `Find ${c.en} and the digit sum of its nearest whole number.`,
+      solutionHi: `${c.sol} निकटतम पूर्णांक ${whole}, अंकों का योग ${digitSum}।` }; }),
+    mk((c) => { const th = Math.max(20, Math.round(c.ans / 10) * 10 + 10);
+      return { answer: `${c.ans}, कथन ${c.ans < th ? "सही" : "गलत"}`,
+      textHi: `कथन जाँचिए: "${c.hi} ${th} से छोटा है।" सही मान निकालकर बताइए कथन सही है या गलत।`,
+      textEn: `Check: "${c.en} is less than ${th}." Find the value and judge.`,
+      solutionHi: `${c.sol} मान ${c.ans} है, इसलिए कथन ${c.ans < th ? "सही" : "गलत"} है।` }; }),
+    mk((c, r) => { const add = ri(r, 4, 20), sub = ri(r, 2, 9);
+      return { answer: String(rd(c.ans + add - sub)),
+      textHi: `${c.hi} में ${add} जोड़कर मिले मान में से ${sub} घटाने पर क्या मिलेगा?`,
+      textEn: `Add ${add} to ${c.en}, then subtract ${sub}. Result?`,
+      solutionHi: `${c.sol} (${c.ans} + ${add}) − ${sub} = ${rd(c.ans + add - sub)}।` }; }),
+    // Bhaag-shesh jaanch: poornank maan ko chhoti sankhya se
+    // bhaag, bhaagphal aur shesh dono (be-matlab baant band).
+    mk((c, r) => { if (Number.isInteger(c.ans) && c.ans > 10) {
+        const d = pick(r, [3, 4, 6, 7, 8, 9]);
+        return { answer: `${Math.floor(c.ans / d)}, शेष ${c.ans % d}`,
+        textHi: `${c.hi} को ${d} से भाग देने पर भागफल और शेष क्या होगा?`,
+        textEn: `Divide ${c.en} by ${d}. Quotient and remainder?`,
+        solutionHi: `${c.sol} ${c.ans} ÷ ${d} = ${Math.floor(c.ans / d)}, शेष ${c.ans % d}।` }; }
+      const add = ri(r, 6, 30);
+      return { answer: String(rd(c.ans + add)),
+        textHi: `${c.hi} से ${add} अधिक संख्या कितनी होगी?`,
+        textEn: `What number is ${add} more than ${c.en}?`,
+        solutionHi: `${c.sol} ${c.ans} + ${add} = ${rd(c.ans + add)}।` }; }),
+    // Dusre ka uttar kabhi rinatmak nahi (Batch A).
+    mk((c, r) => { const k = c.ans > 16 ? 15 : Math.max(2, Math.floor(c.ans / 2));
+      return { answer: String(rd(c.ans + (c.ans - k))),
+      textHi: `पहले विद्यार्थी का उत्तर ${c.hi} है। दूसरे का उत्तर उससे ${k} कम है। दोनों उत्तरों का योग कितना है?`,
+      textEn: `First answer is ${c.en}; second is ${k} less. Sum of both?`,
+      solutionHi: `${c.sol} योग = ${c.ans} + ${rd(c.ans - k)} = ${rd(c.ans + c.ans - k)}।` }; }),
+  ];
+}
+
+// Bank gehra (Batch A, point 1): 50 sawal ek chapter se banein,
+// isliye har skill ke aur asal angle — do maan ki tulna/yog/antar,
+// vibhajyata jaanch, dayra-andaza, ank ulta galti. Be-matlab
+// wrapper nahi, har sawal usi skill ke core hisaab par hai.
+// Sab classes ke liye ek hi system.
+export function deepAngleTemplates3(
+  skill: string, topicId: string, cls: number,
+): DeepTemplate[] {
+  const m = cls <= 5 ? 1 : cls <= 7 ? 2 : 3;
+  const rd = (x: number) => Math.round(x * 100) / 100;
+  const mk = (make: (c: Core, r: R, d: Difficulty) => Omit<DeepDraft, "topicId">): DeepTemplate =>
+    (r, d) => ({ topicId, ...make(skillCore(skill, r, m), r, d) });
+  const mk2 = (make: (a: Core, b: Core, r: R) => Omit<DeepDraft, "topicId">): DeepTemplate =>
+    (r) => ({ topicId, ...make(skillCore(skill, r, m), skillCore(skill, r, m), r) });
+  return [
+    mk2((a, b) => { const big = Math.max(a.ans, b.ans);
+      return { answer: `${big}, ${rd(Math.abs(a.ans - b.ans))}`,
+        textHi: `${a.hi} और ${b.hi} — इन दोनों मानों में कौन-सा बड़ा है और अंतर कितना है?`,
+        textEn: `Which is bigger, ${a.en} or ${b.en}, and what is the difference?`,
+        solutionHi: `${a.sol} ${b.sol} बड़ा मान ${big}, अंतर ${rd(Math.abs(a.ans - b.ans))}।` }; }),
+    mk2((a, b) => ({ answer: String(rd(a.ans + b.ans)),
+      textHi: `${a.hi} और ${b.hi} का योग कितना होगा?`,
+      textEn: `Sum of ${a.en} and ${b.en}?`,
+      solutionHi: `${a.sol} ${b.sol} योग = ${a.ans} + ${b.ans} = ${rd(a.ans + b.ans)}।` })),
+    mk2((a, b) => { const big = Math.max(a.ans, b.ans), small = Math.min(a.ans, b.ans);
+      return { answer: String(rd(big - small)),
+        textHi: `${a.hi} और ${b.hi} में बड़े मान में से छोटा मान घटाने पर कितना बचेगा?`,
+        textEn: `Subtract the smaller from the bigger: ${a.en} and ${b.en}.`,
+        solutionHi: `${a.sol} ${b.sol} ${big} − ${small} = ${rd(big - small)}।` }; }),
+    // Vibhajyata jaanch: poornank maan 2/3/5 se bat-ta hai kya.
+    mk((c, r) => { const d = pick(r, [2, 3, 5]);
+      const whole = Math.round(c.ans);
+      const yes = Number.isInteger(c.ans) && whole % d === 0;
+      return { answer: `${c.ans}, ${yes ? "हाँ" : "नहीं"}`,
+        textHi: `${c.hi} निकालिए और बताइए कि वह मान ${d} से पूरी तरह विभाज्य है या नहीं।`,
+        textEn: `Find ${c.en}. Is it exactly divisible by ${d}?`,
+        solutionHi: `${c.sol} ${yes ? `${whole} ÷ ${d} = ${whole / d}, पूरी तरह विभाज्य है।` : `मान ${d} से पूरी तरह नहीं बँटता।`}` }; }),
+    // Dayra-andaza: maan kis dayre me hai, phir sahi maan.
+    mk((c) => { const lo = Math.floor(c.ans / 50) * 50;
+      return { answer: `${lo} से ${lo + 50} के बीच, ${c.ans}`,
+        textHi: `पहले अंदाज़ा लगाइए कि ${c.hi} किस 50 वाले दायरे में आएगा, फिर सही मान निकालिए।`,
+        textEn: `Estimate which block of 50 ${c.en} falls in, then find the exact value.`,
+        solutionHi: `${c.sol} मान ${lo} से ${lo + 50} के बीच है।` }; }),
+    // Galti pakdo dusra roop: ank ulta likha jawab.
+    mk((c) => { const whole = Math.abs(Math.round(c.ans));
+      const rev = Number(String(whole).split("").reverse().join(""));
+      const wrong = rev !== whole ? rev : whole + 9;
+      return { answer: String(c.ans),
+        textHi: `गलती पकड़िए: एक विद्यार्थी ने ${c.hi} ${wrong} लिख दिया। सही मान कितना है?`,
+        textEn: `A student wrote ${c.en} as ${wrong}. Correct value?`,
+        solutionHi: c.sol }; }),
+    // Kathan jaanch dusra roop: barabar hone ka kathan.
+    mk((c, r) => { const claim = rd(c.ans + pick(r, [0, 4, -3].filter((x) => c.ans + x > 0)) || c.ans);
+      return { answer: claim === c.ans ? "सही" : "गलत",
+        textHi: `कथन जाँचिए: "${c.hi} ठीक ${claim} है।" कथन सही है या गलत?`,
+        textEn: `Check: "${c.en} is exactly ${claim}." True or false?`,
+        solutionHi: `${c.sol} इसलिए कथन ${claim === c.ans ? "सही" : "गलत"} है।` }; }),
+    // Ulta jaanch: maan diya hai, core ka hisaab sahi hai kya —
+    // bachcha ulta chal kar jaanche.
+    mk((c, r) => { const add = ri(r, 3, 18);
+      return { answer: String(rd(c.ans + add)),
+        textHi: `${c.hi} से ${add} अधिक संख्या का मान कितना होगा? उल्टा चलकर जाँच भी कीजिए कि अंतर ${add} ही है।`,
+        textEn: `Value of the number ${add} more than ${c.en}? Check the difference is ${add}.`,
+        solutionHi: `${c.sol} ${c.ans} + ${add} = ${rd(c.ans + add)}, अंतर ${add} है।` }; }),
+    // Teen maan me sabse bada (tulna ka gehra roop).
+    mk2((a, b) => { const cAns = rd(Math.max(a.ans, b.ans) + 7);
+      return { answer: String(cAns),
+        textHi: `${a.hi}, ${b.hi} और संख्या ${cAns} — इन तीनों में सबसे बड़ा मान कौन-सा है?`,
+        textEn: `Biggest of ${a.en}, ${b.en} and ${cAns}?`,
+        solutionHi: `${a.sol} ${b.sol} सबसे बड़ा मान ${cAns} है।` }; }),
+    // Yog ka andaza phir sahi (do-charan soch).
+    mk2((a, b) => { const sum = rd(a.ans + b.ans);
+      const est = Math.round(sum / 10) * 10;
+      return { answer: `${est}, ${sum}`,
+        textHi: `${a.hi} और ${b.hi} के योग का निकटतम दहाई तक अनुमान लगाइए और फिर सही योग भी निकालिए।`,
+        textEn: `Estimate the sum of ${a.en} and ${b.en} to nearest ten, then find the exact sum.`,
+        solutionHi: `${a.sol} ${b.sol} योग ${sum}, अनुमान ${est}।` }; }),
+  ];
+}
+
+// Bank aur gehra (Batch A): kamzor skill (factor, mensuration,
+// data) me bhi 50 pattern pure hon — aur asal soch wale angle.
+export function deepAngleTemplates4(
+  skill: string, topicId: string, cls: number,
+): DeepTemplate[] {
+  const m = cls <= 5 ? 1 : cls <= 7 ? 2 : 3;
+  const rd = (x: number) => Math.round(x * 100) / 100;
+  const mk = (make: (c: Core, r: R, d: Difficulty) => Omit<DeepDraft, "topicId">): DeepTemplate =>
+    (r, d) => ({ topicId, ...make(skillCore(skill, r, m), r, d) });
+  const mk2 = (make: (a: Core, b: Core, r: R) => Omit<DeepDraft, "topicId">): DeepTemplate =>
+    (r) => ({ topicId, ...make(skillCore(skill, r, m), skillCore(skill, r, m), r) });
+  return [
+    mk2((a, b) => { const third = rd(Math.min(a.ans, b.ans) + 5);
+      return { answer: String(rd(a.ans + b.ans + third)),
+        textHi: `${a.hi}, ${b.hi} और संख्या ${third} — तीनों का कुल योग कितना होगा?`,
+        textEn: `Total sum of ${a.en}, ${b.en} and ${third}?`,
+        solutionHi: `${a.sol} ${b.sol} कुल योग = ${a.ans} + ${b.ans} + ${third} = ${rd(a.ans + b.ans + third)}।` }; }),
+    mk2((a, b) => ({ answer: String(rd((a.ans + b.ans) / 2)),
+      textHi: `${a.hi} और ${b.hi} — इन दोनों मानों का औसत कितना होगा?`,
+      textEn: `Average of ${a.en} and ${b.en}?`,
+      solutionHi: `${a.sol} ${b.sol} औसत = (${a.ans} + ${b.ans}) ÷ 2 = ${rd((a.ans + b.ans) / 2)}।` })),
+    mk((c) => { const whole = Math.round(c.ans);
+      if (Number.isInteger(c.ans) && whole > 3) {
+        let count = 0;
+        for (let d = 1; d <= whole; d++) if (whole % d === 0) count++;
+        return { answer: `${c.ans}, ${count}`,
+          textHi: `${c.hi} निकालिए और बताइए कि उस मान के कुल कितने गुणनखंड हैं।`,
+          textEn: `Find ${c.en} and count its factors.`,
+          solutionHi: `${c.sol} ${whole} के गुणनखंड कुल ${count} हैं।` }; }
+      return { answer: `${c.ans}, ${Math.round(c.ans)}`,
+        textHi: `${c.hi} निकालिए और उसका निकटतम पूर्णांक भी बताइए।`,
+        textEn: `Find ${c.en} and its nearest whole number.`,
+        solutionHi: `${c.sol} निकटतम पूर्णांक ${Math.round(c.ans)} है।` }; }),
+    mk((c) => { const even = Number.isInteger(c.ans) && c.ans % 2 === 0;
+      return { answer: even ? "सही" : "गलत",
+        textHi: `कथन जाँचिए: "${c.hi} एक सम संख्या है।" कथन सही है या गलत?`,
+        textEn: `Check: "${c.en} is an even number." True or false?`,
+        solutionHi: `${c.sol} इसलिए कथन ${even ? "सही" : "गलत"} है।` }; }),
+    mk((c) => { const wrong = rd(c.ans * 2);
+      return { answer: String(c.ans),
+        textHi: `गलती पकड़िए: एक विद्यार्थी ने ${c.hi} ${wrong} लिखा, जो सही मान का दोगुना है। सही मान कितना है?`,
+        textEn: `A student wrote ${c.en} as ${wrong}, double the correct value. Correct value?`,
+        solutionHi: c.sol }; }),
+    mk((c) => { const lo = Math.floor(c.ans / 100) * 100;
+      return { answer: `${lo} से ${lo + 100} के बीच, ${c.ans}`,
+        textHi: `पहले अंदाज़ा लगाइए कि ${c.hi} किस 100 वाले दायरे में आएगा, फिर सही मान निकालिए।`,
+        textEn: `Estimate which block of 100 ${c.en} falls in, then find the exact value.`,
+        solutionHi: `${c.sol} मान ${lo} से ${lo + 100} के बीच है।` }; }),
+    mk((c, r) => { const k = ri(r, 4, 25);
+      return { answer: String(c.ans),
+        textHi: `किसी संख्या में से ${k} घटाने पर ${c.hi} मिलता है। वह संख्या ${c.hi} से कितनी अधिक है और ${c.hi} का मान कितना है?`,
+        textEn: `Subtracting ${k} from a number gives ${c.en}. How much more is that number, and what is ${c.en}?`,
+        solutionHi: `${c.sol} वह संख्या ${k} अधिक है।` }; }),
+    mk((c) => { const whole = Math.abs(Math.round(c.ans));
+      const rev = Number(String(whole).split("").reverse().join(""));
+      return { answer: `${c.ans}, ${Math.abs(rev - whole)}`,
+        textHi: `${c.hi} निकालिए। उसके निकटतम पूर्णांक के अंक उलटने से बनी संख्या और उस पूर्णांक का अंतर कितना है?`,
+        textEn: `Find ${c.en}. Difference between its nearest whole number and the number with digits reversed?`,
+        solutionHi: `${c.sol} पूर्णांक ${whole}, उलटी संख्या ${rev}, अंतर ${Math.abs(rev - whole)}।` }; }),
+    mk2((a, b) => { const sum = rd(a.ans + b.ans);
+      const th = Math.round(sum / 10) * 10;
+      return { answer: sum > th ? "हाँ" : "नहीं",
+        textHi: `कथन जाँचिए: "${a.hi} और ${b.hi} का योग ${th} से अधिक है।" हाँ या नहीं में उत्तर दीजिए।`,
+        textEn: `Is the sum of ${a.en} and ${b.en} more than ${th}? Yes or no.`,
+        solutionHi: `${a.sol} ${b.sol} योग ${sum} है, ${th} से ${sum > th ? "अधिक" : "अधिक नहीं"}।` }; }),
+    mk2((a, b) => { const diff = rd(Math.abs(a.ans - b.ans));
+      const est = Math.round(diff / 10) * 10;
+      return { answer: `${est}, ${diff}`,
+        textHi: `${a.hi} और ${b.hi} के अंतर का निकटतम दहाई तक अनुमान लगाइए और फिर सही अंतर भी निकालिए।`,
+        textEn: `Estimate the difference of ${a.en} and ${b.en} to nearest ten, then find the exact difference.`,
+        solutionHi: `${a.sol} ${b.sol} अंतर ${diff}, अनुमान ${est}।` }; }),
+  ];
+}
+
+// Bank gehra aakhiri parat (Batch A): har skill ke 6 aur angle.
+export function deepAngleTemplates5(
+  skill: string, topicId: string, cls: number,
+): DeepTemplate[] {
+  const m = cls <= 5 ? 1 : cls <= 7 ? 2 : 3;
+  const rd = (x: number) => Math.round(x * 100) / 100;
+  const mk = (make: (c: Core, r: R, d: Difficulty) => Omit<DeepDraft, "topicId">): DeepTemplate =>
+    (r, d) => ({ topicId, ...make(skillCore(skill, r, m), r, d) });
+  const mk2 = (make: (a: Core, b: Core, r: R) => Omit<DeepDraft, "topicId">): DeepTemplate =>
+    (r) => ({ topicId, ...make(skillCore(skill, r, m), skillCore(skill, r, m), r) });
+  return [
+    mk2((a, b) => { const big = Math.max(a.ans, b.ans), small = Math.min(a.ans, b.ans);
+      return { answer: `${rd(big + small)}, ${rd(big - small)}`,
+        textHi: `${a.hi} और ${b.hi} का योग और अंतर दोनों निकालिए।`,
+        textEn: `Find both the sum and the difference of ${a.en} and ${b.en}.`,
+        solutionHi: `${a.sol} ${b.sol} योग ${rd(big + small)}, अंतर ${rd(big - small)}।` }; }),
+    mk((c, r) => { const k = pick(r, [10, 100]);
+      return { answer: String(rd(c.ans + k)),
+        textHi: `${c.hi} में ${k} जोड़ने पर नई संख्या कितनी बनेगी? स्थान-मान से सोचिए।`,
+        textEn: `Add ${k} to ${c.en}. New value? Think by place value.`,
+        solutionHi: `${c.sol} ${c.ans} + ${k} = ${rd(c.ans + k)}।` }; }),
+    mk((c) => { const whole = Math.round(c.ans);
+      const odd = Number.isInteger(c.ans) && whole % 2 !== 0;
+      return { answer: odd ? "सही" : "गलत",
+        textHi: `कथन जाँचिए: "${c.hi} एक विषम संख्या है।" कथन सही है या गलत?`,
+        textEn: `Check: "${c.en} is an odd number." True or false?`,
+        solutionHi: `${c.sol} इसलिए कथन ${odd ? "सही" : "गलत"} है।` }; }),
+    mk2((a, b) => { const avg = rd((a.ans + b.ans) / 2);
+      const th = Math.round(avg / 10) * 10;
+      return { answer: avg > th ? "हाँ" : "नहीं",
+        textHi: `कथन जाँचिए: "${a.hi} और ${b.hi} का औसत ${th} से अधिक है।" हाँ या नहीं में उत्तर दीजिए।`,
+        textEn: `Is the average of ${a.en} and ${b.en} more than ${th}? Yes or no.`,
+        solutionHi: `${a.sol} ${b.sol} औसत ${avg} है।` }; }),
+    mk((c, r) => { const wrong = rd(c.ans + pick(r, [1, 3, 11]));
+      return { answer: String(c.ans),
+        textHi: `गलती पकड़िए: एक विद्यार्थी ने ${c.hi} ${wrong} लिखा। सही मान कितना है?`,
+        textEn: `A student wrote ${c.en} as ${wrong}. Correct value?`,
+        solutionHi: c.sol }; }),
+    mk2((a, b) => { const small = Math.min(a.ans, b.ans);
+      return { answer: `${small}, ${rd(Math.abs(a.ans - b.ans))}`,
+        textHi: `${a.hi} और ${b.hi} में छोटा मान कौन-सा है और वह बड़े मान से कितना कम है?`,
+        textEn: `Smaller of ${a.en} and ${b.en}, and how much less is it?`,
+        solutionHi: `${a.sol} ${b.sol} छोटा मान ${small}, अंतर ${rd(Math.abs(a.ans - b.ans))}।` }; }),
   ];
 }

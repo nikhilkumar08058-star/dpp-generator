@@ -17,18 +17,20 @@ create table if not exists public.app_settings (
 alter table public.app_settings enable row level security;
 
 drop policy if exists "teacher settings" on public.app_settings;
+-- Ek teacher pakka (Batch A): record sirf tay teacher email hi
+-- padhe/badle — dusra account teacher role par ho tab bhi nahi.
 create policy "teacher settings" on public.app_settings
   for all to authenticated
-  using (public.is_teacher())
-  with check (public.is_teacher());
+  using (lower(coalesce(auth.jwt() ->> 'email', ''))
+    = 'studypointakbarnagar2023@gmail.com')
+  with check (lower(coalesce(auth.jwt() ->> 'email', ''))
+    = 'studypointakbarnagar2023@gmail.com');
 
 grant select, insert, update, delete on public.app_settings to authenticated;
 revoke all on public.app_settings from anon;
 
--- Teacher email set (Manish order 21 Dec 2026): Study Point ka teacher
--- account studypointakbarnagar2023@gmail.com hai. Is email se signup/login
--- karne par teacher role milega, tabhi data server par sync hoga.
--- Baaki allow-list email pehle jaise hi hain.
+-- Ek teacher niyam (Batch A): sirf studypointakbarnagar2023@gmail.com
+-- ko hi teacher role milega. Dusra koi email teacher nahi banega.
 alter table public.profiles
   add column if not exists status text not null default 'pending'
   check (status in ('pending', 'approved', 'blocked'));
@@ -40,7 +42,7 @@ declare
   v_status text := 'pending';
   v_name text := coalesce(new.raw_user_meta_data->>'display_name', '');
 begin
-  if lower(new.email) in ('manishsir1221@gmail.com', 'nikhilkumar08058@gmail.com', 'studypointakbarnagar2023@gmail.com') then
+  if lower(new.email) = 'studypointakbarnagar2023@gmail.com' then
     v_role := 'teacher'; v_status := 'approved';
   end if;
   insert into public.profiles (id, role, display_name, status)

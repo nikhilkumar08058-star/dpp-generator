@@ -6,8 +6,24 @@
 // Ye jaanch template, AI (hybrid) aur purane bank — teeno par lagti hai.
 import { cleanDecimalNumbers } from "./mathText";
 
+// Vikalp ki pehchan maan se ho, likhne ke roop se nahi (Batch A):
+// "6" aur "06", "6.0" aur "6", "1/2" aur "2/4", "6 सेमी" aur
+// "6सेमी" — ye sab ek hi jawab hain, MCQ me do baar nahi aayenge.
+const gcdN = (a: number, b: number): number => (b === 0 ? a : gcdN(b, a % b));
 export const normalizeOption = (s: string) =>
-  cleanDecimalNumbers(s).toLowerCase().replace(/\s+/g, " ").replace(/[।.]+$/g, "").trim();
+  cleanDecimalNumbers(s).toLowerCase()
+    .replace(/₹\s*/g, "रुपये ")
+    .replace(/(-?\d+)\s*\/\s*(\d+)/g, (_m, a: string, b: string) => {
+      const x = Number(a), y = Number(b);
+      if (!y) return `${a}/${b}`;
+      const g = gcdN(Math.abs(x), y) || 1;
+      return y / g === 1 ? String(x / g) : `${x / g}/${y / g}`;
+    })
+    .replace(/-?\d+(?:\.\d+)?/g, (m) => String(Number(m)))
+    .replace(/\s+/g, " ")
+    .replace(/([0-9])\s+(सेमी|मीटर|किमी|मिमी|किग्रा|ग्राम|लीटर|रुपये)/g, "$1$2")
+    .replace(/([0-9])\s+(cm|mm|km|kg|m)\b/g, "$1$2")
+    .replace(/[।.]+$/g, "").trim();
 
 /**
  * Jawab aur vikalp ek saath saaf karo (Manish 22 Dec 2026): lambe

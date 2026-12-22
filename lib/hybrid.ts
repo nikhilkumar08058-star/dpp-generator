@@ -107,7 +107,7 @@ export const stripLevelTag = (t: string) => t
   .replace(LEVEL_TAG, "").replace(LEVEL_LABEL, "")
   .replace(LEVEL_TAG_ANYWHERE, " ").replace(/[ \t]+/g, " ").trim();
 
-export function cleanDraft(raw: unknown): AiDraft | null {
+export function cleanDraft(raw: unknown, classNo?: number): AiDraft | null {
   if (!raw || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
   const s = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
@@ -127,6 +127,8 @@ export function cleanDraft(raw: unknown): AiDraft | null {
   // (na-mumkin tribhuj jaisi shart), do-hissa sawal me ek hisse ka
   // jawab — AI draft bank me kabhi nahi jayega.
   if (questionQualityProblem({ textHi, textEn, answer, solutionHi,
+    classNo: Number.isInteger(classNo) && (classNo as number) >= 3
+      && (classNo as number) <= 12 ? classNo : undefined,
     figure: sanitizeFigure(d.figure) })) return null;
   // Checker sakht (Batch 3): figure par jawab chhapa draft pass
   // nahi hoga — label hata kar chalana purane bank/template ke

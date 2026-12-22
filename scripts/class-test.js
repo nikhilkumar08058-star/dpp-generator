@@ -44,7 +44,10 @@ assert.ok((page.match(/setTeacherClass\(/g) || []).length >= 5,
 assert.ok(page.includes('isCustomClassId(dpp.config.classNo ?? 0)'), 'custom class paper pehchan pehle');
 // Batch 2 (Problem 13): MJ 05=Class 5, MJ 07=Class 7 pakka — naam me
 // class number wali custom class me dusri class ka chapter band.
-assert.ok(page.includes('baseClassOfCustomName(classNameOf(builderClass))'),
+const generator = fs.readFileSync(
+  path.join(__dirname, '..', 'lib', 'generator.ts'), 'utf8');
+assert.ok(generator.includes('baseClassOfCustomName(config.className)')
+  && page.includes('baseClassOf(builderClass)'),
   'MJ custom class me galat class chapter band');
 
 // Class 10 sample PNG (Manish ko dikhane ke liye).

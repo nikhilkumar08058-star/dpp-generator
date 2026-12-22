@@ -48,11 +48,12 @@ for (const src of [route, chat]) {
 // Saaf sawal wali shart + aakhri fallback + client timeout.
 // 21 Dec: 3.6-flash ke sawal saaf-jaanch me gir gaye (made 0), aur
 // server 130s leta tha jabki client 90s par kaat deta tha.
-assert(route.includes('.questions.some((q) => cleanDraft(q))'),
+assert(route.includes('.questions.some((q) => cleanDraft(q,'),
   'kam se kam ek saaf sawal ho tabhi jawab maano');
 assert(models.includes('"gemini-4-hydrogen"'), 'hydrogen free fallback ho');
-assert(page.includes('body.mode === "translate" ? 90000 : 270000'),
-  'client AI ko samay-seema de (photo/PDF 270s, anuvaad tukda 90s)');
+assert(page.includes('body.mode === "translate" ? 90000')
+  && page.includes('175000') && page.includes('240000'),
+  'client AI ko samay-seema de (refill 175s, photo/PDF 240s, anuvaad 90s)');
 
 // Bank me sawal kam pad jayein to DPP rukega nahi (Manish 21 Dec):
 // generate ke andar hi AI refill kami bharega, PDF/bank pattern
