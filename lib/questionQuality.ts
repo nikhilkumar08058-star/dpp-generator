@@ -42,6 +42,13 @@ export function incompleteProblem(text: string, figure?: FigureSpec): string | n
   // "नीचे दिए गए आँकड़े" par koi number hi nahi.
   if (/(नीचे दिए|निम्नलिखित आँकड़|तालिका में दिए)/.test(t) && numsIn(t).length === 0)
     return "diye gaye aankde gayab hain";
+  // Toota vaakya (Batch A, point 6): "यह भी ?", "और ?", vaakya
+  // "भी" par khatm, dohra viram — aisa sawal paper me kabhi nahi.
+  if (/(यह भी|वह भी|भी|और|तथा|या)\s*\?/.test(t)
+    || /\b(also|and|or)\s*\?/i.test(t)
+    || /(भी|और|तथा)\s*[।.]\s*$/.test(t)
+    || /\?\s*[।.]/.test(t) || /।\s*\?/.test(t))
+    return "sawal ka vaakya toota hai";
   // Khula bracket — vaakya kata hua hai.
   const open = (t.match(/\(/g) ?? []).length;
   const close = (t.match(/\)/g) ?? []).length;
@@ -492,6 +499,39 @@ export function levelProblem(q: QualityInput): string | null {
       || /\d\.\d/.test(noDate(q.textHi ?? "")))
       return "Class 3 me dashamlav wala sawal/jawab nahi aayega";
   }
+  return null;
+}
+
+/** English roop me dusra hissa gayab (Batch A, point 6): Hindi me
+ *  do hisse poochhe hon (maan + kyon, ya do maan) aur English me
+ *  sirf pehla hissa ho to English paper wala bachcha dusra hissa
+ *  jaan hi nahi payega, par Answer Key me uska jawab aayega.
+ *  Aisa sawal English paper me nahi jayega; Hindi paper par is
+ *  jaanch ka asar nahi (wahan poora sawal chhapta hai). */
+export function englishMissingPartProblem(
+  textHi: string, textEn?: string,
+): string | null {
+  const hi = textHi ?? "";
+  const en = (textEn ?? "").trim();
+  if (!en) return null; // khaali English alag jaanch se rukta hai
+  const hiAsk = hi.split(/(?<=[।?])\s+/)
+    .filter((x) => /(कितना|कितनी|कितने|क्या|कौन|क्यों|निकालिए|ज्ञात|बताइए|लिखिए|समझाइए|सिद्ध|जाँचिए|तुलना|अनुमान|होगा या|है या नहीं)/.test(x)).length;
+  if (hiAsk < 2) return null;
+  const enAsk = en.split(/(?<=[.?])\s+/)
+    .filter((x) => /\?|\b(find|what|how|which|why|calculate|determine|evaluate|simplify|solve|prove|show|explain|write|state|give|name|verify|check|compare|also)\b/i.test(x)).length;
+  // "kyon" wala hissa English me bhi ho.
+  if (/(क्यों|कारण|समझाइए)/.test(hi)
+    && !/\b(why|reason|explain)\b/i.test(en))
+    return "English sawal me kyon wala hissa gayab hai";
+  if (enAsk >= 2) return null;
+  // "Volume and slant height." jaisa chhota roop dono maan kehta
+  // hai — woh dusra hissa gayab nahi hai.
+  if (hiAsk === 2 && /\band\b/i.test(en)
+    && en.split(/\s+/).length >= 4) return null;
+  const hiWords = hi.split(/\s+/).length;
+  const enWords = en.split(/\s+/).length;
+  if (enWords < hiWords * 0.55)
+    return "English sawal me dusra hissa gayab hai";
   return null;
 }
 

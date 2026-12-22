@@ -70,9 +70,13 @@ async function compressPhoto(file: File): Promise<{ dataUrl: string; blob: Blob 
   }
 }
 
-export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybrid, onRename }: {
+export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHybrid, onPdfHybrid, onRename }: {
   lang: Lang;
   cls: number;
+  // Sync/session reset par sirf Teaching record dobara padho —
+  // poora section remount karne se chuni hui photo/PDF (bheji
+  // nahi) gayab ho jati thi (Batch A, point 5).
+  syncEpoch?: number;
   className?: string; // teacher ki banayi class ka naam (screen/feedback ke liye)
   // Hybrid: photo ke baad peeche AI sawal bank me jodega; jawab me
   // user ko dikhane wali saaf line milegi. DPP is par kabhi atke nahi.
@@ -169,7 +173,10 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
       }
     } catch { /* kharab record ho to khaali shuru */ }
     setLoaded(true);
-  }, []);
+    // syncEpoch badle to record dobara padho, par chuni photo/PDF,
+    // note aur aadha likha naam waisa hi rahega (remount nahi).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncEpoch]);
   useEffect(() => {
     if (!loaded) return;
     // Save fail ho to saaf batao (Batch 4, Problem 32) — chup-chaap

@@ -12,7 +12,7 @@ import { SessionSection } from "@/components/SessionSection";
 import { GET_PLAN_KEY, TEACHING_KEY, currentSessionBank, isCurrentSessionDpp,
   loadSession, newSessionId, resetStateForNewSession, resetTeachingStatuses,
   saveSession, type SessionInfoLocal } from "@/lib/session";
-import { LEVEL_PRESET, allocate, matchSubTopicAsChapter, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
+import { LEVEL_PRESET, allocate, matchChapterNameAsSubTopic, matchSubTopicAsChapter, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
 import { cleanDraft, draftToQuestion, isMj05Class, isRataOrDuplicate, loadPhotoRecords,
   markRefillFail, markRefillSuccess, normName, referenceTextsForRefill, refillDue,
   removePhotoRecordsForClass, resolveSubTopic, savePhotoRecord,
@@ -1099,9 +1099,10 @@ export default function Home() {
     // Teacher jitne sawal chune utne hi banein (5-100). Ginti khaali ya
     // seema se bahar ho to saaf message — chup-chaap 30 kabhi nahi.
     const rawCount = over ? homeCount : config.count;
-    if (!Number.isFinite(rawCount) || Math.round(rawCount) < 5 || Math.round(rawCount) > 100) {
-      setMsg(L("Choose total questions first — 5 to 100. No DPP was made.",
-        "Pehle kul sawal chuno — 5 se 100 ke beech. DPP nahi bana."));
+    const maxForPaper = over || paperType === "dpp" ? 50 : 100;
+    if (!Number.isFinite(rawCount) || Math.round(rawCount) < 5 || Math.round(rawCount) > maxForPaper) {
+      setMsg(L(`Choose total questions first — 5 to ${maxForPaper} for ${over || paperType === "dpp" ? "DPP" : "Test Paper"}. No paper was made.`,
+        `Pehle kul sawal chuno — ${over || paperType === "dpp" ? "DPP" : "Test Paper"} ke liye 5 se ${maxForPaper} ke beech. Paper nahi bana.`));
       window.scrollTo({ top: 0 }); return null;
     }
     const safeCount = Math.round(rawCount);
@@ -1307,6 +1308,13 @@ export default function Home() {
     const match = matchTeachingTopic(cls, chapterName, isCustomClassId(cls) ? classNameOf(cls) : undefined, baseClassOf(cls));
     const subMatch = match && subTopicName
       ? matchTeachingSubTopic(match.chapter, subTopicName) : null;
+    // Chapter naam akela sub-topic ho ("Patterns") aur sub-topic
+    // alag se na chuna ho to photo sawal sirf usi sub-topic me
+    // judein, dusre hisse me nahi (Batch A, point 1).
+    const nameSub = match && !subTopicName
+      ? matchChapterNameAsSubTopic(cls, chapterName,
+          isCustomClassId(cls) ? classNameOf(cls) : undefined, baseClassOf(cls))
+      : null;
     // Sub-topic khud ek chapter ho (Basic geometry ke andar
     // Symmetry) to photo sawal usi chapter me judein, warna bank
     // sawal DPP ke hisse se kabhi milte hi nahi the (Manish 22 Dec).
@@ -1318,7 +1326,7 @@ export default function Home() {
     return {
       chapterId: subChapter?.chapter.id ?? match?.chapter.id
         ?? `photo-chapter:${normName(chapterName)}`,
-      topicId: subMatch?.topicId ?? subChapter?.topicId
+      topicId: subMatch?.topicId ?? nameSub?.topicId ?? subChapter?.topicId
         ?? (subTopicName ? `photo-sub:${normName(subTopicName)}`
           // Chapter-level sawal: kisi sub-topic ke topicId se NA mile,
           // warna poore chapter ke sawal pehle sub-topic me ghus jayenge.
@@ -1876,6 +1884,10 @@ export default function Home() {
             || normName(q.hybridSubTopicName ?? "") === normName(sub?.subName ?? ""))
           && (!sub || q.topicId === sub.topicId
             || normName(q.hybridSubTopicName ?? "") === normName(sub.subName))
+          // Chapter-naam bandish: bank sawal bhi sirf usi sub-topic ka.
+          && (sub || !seg.topicId || q.topicId === seg.topicId
+            || normName(q.hybridSubTopicName ?? "") === normName(seg.subOnlyName ?? "")
+            || normName(q.hybridChapterName ?? "") === normName(seg.chapterName))
           // Topic-bandish: jo aakriti ka chapter add nahi, uska bank sawal is
           // chapter ke DPP me kabhi na ghuse (Manish 21 Dec).
           && questionFitsChapter(q.textHi,
@@ -1935,7 +1947,7 @@ export default function Home() {
             `Hissa ${i + 1}/${flat.length} ban raha hai…`));
           const payload = JSON.stringify({ chapterIds: [sub?.chapterId ?? seg.chapterId],
             topicIds: sub && !sub.topicId.startsWith("chapter-fallback:")
-              ? [sub.topicId] : undefined,
+              ? [sub.topicId] : seg.topicId ? [seg.topicId] : undefined,
             config: { ...effConfig, count: need, mcqCount: Math.min(need, Math.max(0, needMcq)),
               distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
             bank: [...sessionBank(), ...fresh, ...fromBank].map((q) => ({ id: q.id, textHi: q.textHi,
@@ -2089,7 +2101,7 @@ export default function Home() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ chapterIds: [sub?.chapterId ?? seg.chapterId],
                 topicIds: sub && !sub.topicId.startsWith("chapter-fallback:")
-                  ? [sub.topicId] : undefined,
+                  ? [sub.topicId] : seg.topicId ? [seg.topicId] : undefined,
                 config: { ...effConfig, count: missing,
                   mcqCount: Math.min(missing, missingMcq),
                   distribution: DIFFICULTY_PRESETS[LEVEL_PRESET[lv.key]] },
@@ -2167,7 +2179,8 @@ export default function Home() {
       const planLabel = segments.map((seg) => `${seg.chapterName} ${seg.pct}%`).join(" + ");
       const dppTitle = `${numberLabelOf(effConfig)} · ${classNameOf(builderClass)} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
       const chapterIds = [...new Set(segments.map((seg) => seg.chapterId))];
-      const topicIds = [...new Set(segments.flatMap((seg) => seg.subs?.map((x) => x.topicId) ?? []))];
+      const topicIds = [...new Set(segments.flatMap((seg) =>
+        seg.subs?.map((x) => x.topicId) ?? (seg.topicId ? [seg.topicId] : [])))];
       const newDpp: Dpp = { id: uid("dpp"), title: dppTitle, type: "mixed", chapterIds, topicIds,
         questionIds: approved.map((q) => q.id), scheduledFor: new Date().toISOString().slice(0, 10),
         published: false, createdAt: new Date().toISOString(),
@@ -2252,7 +2265,9 @@ export default function Home() {
         else if (next.options?.length === 4)
           jobs.push({ qi, field: "optionsEn", texts: next.options });
       }
-      if (next.type !== "mcq" && hasDevanagari(next.answer)
+      // MCQ samet har jawab ka English roop pakka — Answer Key
+      // me Hindi jawab kabhi nahi (Batch A, point 4).
+      if (hasDevanagari(next.answer)
         && !(next.answerEn && !hasDevanagari(next.answerEn))) {
         const local = englishOptionText(next.answer);
         if (local) next.answerEn = local;
@@ -2360,7 +2375,7 @@ export default function Home() {
     const qs = tab === "print" ? printQuestions : tab === "download" ? (lastMade?.questions ?? []) : [];
     if (!dpp || (dpp.config.language ?? qLang) !== "en" || !qs.length) return;
     if (qs.every((q) => questionEnglishReady(q)
-      && (q.type === "mcq" || !hasDevanagari(q.answer)
+      && (!hasDevanagari(q.answer)
         || (q.answerEn && !hasDevanagari(q.answerEn))))) return;
     const key = `${dpp.id}|${qs.map((q) => q.id).join(",")}`;
     if (englishFixRef.current === key) return;
@@ -2785,9 +2800,12 @@ export default function Home() {
     // Mixed = equal thirds (10+10+10 of 30), shuffled.
     basic: { 1: 70, 2: 30, 3: 0, 4: 0, 5: 0 },
     medium: { 1: 30, 2: 0, 3: 50, 4: 20, 5: 0 },
-    advance: { 1: 0, 2: 0, 3: 20, 4: 50, 5: 30 },
+    // Level farak asal (Batch A, point 7): Olympiad Advance se
+    // halka/barabar kabhi nahi — Olympiad sabse bhaari hisse se,
+    // Advance usse neeche. Pehle dono lagbhag ek jaise the.
+    advance: { 1: 0, 2: 0, 3: 35, 4: 45, 5: 20 },
     mixed: { 1: 17, 2: 16, 3: 34, 4: 17, 5: 16 },
-    olympiad: { 1: 0, 2: 0, 3: 20, 4: 40, 5: 40 },
+    olympiad: { 1: 0, 2: 0, 3: 0, 4: 25, 5: 75 },
   };
   const LEVEL_LABEL: Record<string, string> = {
     basic: L("Basic","Basic"), medium: L("Medium","Medium"),
@@ -2948,19 +2966,19 @@ export default function Home() {
     <div className="mt-3 rounded-2xl border-2 p-3" style={{ borderColor: "#FFD93D", background: "#FFFBEA" }}>
       <p className="text-lg font-black text-brand">{L("How many questions?","Kitne sawal?")} <span className="text-2xl">{homeCount || "—"}</span></p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {[20,25,30,32,40,50,100].map((n) => (
+        {[20,25,30,32,40,50].map((n) => (
           <button key={n} onClick={() => setTeacherCount(n)} aria-pressed={homeCount===n}
             className={homeCount===n ? "btn-primary min-h-[48px] px-4 text-lg font-black" : "btn-ghost min-h-[48px] px-4 text-lg font-black"}>{n}</button>
         ))}
         <label className="flex items-center gap-2 font-bold">{L("Own number:","Apna number:")}
-          <input type="number" onWheel={(e) => e.currentTarget.blur()} min={5} max={100} value={homeCount || ""} aria-label={L("Own question count","Apna sawal number")}
+          <input type="number" onWheel={(e) => e.currentTarget.blur()} min={5} max={50} value={homeCount || ""} aria-label={L("Own question count","Apna sawal number")}
             className="input w-24 text-lg font-black"
-            onChange={(e)=>setTeacherCount(Math.min(100,Math.max(0,Number(e.target.value)||0)))}
+            onChange={(e)=>setTeacherCount(Math.min(50,Math.max(0,Number(e.target.value)||0)))}
             onBlur={(e)=>{ const v=Math.round(Number(e.target.value));
-              setTeacherCount(v>0 ? Math.min(100,Math.max(5,v)) : 0); }} />
+              setTeacherCount(v>0 ? Math.min(50,Math.max(5,v)) : 0); }} />
         </label>
       </div>
-      <p className="mt-1 text-sm font-semibold text-slate-600">{L("Then tap a level in front of any chapter — that many questions will be made.","Phir kisi chapter ke saamne level dabao — utne hi sawal banenge.")}</p>
+      <p className="mt-1 text-sm font-semibold text-slate-600">{L("DPP is up to 50 questions. Then tap a level in front of any chapter — that many questions will be made. For 100 questions, make a Test Paper from Get.","DPP 50 sawal tak hota hai. Phir kisi chapter ke saamne level dabao — utne hi sawal banenge. 100 sawal chahiye to Get se Test Paper banao.")}</p>
     </div>
   );
 
@@ -3562,7 +3580,7 @@ export default function Home() {
             </select></label>
           <SessionSection lang={lang} sessionName={sessionInfo.name}
             onSessionName={setSessionName} onReset={resetSession} />
-          <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass}
+          <TeachingSection syncEpoch={sessionEpoch} lang={lang} cls={progressClass}
             className={isCustomClassId(progressClass) ? classNameOf(progressClass) : undefined}
             onPhotoHybrid={onPhotoHybrid} onPdfHybrid={onPdfHybrid} onRename={renameChapter} />
         </section>
@@ -3588,7 +3606,7 @@ export default function Home() {
               </div>
             </div>
           )}
-          <GetPercentageSection key={sessionEpoch} lang={lang} cls={builderClass}
+          <GetPercentageSection syncEpoch={sessionEpoch} lang={lang} cls={builderClass}
             classOptions={allClassOptions}
             className={isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined}
             baseClass={baseClassOf(builderClass)}

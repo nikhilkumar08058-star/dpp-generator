@@ -343,7 +343,11 @@ function mergePhotoRecords(olderRaw: string | null | undefined,
   const records = mergeById(
     Array.isArray(older) ? older : [],
     Array.isArray(newer) ? newer : [],
-    (r) => `${r.classNo}|${norm(r.chapterName)}|${norm(r.subTopicName)}` || String(r.id ?? ""),
+    // Ek hi chapter/sub-topic ki alag photo/PDF alag record hai —
+    // sync merge me woh ek me ghul kar gayab na ho (Batch A,
+    // point 5). Wahi photo (wahi path) do device par ho to ek hi
+    // record rahega.
+    (r) => `${r.classNo}|${norm(r.chapterName)}|${norm(r.subTopicName)}|${r.photoPath || r.id || ""}`,
     (oldR, newR) => ({
       ...oldR,
       ...newR,

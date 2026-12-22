@@ -17,9 +17,9 @@ import { CLASS10_MIX, allowedSolids } from "./mixTemplates";
 import { CLASS10_SUB_TEMPLATES } from "./class10SubTemplates";
 import { applyFigureRule, isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
-import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText, englishFixApplies, isSubjectiveOnlyQuestion } from "./mcqOptions";
+import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, englishOptionText, hasUsableEnglishText, englishFixApplies, isSubjectiveOnlyQuestion } from "./mcqOptions";
 import { cleanDecimalNumbers } from "./mathText";
-import { questionQualityProblem, stripFigureAnswer } from "./questionQuality";
+import { englishMissingPartProblem, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { assignTestMarks } from "./marks";
 import { baseClassOfCustomName } from "./customClasses";
 
@@ -1791,7 +1791,11 @@ export function generateQuestions(args: {
   // Sanitize config: a typed count of 0 / blank / 1000 or a broken
   // distribution must never crash or hang generation (free-hand UI).
   const rawCount = Number(args.config?.count);
-  const count = Number.isFinite(rawCount) ? Math.min(100, Math.max(1, Math.round(rawCount))) : 30; // teacher 5-100, home one-tap 30
+  // DPP 50 tak, Test Paper 100 tak (Batch A, point 2) — purana
+  // page/API 100 DPP maange to bhi 50 se zyada nahi banega, aur
+  // Test Paper ka 100 wala rasta waisa hi chalega.
+  const maxCount = args.config?.paperType === "test" ? 100 : 50;
+  const count = Number.isFinite(rawCount) ? Math.min(maxCount, Math.max(1, Math.round(rawCount))) : 30;
   const rawDist = args.config?.distribution ?? ({} as DppConfig["distribution"]);
   const distVals = ([1, 2, 3, 4, 5] as Difficulty[]).map((d) => {
     const v = Number(rawDist[d]); return Number.isFinite(v) && v > 0 ? v : 0;
@@ -2049,8 +2053,13 @@ export function generateQuestions(args: {
   // hai (board ke 100 MCQ test me ek type ke do sawal aam hain) —
   // teesri baar kabhi nahi, wahi number kabhi nahi, duplicate kabhi
   // nahi. DPP me ye chhoot bilkul nahi hai.
+  // Akela sub-topic par 50 wala Test bhi bada hai (Batch A,
+  // point 3): us sub-topic ke pattern 50 se kam hon to fresh
+  // khatm hone par dusri-baar wala rasta khule, warna paper
+  // 47 par ruk kar teacher ko galti dikhti thi. Fresh pattern
+  // bacha ho to repeat kabhi nahi (neeche anyFreshPattern).
   const testLarge = config.paperType === "test"
-    && count + sameDpp.length > 50;
+    && (count + sameDpp.length > 40 || count > poolPatternCount);
   // Jo template ek poore slot me har baar fail ho, woh is DPP me
   // dobara har slot ko atkayega nahi (tez, atakna band).
   const globalDead = new Set<Template>();
@@ -2108,7 +2117,7 @@ export function generateQuestions(args: {
       const { base: basePool, think: thinkPool } = pools.get(chapter.id)!;
       // Thinking share scales with level: Basic mostly direct, Advance/
       // Olympiad mostly thinking-angle (user complaint: digit-change only).
-      const thinkShare = difficulty >= 5 ? 0.9 : difficulty === 4 ? 0.8
+      const thinkShare = difficulty >= 5 ? 0.95 : difficulty === 4 ? 0.8
         : difficulty === 3 ? 0.6 : difficulty === 2 ? 0.3 : 0.05;
       const candidates = (pool: Template[], levelBand = true) => {
         const aliveAll = pool.filter((t) => !slotDead.has(t));
@@ -2146,8 +2155,13 @@ export function generateQuestions(args: {
           // 40%, Olympiad sabse bhaari 40% — farak asal dikhe.
           // Pool chhota ho to band kam se kam 6 template rakhega,
           // taaki sawal ginti na ghate.
-          const share = difficulty === 1 || difficulty === 5 ? 0.4
-            : difficulty === 2 || difficulty === 4 ? 0.55 : 0.6;
+          // Olympiad (5) sabse bhaari 25% se hi, Advance (4) upar
+          // ke 50% se — Olympiad Advance se halka kabhi nahi
+          // (Batch A, point 7). Basic sabse halke 40% se.
+          const share = difficulty === 5 ? 0.25
+            : difficulty === 1 ? 0.4
+            : difficulty === 4 ? 0.5
+            : difficulty === 2 ? 0.55 : 0.6;
           const cut = Math.min(sorted.length,
             Math.max(6, Math.floor(sorted.length * share)));
           const band = difficulty <= 2 ? sorted.slice(0, cut)
@@ -2227,7 +2241,11 @@ export function generateQuestions(args: {
       }));
       // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit,
       // do-hissa sawal me ek hisse ka jawab — DPP me kabhi nahi.
-      if (questionQualityProblem({ ...draft, classNo: expectedClass })) {
+      if (questionQualityProblem({ ...draft, classNo: expectedClass })
+        // English paper me dusra hissa gayab wala sawal nahi
+        // (Batch A, point 6) — Hindi paper par asar nahi.
+        || (config.language === "en"
+          && englishMissingPartProblem(draft.textHi, draft.textEn))) {
         const fails = (slotFails.get(tpl) ?? 0) + 1;
         slotFails.set(tpl, fails);
         if (fails >= 6) slotDead.add(tpl);
@@ -2374,6 +2392,9 @@ export function generateQuestions(args: {
         chapterId: chapter.id, topicId: draft.topicId, layer: topic.layer,
         type: isMcq ? "mcq" : "solve", difficulty, direction,
         textHi: draft.textHi, textEn: draft.textEn, answer: draft.answer,
+        // English jawab sawal ke saath hi pakka (Batch A, point 4):
+        // Answer Key PDF banne samay anuvaad par nirbhar nahi rahegi.
+        answerEn: englishOptionText(draft.answer) ?? undefined,
         solutionHi: draft.solutionHi, solutionEn: draft.solutionEn, source: "template",
         fingerprint: fingerprint(draft.textHi), structuralKey: structuralKey(draft.textHi, draft.topicId),
         createdAt: new Date().toISOString(), usedInDppIds: [],

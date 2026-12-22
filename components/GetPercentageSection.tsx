@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/lib/i18n";
-import { LEVEL_KEYS, allocate, matchSubTopicAsChapter, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
+import { LEVEL_KEYS, allocate, matchChapterNameAsSubTopic, matchSubTopicAsChapter, matchTeachingSubTopic, matchTeachingTopic, subTopicHasQuestions, type LevelKey } from "@/lib/getPlan";
 import { normName } from "@/lib/hybrid";
 import { safeSetItem } from "@/lib/store";
 
@@ -33,6 +33,10 @@ export interface PercentageSegment {
   levels: { key: LevelKey; pct: number; count: number }[];
   subs?: PercentageSubSegment[];
   mix?: boolean; // Mix on: saare sub-topic khud mix, sub-topic % nahi
+  // Chapter naam akela sub-topic ho ("Patterns") to sirf usi
+  // sub-topic ke sawal (Batch A, point 1) — topicId yahan pakka.
+  topicId?: string;
+  subOnlyName?: string;
 }
 
 const TEACHING_KEY = "dpp-teaching-my-topics-v1";
@@ -55,6 +59,9 @@ const clampPct = (v: number) => Math.min(100, Math.max(0, Math.round(Number(v) |
 
 export function GetPercentageSection(props: {
   lang: Lang; cls: number; onClassChange: (cls: number) => void;
+  // Sync par sirf Teaching chapter + saved plan dobara padho —
+  // remount se bhara hisaab/marks gayab hota tha (Batch A, point 5).
+  syncEpoch?: number;
   // Saari class: 3-10 + teacher ki banayi class (naam teacher ka likha).
   classOptions?: { id: number; name: string }[];
   className?: string;
@@ -102,6 +109,7 @@ export function GetPercentageSection(props: {
     const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n;
   });
   const [error, setError] = useState("");
+  const [countNote, setCountNote] = useState("");
   const [saveError, setSaveError] = useState("");
 
   // Teaching ke topic padho — tab khulne aur class badalne par khud update.
@@ -116,7 +124,18 @@ export function GetPercentageSection(props: {
     read();
     window.addEventListener("focus", read);
     return () => window.removeEventListener("focus", read);
-  }, [cls]);
+  }, [cls, props.syncEpoch]);
+  // Sync ke baad saved percentage plan dobara padho, par is
+  // session ke marks/time/date/page aur MCQ baant waisa hi rahe.
+  useEffect(() => {
+    if (!props.syncEpoch) return;
+    try {
+      const raw = localStorage.getItem(PLAN_KEY);
+      if (raw) { const x = JSON.parse(raw);
+        if (x && typeof x === "object" && x.byClass) setPlan(x.byClass); }
+    } catch { /* purana bhara hisaab chalega */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.syncEpoch]);
   useEffect(() => {
     try {
       // Manish order: Ren ka bhara kuch na dikhe — purana saved plan saaf.
@@ -203,6 +222,10 @@ export function GetPercentageSection(props: {
   const rows = useMemo(() => topics.map((t) => {
     const entry = entryOf(t.id);
     const match = matchTeachingTopic(cls, t.name, props.className, props.baseClass);
+    // "Patterns" akela likha ho to sirf Patterns, Symmetry nahi.
+    const nameSub = match
+      ? matchChapterNameAsSubTopic(cls, t.name, props.className, props.baseClass)
+      : null;
     const subs = (t.subs ?? []).map((s) => {
       const se = cleanEntry(entry.subs?.[s.id]);
       const levelPct = Object.fromEntries(LEVEL_KEYS.map((k) => [k, se[k] ?? 0])) as Record<LevelKey, number>;
@@ -213,7 +236,7 @@ export function GetPercentageSection(props: {
           ? matchSubTopicAsChapter(cls, match.chapter, s.name, props.className, props.baseClass)
           : null };
     });
-    return { topic: t, entry, pct: entry.pct ?? 0,
+    return { topic: t, entry, pct: entry.pct ?? 0, nameSub,
       levelPct: Object.fromEntries(LEVEL_KEYS.map((k) => [k, entry[k] ?? 0])) as Record<LevelKey, number>,
       match, subs,
       subTotal: subs.reduce((a, s) => a + s.pct, 0),
@@ -228,8 +251,12 @@ export function GetPercentageSection(props: {
   // Khaali ginti par 30 chipakna band (Manish 20 Dec 20:54): box khaali
   // ho to safeCount 0, Generate par saaf message aayega, 30 ka DPP
   // chup-chaap nahi banega. Teacher 50 chune to 50 hi chalega.
+  // DPP 50 tak, Test Paper 100 tak (Batch A, point 2): DPP me
+  // 100 wala button hi nahi dikhega, warna DPP 100 banta hi nahi
+  // aur teacher atak jata tha.
+  const maxCount = props.paperType === "test" ? 100 : 50;
   const safeCount = props.count > 0
-    ? Math.min(100, Math.max(5, Math.round(props.count))) : 0;
+    ? Math.min(maxCount, Math.max(5, Math.round(props.count))) : 0;
   // Chhota slice 0 par atak kar DPP na roke (Manish 21 Dec, Basic 10%):
   // bhara hua har chapter/sub-topic/level kam se kam 1 sawal payega.
   // Chapter/sub-topic ko uske andar ke bhare level jitne sawal pakke,
@@ -253,9 +280,9 @@ export function GetPercentageSection(props: {
       rows.forEach((r) => { if (r.pct > 0) n.add(r.topic.id); });
       return n;
     });
-    if (safeCount < 5 || safeCount > 100)
-      return setError(L(`Choose total questions first — 5 to 100, or tap a number above (20, 25, 30, 32, 40, 50, 100). No ${paperName} was made.`,
-        `Pehle kul sawal chuno — 5 se 100 ke beech, ya upar wala koi number dabao (20, 25, 30, 32, 40, 50, 100). ${paperName} nahi bana.`));
+    if (safeCount < 5 || safeCount > maxCount)
+      return setError(L(`Choose total questions first — 5 to ${maxCount} for ${paperName}, or tap a number above. No ${paperName} was made.`,
+        `Pehle kul sawal chuno — ${paperName} ke liye 5 se ${maxCount} ke beech, ya upar wala koi number dabao. ${paperName} nahi bana.`));
     if (paperPages !== null && (!Number.isInteger(paperPages) || paperPages < 1 || paperPages > 20))
       return setError(L("Paper pages must be a whole number from 1 to 20 — or leave the box empty. No paper was made.",
         "Paper ke page 1 se 20 ke beech poora number rakho — ya box khaali chhod do. Paper nahi bana."));
@@ -349,6 +376,11 @@ export function GetPercentageSection(props: {
         matchedName: r.match?.matchedName ?? r.topic.name, pct: r.pct, count,
         levels: LEVEL_KEYS.map((k) => ({ key: k, pct: r.levelPct[k], count: 0 })),
         mix: r.mix || undefined,
+        // Sub-topic baant na ho aur chapter naam akela sub-topic
+        // ho to bandish pakki — dusra sub-topic kabhi nahi ghusega.
+        ...(!r.subMode && r.nameSub
+          ? { topicId: r.nameSub.topicId, subOnlyName: r.nameSub.matchedName }
+          : {}),
       };
       if (r.subMode) {
         const subCounts = allocate(count, r.subs.map((s) => s.pct), r.subs.map((s) => subMin(r, s)));
@@ -414,6 +446,12 @@ export function GetPercentageSection(props: {
   const choosePaperType = (t: "dpp" | "test") => {
     setError("");
     props.onPaperType(t);
+    if (t === "dpp" && props.count > 50) {
+      props.onCountChange(50);
+      setCountNote(L(
+        "DPP is up to 50 questions, so the count is set to 50. For 100 questions choose Test Paper.",
+        "DPP 50 sawal tak hota hai, isliye ginti 50 kar di gayi hai. 100 sawal chahiye to Test Paper chuno."));
+    } else setCountNote("");
     if (t === "test") {
       setTimeout(() => document.getElementById("test-marks-section")
         ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
@@ -627,13 +665,18 @@ export function GetPercentageSection(props: {
                   {r.match ? <>{L("Questions from", "Sawal isse banenge")}: {r.match.matchedName}</>
                     : L("Photo questions are in the bank for this chapter", "Is chapter ke photo wale sawal bank me hain")}
                   {totalPct === 100 && r.pct > 0 && <> · ≈ {topicCounts[i]} {L("questions", "sawal")}</>}</p>
-              : cls < 101
+              : null}
+            {r.nameSub && !r.subMode && (
+              <p className="mt-1 rounded-xl bg-amber-50 p-2 text-sm font-black text-amber-800">{L(
+                `Only "${r.nameSub.matchedName}" questions will come — the other part of "${r.nameSub.chapterName}" will not be mixed in. For the whole chapter, write the full chapter name "${r.nameSub.chapterName}" in Teaching.`,
+                `Sirf "${r.nameSub.matchedName}" ke sawal aayenge — "${r.nameSub.chapterName}" ka dusra hissa nahi ghusega. Poora chapter chahiye to Teaching me poora chapter naam "${r.nameSub.chapterName}" likho.`)}</p>)}
+            {!(r.match || hasPhotoChapter(r.topic.name)) && (<>{cls < 101
                 ? <p className="mt-1 text-sm font-bold text-red-700">{L(
                     `This chapter was not found in ${clsLabel} — DPP will not be made from another chapter. Check the name in Teaching (write it like the book), or send this chapter's photo/PDF in Teaching first.`,
                     `Ye chapter ${clsLabel} me nahi mila — dusre chapter se DPP nahi banega. Teaching me naam dekho (kitab jaisa likho), ya pehle Teaching me is chapter ki photo/PDF bhejo.`)}</p>
                 : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
                     "Questions for this chapter are not in the bank yet — AI will make new questions from the PDF pattern. DPP will be made.",
-                    "Is chapter ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}
+                    "Is chapter ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}</>)}
             <div className="mt-3 border-t pt-3">
                 <p className="font-bold text-brand">{L(
                   `Inside "${r.topic.name}" — level percentage (your command)`,
@@ -658,9 +701,24 @@ export function GetPercentageSection(props: {
 
             {r.mix ? (
             <div className="mt-3 border-t pt-3">
-              <p className="rounded-xl bg-green-50 p-3 font-bold text-green-800">{L(
+              <p className="rounded-xl bg-green-50 p-3 font-bold text-green-800">{r.nameSub ? L(
+                `Mix is ON — questions will come only from "${r.nameSub.matchedName}" (the chapter name you wrote), mixed by level. The other part of "${r.nameSub.chapterName}" will not come.`,
+                `Mix ON hai — sawal sirf "${r.nameSub.matchedName}" se aayenge (jo naam tumne likha hai), level mix hokar. "${r.nameSub.chapterName}" ka dusra hissa nahi aayega.`)
+              : L(
                 "Mix is ON — no sub-topic percentage to fill. Just fill chapter % and level % above; questions will come mixed from all sub-topics of this chapter by themselves.",
                 "Mix ON hai — sub-topic percentage bharna hi nahi hai. Sirf upar chapter % aur level % bharo; sawal is chapter ke saare sub-topic se khud mix hokar aayenge.")}</p>
+              {(() => {
+                const emptySubs = r.match
+                  ? r.match.chapter.topics.filter((t) =>
+                      !subTopicHasQuestions(r.match!.chapter, t.id)
+                      && !hasPhotoSub(r.topic.name, t.nameEn))
+                  : [];
+                return emptySubs.length ? (
+                  <p className="mt-2 rounded-xl bg-amber-50 p-3 font-black text-amber-800">{L(
+                    `Note: ready questions are not in the bank yet for ${emptySubs.map((t) => `"${t.nameEn}"`).join(", ")} — those sub-topics will not silently disappear; AI will make their questions from the PDF pattern, or send that sub-topic's photo/PDF in Teaching.`,
+                    `Dhyaan do: ${emptySubs.map((t) => `"${t.nameEn}"`).join(", ")} ke taiyaar sawal abhi bank me nahi hain — ye sub-topic chup-chaap gayab nahi honge; AI PDF pattern se inke sawal bana lega, ya Teaching me us sub-topic ki photo/PDF bhej do.`)}</p>
+                ) : null;
+              })()}
             </div>
             ) : (
             <div className="mt-3 border-t pt-3">
@@ -701,9 +759,9 @@ export function GetPercentageSection(props: {
                                 {x.match?.hasQuestions ? <>{L("Questions from", "Sawal isse banenge")}: {x.match.matchedName}</>
                                   : L("Photo questions are in the bank for this sub-topic", "Is sub-topic ke photo wale sawal bank me hain")}
                                 {subCounts[j] > 0 && <> · ≈ {subCounts[j]} {L("questions", "sawal")}</>}</p>
-                            : <p className="mt-1 text-sm font-semibold text-slate-600">{L(
-                                  "Questions for this sub-topic are not in the bank yet — AI will make new questions from the PDF pattern. DPP will be made.",
-                                  "Is sub-topic ke sawal abhi bank me nahi hain — AI PDF pattern se naye sawal bana lega. DPP ban jayega.")}</p>}
+                            : <p className="mt-1 rounded-xl bg-amber-50 p-2 text-sm font-black text-amber-800">{L(
+                                  `Ready questions for "${x.sub.name}" are not in the bank yet — AI will make new questions for this sub-topic from the PDF pattern. The paper will still be made; this sub-topic will not silently disappear.`,
+                                  `"${x.sub.name}" ke taiyaar sawal abhi bank me nahi hain — AI PDF pattern se isi sub-topic ke naye sawal bana lega. Paper phir bhi banega; ye sub-topic chup-chaap gayab nahi hoga.`)}</p>}
                           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                             {LEVEL_KEYS.map((k, m) => (
                               <label key={k} className="rounded-xl bg-slate-50 p-2 text-center font-bold shadow-sm">
@@ -752,20 +810,26 @@ export function GetPercentageSection(props: {
         <p className="text-lg font-black text-brand">
           {L("4. How many questions?", "4. Kitne sawal?")} <span className="text-2xl">{safeCount || "—"}</span></p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          {[20, 25, 30, 32, 40, 50, 100].map((n) => (
-            <button key={n} type="button" onClick={() => { setError(""); props.onCountChange(n); }} aria-pressed={safeCount === n}
+          {[20, 25, 30, 32, 40, 50, 100].filter((n) => n <= maxCount).map((n) => (
+            <button key={n} type="button" onClick={() => { setError(""); setCountNote(""); props.onCountChange(n); }} aria-pressed={safeCount === n}
               className={safeCount === n ? "btn-primary min-h-[48px] px-4 text-lg font-black" : "btn-ghost min-h-[48px] px-4 text-lg font-black"}>{n}</button>
           ))}
           <label className="flex items-center gap-2 font-bold">{L("Own number:", "Apna number:")}
-            <input type="number" onWheel={(e) => e.currentTarget.blur()} min={5} max={100} value={props.count || ""}
+            <input type="number" onWheel={(e) => e.currentTarget.blur()} min={5} max={maxCount} value={props.count || ""}
               aria-label={L("Own question count", "Apna sawal number")}
               className="input w-24 text-lg font-black"
               onChange={(e) => { setError("");
-                props.onCountChange(Math.min(100, Math.max(0, Number(e.target.value) || 0))); }}
+                props.onCountChange(Math.min(maxCount, Math.max(0, Number(e.target.value) || 0))); }}
               onBlur={(e) => { const v = Math.round(Number(e.target.value));
-                props.onCountChange(v > 0 ? Math.min(100, Math.max(5, v)) : 0); }} />
+                props.onCountChange(v > 0 ? Math.min(maxCount, Math.max(5, v)) : 0); }} />
           </label>
         </div>
+
+        <p className="mt-1 text-sm font-semibold text-slate-600">{props.paperType === "test"
+          ? L("Test Paper: up to 100 questions.", "Test Paper: 100 sawal tak.")
+          : L("DPP: up to 50 questions. For 100 questions choose Test Paper above.",
+              "DPP: 50 sawal tak. 100 sawal chahiye to upar Test Paper chuno.")}</p>
+        {countNote && <p className="mt-1 font-black text-amber-700">{countNote}</p>}
 
         <div className="mt-4 border-t pt-3">
           <p className="text-lg font-black text-brand">{L(

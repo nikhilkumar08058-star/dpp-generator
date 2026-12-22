@@ -8,10 +8,10 @@ import { fingerprint, hasNearDuplicate, patternKey, semanticSimilarity, structur
 import { DIRECTIONS, type Direction } from "./direction";
 import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
-import { isSubjectiveOnlyQuestion, mcqOptionsProblem } from "./mcqOptions";
+import { englishOptionText, isSubjectiveOnlyQuestion, mcqOptionsProblem } from "./mcqOptions";
 import { cleanDecimalNumbers } from "./mathText";
 import { applyFigureRule, sanitizeFigure, type FigureSpec } from "./figure";
-import { figureAnswerLabel, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
+import { englishMissingPartProblem, figureAnswerLabel, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { refillFailPatch, refillSuccessPatch } from "./refillRetry";
 export { refillBackoffMs, refillDue, REFILL_BACKOFF_HOURS } from "./refillRetry";
 
@@ -42,6 +42,7 @@ export interface AiDraft {
   options?: string[];
   optionsEn?: string[]; // English paper ke vikalp (AI de to)
   answer: string;
+  answerEn?: string; // English Answer Key ke liye pakka jawab
   solutionHi: string;
   subTopic?: string; // poora chapter PDF: AI ne pehchana sub-topic
   figure?: FigureSpec; // figure based sawal: asli figure paper par
@@ -107,6 +108,15 @@ export const stripLevelTag = (t: string) => t
   .replace(LEVEL_TAG, "").replace(LEVEL_LABEL, "")
   .replace(LEVEL_TAG_ANYWHERE, " ").replace(/[ \t]+/g, " ").trim();
 
+/** AI ka diya English jawab saaf ho to wahi, warna yahin anuvaad —
+ *  English Answer Key me Hindi jawab kabhi nahi (Batch A, point 4). */
+function answerEnOf(d: Record<string, unknown>, answer: string): string | undefined {
+  const raw = typeof d.answerEn === "string"
+    ? cleanDecimalNumbers(d.answerEn.trim().slice(0, 300)) : "";
+  if (raw && !/[\u0900-\u097f]/.test(raw)) return raw;
+  return englishOptionText(answer) ?? undefined;
+}
+
 export function cleanDraft(raw: unknown, classNo?: number): AiDraft | null {
   if (!raw || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
@@ -126,6 +136,7 @@ export function cleanDraft(raw: unknown, classNo?: number): AiDraft | null {
   // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit
   // (na-mumkin tribhuj jaisi shart), do-hissa sawal me ek hisse ka
   // jawab — AI draft bank me kabhi nahi jayega.
+  if (englishMissingPartProblem(textHi, textEn)) return null;
   if (questionQualityProblem({ textHi, textEn, answer, solutionHi,
     classNo: Number.isInteger(classNo) && (classNo as number) >= 3
       && (classNo as number) <= 12 ? classNo : undefined,
@@ -197,14 +208,15 @@ export function cleanDraft(raw: unknown, classNo?: number): AiDraft | null {
       if (idx < 0 || letter.length !== 1) return null;
       if (mcqOptionsProblem(options, options[idx])) return null;
       return { level, type: effType, angle: s(d.angle, 40), textHi, textEn,
-        options, optionsEn, answer: options[idx], solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: stripFigureAnswer({ textHi, answer: options[idx], figure: sanitizeFigure(d.figure) }).figure };
+        options, optionsEn, answer: options[idx],
+        answerEn: answerEnOf(d, options[idx]), solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: stripFigureAnswer({ textHi, answer: options[idx], figure: sanitizeFigure(d.figure) }).figure };
     }
   }
   // Na-mumkin vikalp wala AI sawal bank me nahi (sawal 37 wali galti).
   // Gol karne ke baad dohraaya vikalp bhi yahi rukega.
   if (effType === "mcq" && mcqOptionsProblem(options, answer)) return null;
   return { level, type: effType, angle: s(d.angle, 40), textHi, textEn,
-    options, optionsEn, answer, solutionHi, subTopic: s(d.subTopic, 200) || undefined,
+    options, optionsEn, answer, answerEn: answerEnOf(d, answer), solutionHi, subTopic: s(d.subTopic, 200) || undefined,
     figure: stripFigureAnswer({ textHi, answer, figure: sanitizeFigure(d.figure) }).figure };
 }
 
@@ -257,7 +269,10 @@ export function draftToQuestion(d: AiDraft, meta: HybridMeta, n: number): Questi
     type: d.type, difficulty: HYBRID_DIFFICULTY[d.level],
     direction: draftDirection(d),
     textHi: d.textHi, textEn: d.textEn, options: d.options, optionsEn: d.optionsEn,
-    answer: d.answer, solutionHi: d.solutionHi,
+    answer: d.answer,
+    answerEn: (d.answerEn && !/[\u0900-\u097f]/.test(d.answerEn)
+      ? d.answerEn : englishOptionText(d.answer)) ?? undefined,
+    solutionHi: d.solutionHi,
     status: "approved", source: "gemini",
     fingerprint: fingerprint(d.textHi),
     structuralKey: structuralKey(d.textHi, meta.topicId),

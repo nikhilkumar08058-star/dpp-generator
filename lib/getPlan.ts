@@ -1,4 +1,4 @@
-import { RD10_CHAPTERS, chaptersForClass } from "./syllabus";
+import { RD10_CHAPTERS, RD10_SUB_TEMPLATE_TOPICS, chaptersForClass } from "./syllabus";
 import type { Chapter } from "./types";
 import { baseClassOfCustomName } from "./customClasses";
 
@@ -190,14 +190,24 @@ const SUB_ALIASES: Record<string, string> = {
   "hcf and lcm of positive integer": "HCF and LCM",
 };
 
+/** Is sub-topic ke apne taiyaar template sawal hain kya?
+ *  Class 3-9: har sub-topic ke apne skill template hain.
+ *  Class 10 RD: topicMap wala purana template YA sub-topic ke
+ *  apne template (class10SubTemplates) — dono me se ek ho to
+ *  sub-topic akela chalega. Pehle sirf topicMap dekha jata tha,
+ *  isliye 11 sub-topic khaali dikhte the (Batch A, point 3). */
+export function subTopicHasQuestions(chapter: Chapter, topicId: string): boolean {
+  if (!chapter.templateChapterId) return true;
+  return Object.values(chapter.topicMap ?? {}).includes(topicId)
+    || RD10_SUB_TEMPLATE_TOPICS.has(topicId);
+}
+
 export function matchTeachingSubTopic(chapter: Chapter, name: string): SubTopicMatch | null {
   const alias = SUB_ALIASES[norm(name)];
   if (alias) {
     const topic = chapter.topics.find((t) => norm(t.nameEn) === norm(alias));
     if (topic) {
-      const hasQuestions = chapter.templateChapterId
-        ? Object.values(chapter.topicMap ?? {}).includes(topic.id)
-        : true;
+      const hasQuestions = subTopicHasQuestions(chapter, topic.id);
       return { topicId: topic.id, matchedName: topic.nameEn, hasQuestions };
     }
   }
@@ -212,9 +222,7 @@ export function matchTeachingSubTopic(chapter: Chapter, name: string): SubTopicM
   // Sub-topic me sakht milan: exact ya poora chhota naam andar ho (85+).
   // Do sub-topic barabar milein to andaza nahi — match nahi mana jayega.
   if (!best || best.s < 85 || tie) return null;
-  const hasQuestions = chapter.templateChapterId
-    ? Object.values(chapter.topicMap ?? {}).includes(best.topicId)
-    : true; // Class 3-9: har sub-topic ke apne skill template hain
+  const hasQuestions = subTopicHasQuestions(chapter, best.topicId);
   return { topicId: best.topicId, matchedName: best.matchedName, hasQuestions };
 }
 
@@ -225,6 +233,43 @@ export interface SubTopicChapterMatch {
    *  poora chapter chalega to chapter-fallback nishan. */
   topicId: string;
   matchedName: string;
+}
+
+export interface ChapterNameSubMatch {
+  chapter: Chapter;
+  topicId: string;
+  matchedName: string; // sub-topic ka naam
+  chapterName: string;
+}
+
+/** Chapter ke naam par akela sub-topic likha ho to bandish pakki
+ *  (error list Batch A, point 1): MJ 05 me teacher ne chapter
+ *  "Patterns" akela likha, par poora "Symmetry and Patterns"
+ *  chapter chal gaya aur Symmetry ke sawal ghus gaye — ulta bhi.
+ *  Niyam sab classes me: likha naam kisi chapter ka poora naam na
+ *  ho, par us chapter ke kisi sub-topic ka pakka naam ho, to
+ *  sawal sirf usi sub-topic ke aayenge. Poora chapter chahiye to
+ *  teacher poora chapter naam likhega ("Symmetry and Patterns").
+ *  Sub-topic baantne wala rasta pehle se sahi tha, ye chapter-
+ *  naam-akela wala rasta hai. */
+export function matchChapterNameAsSubTopic(
+  cls: number, name: string, className?: string, baseClass?: number,
+): ChapterNameSubMatch | null {
+  const match = matchTeachingTopic(cls, name, className, baseClass);
+  if (!match) return null;
+  const chapter = match.chapter;
+  // Poora chapter naam likha hai to poora chapter hi chalega.
+  if (norm(name) === norm(chapter.nameEn) || norm(name) === norm(chapter.nameHi))
+    return null;
+  if (chapter.topics.length < 2) return null;
+  const sub = matchTeachingSubTopic(chapter, name);
+  if (!sub) return null;
+  // Sirf pakka naam-milan: "Patterns"/"Pattern" = Patterns sub-topic.
+  // Aadha milan ("Polygon" -> "Curves and Polygons") par bandish
+  // nahi lagegi, warna poora chapter chahne wala teacher atkega.
+  if (norm(name) !== norm(sub.matchedName)) return null;
+  return { chapter, topicId: sub.topicId,
+    matchedName: sub.matchedName, chapterName: chapter.nameEn };
 }
 
 /** Sub-topic ka naam khud ek chapter ho to wahi chapter chalao.

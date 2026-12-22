@@ -150,6 +150,22 @@ export const RD10_CHAPTERS: Chapter[] = [
   rd(15, "Probability", "ch15", ["Theoretical Probability", "Cards, Dice and Coins", "Word Problems"],
     { "ch15-theoretical": "Theoretical Probability" }),
 ];
+// RD Sharma Class 10 ke woh sub-topic jinke apne template sawal
+// lib/class10SubTemplates.ts me hain (topicId seedha RD sub-topic
+// id). Ye halki list yahan hai taaki phone wala page (Get) bina
+// poora template bank uthaye jaan sake ki sub-topic akela chalega
+// ya nahi — pehle hasQuestions sirf topicMap dekhta tha, isliye
+// Factorisation/Centroid jaise 11 sub-topic khaali dikhte the,
+// akela 0 sawal aur Mix me chup-chaap gayab (error list Batch A,
+// point 3). Test is list ko asal template se milakar jaanchta hai.
+export const RD10_SUB_TEMPLATE_TOPICS: ReadonlySet<string> = new Set([
+  "rd10-01-t1", "rd10-01-t5", "rd10-02-t3", "rd10-02-t4",
+  "rd10-03-t4", "rd10-04-t2", "rd10-06-t3", "rd10-06-t4",
+  "rd10-07-t4", "rd10-07-t5", "rd10-08-t2", "rd10-09-t3",
+  "rd10-10-t2", "rd10-10-t3", "rd10-11-t1", "rd10-11-t2",
+  "rd10-12-t2", "rd10-13-t3", "rd10-14-t4", "rd10-15-t2",
+  "rd10-15-t3",
+]);
 export const DPP_CHAPTERS: Chapter[] = CHAPTERS.filter((c) => c.topics.some((t) => t.commonCore));
 export const ALL_CHAPTERS: Chapter[] = [...CLASS_CHAPTERS, ...RD10_CHAPTERS, ...CHAPTERS.map((c) => ({ ...c, classNo: 10 }))];
 export const chapterById = (id: string) => ALL_CHAPTERS.find((c) => c.id === id);
