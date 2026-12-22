@@ -6,8 +6,10 @@
 export function geminiModels(): string[] {
   return [...new Set([
     process.env.GEMINI_MODEL?.trim(),
-    "gemini-3.5-flash-lite",
+    // 22 Dec live jaanch: 3.5-flash-lite ka free quota khatam (429),
+    // 3.1-flash-lite chal raha hai — isliye ye pehle.
     "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-3.6-flash",
     "gemini-4-hydrogen",

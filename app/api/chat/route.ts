@@ -228,7 +228,7 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
       return {
         reply: replyText.slice(0, 2000),
         summaryReady: Boolean(parsed.summaryReady && parsed.summary) && !binaSamjhaye,
-        summary: !binaSamjhaye && typeof parsed.summary === "string"
+        summary: !binaSamjhaye && typeof parsed.summary === "string" && parsed.summary.trim()
           ? (scrubNames(parsed.summary).startsWith("[User ne haan bola")
               ? scrubNames(parsed.summary)
               : `[User ne haan bola, owner approval baaki] ${scrubNames(parsed.summary)}`).slice(0, 1000)
