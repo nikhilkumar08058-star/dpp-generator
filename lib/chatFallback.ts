@@ -171,7 +171,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
 
   if (isGreetingOnly(last) && userMsgs.length === 1 && !userMsgs[0].hasImage && !userMsgs[0].image && !userMsgs[0].images?.length) {
     return { ...base, reply: hi
-      ? "Namaste boss! Main Talk Me hoon — tumhari problem samjhega. Khul ke batao — DPP banane me kahan atke, kya kami lagi, ya kya change chahiye? Jaise mujhse WhatsApp par baat karte ho, waise hi bolo."
+      ? "Namaste boss! Main Talk Me hoon — tumhari problem samjhega. Aaram se, khul ke batao, koi jaldi nahi hai — DPP banane me kahan atke, kya kami lagi, ya kya change chahiye? Jaise dost se WhatsApp par baat karte ho, waise hi bolo, main poori baat sununga."
       : "Hello! I am Talk Me — I will understand your problem. Talk freely — where did you get stuck making a DPP, what shortcoming did you feel, or what change do you want?" };
   }
 
@@ -201,7 +201,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
     const followUp = type === "liked"
       ? (hi ? "Sun kar achha laga! Ek baat aur batao — sabse zyada kya kaam aaya, aur koi ek cheez jo aur behtar ho sakti hai?"
             : "Glad to hear it! Tell me one more thing — what helped you most, and one thing that could still be better?")
-      : (hi ? `Samajh raha hoon. Thoda aur khul ke batao taaki main sahi pakad sakun — ye kis chapter/level par hua${chapter ? ` (abhi tum ${chapter}${level ? `, ${level}` : ""} par ho, wahi hai kya)` : ""}, aur exactly kya hua ya kya hona chahiye tha?`
+      : (hi ? `Samajh raha hoon boss, aaram se batao, koi jaldi nahi. Matlab dikkat ye hai na — ${last.trim().slice(0,120)}? Thoda aur khul ke batao taaki main sahi pakad sakun — ye kis chapter/level par hua${chapter ? ` (abhi tum ${chapter}${level ? `, ${level}` : ""} par ho, wahi hai kya)` : ""}, aur exactly kya hua ya kya hona chahiye tha? Main sun raha hoon.`
             : `I am getting it. Tell me a little more so I catch it exactly — which chapter/level was it${chapter ? ` (you are on ${chapter}${level ? `, ${level}` : ""} — is that the one)` : ""}, and what exactly happened or what should have happened?`);
     return { ...base, reply: [tip, followUp].filter(Boolean).join("\n\n") };
   }
@@ -217,7 +217,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   if (!explainedBefore || userNahiSamjha(last) || !userSamajhGaya(last)) {
     const tip = tipFor(allUserText, hi);
     const explain = hi
-      ? `Boss, pehle main aapko sab cheez achhe se samjha deta hoon. Aapki problem ye hai: ${problemText}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga. Kuch galat samjha hoon to woh bhi bata do.`
+      ? `Boss, aapki poori baat sun li, dhanyavaad. Pehle main aapko sab cheez aaram se, achhe se samjha deta hoon, phir aap faisla karna. Aapki problem ye hai: ${problemText}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga. Kuch galat samjha hoon to woh bhi bata do.`
       : `Boss, first let me explain everything clearly. Your problem is: ${problemText}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. To fix this, this change will have to be made on the website: the thing going wrong will be corrected so you get what you want. I cannot change the website myself; the team will make this change, and the fix will happen only after the team's approval. So these changes will have to be made — I am sending this for fixing, shall I send it? Only a short summary will go, not our full chat. If you have understood, say "yes, make the change", only then will I send it. If I understood anything wrong, tell me.`;
     return { ...base, reply: [tip, explain].filter(Boolean).join("\n\n") };
   }

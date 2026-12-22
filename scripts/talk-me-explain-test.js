@@ -56,4 +56,14 @@ assert(route.includes('bina samjhaye kabhi mat bhejo'), 'prompt me sakhti hai');
 assert(route.includes('binaSamjhaye'), 'server guard hai');
 assert(route.includes('PRIVACY'), 'privacy niyam waisa hi');
 
+// 6. Comfort tendency: prompt me dost-jaisa andaz, fallback garam
+assert(route.includes('COMFORT AUR SAMAJHNE KI TENDENCY'), 'prompt me comfort tendency hai');
+assert(route.includes('ek baar me ek hi sawal'), 'ek sawal wala niyam');
+assert(route.includes('matlab ye hua na'), 'wapas bol kar pakka karna');
+r = fallbackChat([u('namaste boss')], ctx);
+assert(r.reply.includes('koi jaldi nahi'), 'greeting me comfort hai');
+r = fallbackChat([u('DPP download atak raha hai')], ctx);
+assert(r.reply.includes('sun raha hoon'), 'follow-up me sunne ki baat hai');
+assert.strictEqual(r.summaryReady, false, 'comfort me bhi bina samjhaye summary nahi');
+
 console.log('talk-me-explain-test: sab pass');
