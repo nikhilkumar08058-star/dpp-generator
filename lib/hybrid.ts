@@ -10,7 +10,7 @@ import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
 import { isSubjectiveOnlyQuestion, mcqOptionsProblem } from "./mcqOptions";
 import { cleanDecimalNumbers } from "./mathText";
-import { sanitizeFigure, type FigureSpec } from "./figure";
+import { applyFigureRule, sanitizeFigure, type FigureSpec } from "./figure";
 import { figureAnswerLabel, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { refillFailPatch, refillSuccessPatch } from "./refillRetry";
 export { refillBackoffMs, refillDue, REFILL_BACKOFF_HOURS } from "./refillRetry";
@@ -60,10 +60,13 @@ export const MJ05_FIGURE_KINDS = new Set([
   "protractor", "angle", "semicircle", "clock", "ruler",
   "set-square", "compass", "fraction-bar", "grid",
 ]);
-export function gateMj05Figures<T extends { figure?: FigureSpec }>(
-  drafts: T[], _className?: string): T[] {
+export function gateMj05Figures<T extends {
+  textHi: string; textEn?: string; figure?: FigureSpec;
+}>(drafts: T[], _className?: string, sourceFigure = false): T[] {
   // Sab classes me source figure chalega — koi class gate nahi.
-  return drafts;
+  // Teacher ke photo/PDF wali figure hamesha rahegi; AI ki apni
+  // lagayi bina-zaroorat figure hat jayegi (Manish 22 Dec).
+  return drafts.map((d) => applyFigureRule(d, sourceFigure));
 }
 
 // Sab classes ki khaas shartein (Manish 22 Dec latest): book ki
@@ -72,7 +75,7 @@ export function gateMj05Figures<T extends { figure?: FigureSpec }>(
 export const MJ05_AI_RULE = `Sab classes wali khaas shartein (pakki):
 (क) Book ki language: DPP ke sawal ki language अध्यापक ki di hui book/photo/PDF ke hisaab se rakho — book me jis tarah ki bhasha, shabd aur sawal poochhne ka dhang hai, DPP me waisa hi rakho. Apni taraf se alag bhasha/dhang mat lao.
 (ख) Usi class ka level: bachcha jis class ka hai, sawal ka level usi class ke hisaab se rakho — Basic, Moderate, Advance aur Olympiad sab usi class ke hisaab se hon, jaise us class ka Advance/Olympiad hota hai. Upar ki class ka topic, bhasha ya kathinai bilkul nahi. Level dheere-dheere increase karne wala koi naya system nahi hai — level waisa hi rahega jaisa purani classes me hai.
-(ग) Figure zabardasti nahi: figure sirf wahan banao jahan sawal ya source photo/PDF maangta hai, jaise geometry ke sawal me. Time and Work, paisa, sankhya jaise sawalo me figure zabardasti bilkul mat lagao — aise sawal bina figure ke, saaf text me banein. Source me jis type ki figure hai, DPP me usi type ki aakriti naap ke saath bane (niyam 18).`;
+(ग) Figure zabardasti nahi: figure sirf wahan banao jahan sawal figure ke bina bane hi na — kon naapna, aakriti me chhupa hissa, graph/chart padhna — ya source photo/PDF me figure hai. Jahan saara data sawal ke text me hai wahan figure bilkul mat lagao, geometry me bhi nahi. Time and Work, paisa, sankhya jaise sawalo me figure zabardasti bilkul mat lagao — aise sawal bina figure ke, saaf text me banein. Source me jis type ki figure hai, DPP me usi type ki aakriti naap ke saath bane (niyam 18).`;
 
 // Refill (bank bharna) me source photo saath nahi hota — sab
 // classes me purane bank sawal ke saath uske figure ka type bhi
@@ -86,7 +89,7 @@ export function referenceTextsForRefill(
     ? `${q.textHi} [Figure type: ${q.figure.kind}`
       + `${q.figure.labels?.length ? `, naap/naam: ${q.figure.labels.join(", ")}` : ""}`
       + `${q.figure.values?.length ? `, values: ${q.figure.values.join(", ")}` : ""}`
-      + ` — refill me bhi isi type ki aakriti naap ke saath banao]`
+      + ` — refill me figure chahiye to isi type ki aakriti naap ke saath banao, bina-zaroorat figure mat lagao]`
     : q.textHi);
 }
 

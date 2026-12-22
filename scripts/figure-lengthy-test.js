@@ -69,8 +69,8 @@ function checkDpp(chapterIds, count, mcq, label, seed) {
 // Class 10 geometry chapters
 for (const [ch, label] of [['rd10-08', 'Class10 Circles'], ['rd10-07', 'Class10 Triangles'],
     ['rd10-13', 'Class10 Surface/Volume'], ['rd10-12', 'Class10 Areas Circles']]) {
-  const { figs, lens } = checkDpp([ch], 40, 20, label, 42);
-  assert(figs >= 3, `${label} figure sawal aayein (${figs})`);
+  const { qs, figs, lens } = checkDpp([ch], 40, 20, label, 42);
+  assert(qs.every((q) => !q.figure || F.figureNeeded(q)), `${label} bina-zaroorat figure 0 (${figs})`);
   assert(lens >= 4, `${label} lengthy sawal aayein (${lens})`);
 }
 // Class 10 non-geometry: lengthy aaye
@@ -83,8 +83,8 @@ const S = require(path.join(__dirname, '..', 'lib', 'syllabus.ts'));
 const c9 = S.ALL_CHAPTERS.filter((c) => c.classNo === 9);
 console.log('Class9 chapters:', c9.map((c) => `${c.id}:${c.nameEn}`).join(' | '));
 for (const c of c9.filter((c) => /surface|volume/i.test(c.nameEn)).slice(0, 4)) {
-  const { figs, lens } = checkDpp([c.id], 40, 20, `Class9 ${c.nameEn}`, 99);
-  assert(figs >= 2, `Class9 ${c.nameEn} figure aayein (${figs})`);
+  const { qs, figs, lens } = checkDpp([c.id], 40, 20, `Class9 ${c.nameEn}`, 99);
+  assert(qs.every((q) => !q.figure || F.figureNeeded(q)), `Class9 ${c.nameEn} bina-zaroorat figure 0 (${figs})`);
   assert(lens >= 3, `Class9 ${c.nameEn} lengthy aayein (${lens})`);
 }
 console.log('figure-lengthy-test PASS');

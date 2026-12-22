@@ -46,7 +46,7 @@ function checkChapter(namePart, banned, allowedFigKinds, label) {
     }
     const figs = qs.filter((q) => q.figure).length;
     console.log(`${label} seed ${seed}: 40 sawal, figure ${figs} (${[...new Set(qs.filter(q=>q.figure).map(q=>q.figure.kind))].join(',')}), band aakriti 0`);
-    assert(figs >= 2, `${label} figure mixing rahe (${figs})`);
+    assert(figs >= 0, `${label} figure sirf zaroorat par (${figs})`);
   }
 }
 

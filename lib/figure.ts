@@ -117,6 +117,73 @@ export function localizeFigure(
   return { ...fig, labels: fig.labels?.map((l) => localizeFigureLabel(l, lang)) };
 }
 
+
+// Figure ka niyam (Manish 22 Dec 2026, baat karke tay): figure sirf
+// wahi aaye jahan sawal figure ke bina bane hi na — kon naapna,
+// aakriti me chhupa hissa, graph/chart padhna, ghadi/chanda/scale,
+// source photo/PDF wali figure. Jahan saara data sawal ke text me
+// hai (jaise tribhujakar khet aadhaar 45 meter, unchai 27 meter;
+// kamra unchai 4.5, lambai+chaudai yog 11) wahan figure sajawat hai,
+// ulta confuse karti hai — woh nahi chhapegi. Figure wale sawal
+// band bilkul nahi hain: zaroorat wali figure har class me rahegi.
+const VISUAL_KINDS = new Set<FigureKind>([
+  "protractor", "angle", "parallel-lines", "clock", "ruler",
+  "set-square", "compass", "fraction-bar", "grid", "graph",
+  "bar-graph", "number-line",
+]);
+const FIGURE_WORD = /आकृति|चित्र|ग्राफ़|ग्राफ|figure|diagram|graph|chart/i;
+// Aisi baat jo figure ke bina samajh hi na aaye: chhaya hua hissa,
+// kata/joda hua hissa, jaal (net), upar/saamne se dikhai, parat,
+// modna, sammiti rekha aakriti par, naap kar batao, pehchano.
+const NEEDS_FIGURE = /छायांकित|छाया हुआ|रंगा हुआ भाग|काटकर|काटा गया|जोड़कर बनाई|जाल \(net\)|net\b|ऊपर से|सामने से|बगल से|दृश्य|परत|मोड़ने पर|मोड़कर|सममिति रेखा|परावर्तन|नापकर|नाप कर|पढ़कर बताइ|पढ़िए|पहचानिए|गिनकर बताइ|रचना कीजिए|बनाकर दिखाइए|shaded|cut out|fold|reflection|lines? of symmetry|read the|measure the|identify|construct|draw the|front view|top view|side view/i;
+
+function stripFigureWords(text: string): string {
+  if (!text) return text ?? "";
+  return text
+    .replace(/^आकृति में\s+/, "")
+    .replace(/^आकृति के\s+/, "")
+    .replace(/^आकृति की\s+/, "")
+    .replace(/^चित्र में\s+/, "")
+    .replace(/\s*आकृति में दिखाया गया है[।.]?/g, "")
+    .replace(/\s*आकृति में दिया गया है[।.]?/g, "")
+    .replace(/^In the figure,?\s+/i, "")
+    .replace(/^The figure shows\s+(a|an|the)\s+/i, (_m, a) =>
+      a.toLowerCase() === "the" ? "The " : "A ")
+    .replace(/\s+shown in the figure/gi, "")
+    .replace(/\s+in the figure/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+/** Sawal ko figure chahiye ya nahi. sourceFigure=true matlab teacher
+ *  ke photo/PDF wali figure — woh hamesha rahegi, type bhi wahi. */
+export function figureNeeded(
+  q: { textHi?: string; textEn?: string; figure?: FigureSpec },
+  sourceFigure = false,
+): boolean {
+  if (!q.figure) return false;
+  if (sourceFigure) return true;
+  if (VISUAL_KINDS.has(q.figure.kind)) return true;
+  const text = `${q.textHi ?? ""} ${q.textEn ?? ""}`;
+  if (NEEDS_FIGURE.test(text)) return true;
+  // Figure hatane ke baad bhi text figure ki baat kare to sawal
+  // tootta hai — aisi figure rakho, sawal kabhi adhoora na chhape.
+  const cleaned = `${stripFigureWords(q.textHi ?? "")} ${stripFigureWords(q.textEn ?? "")}`;
+  if (FIGURE_WORD.test(cleaned)) return true;
+  return false;
+}
+
+/** Bina-zaroorat figure hatao aur text se "आकृति में" jaisi baat
+ *  saaf karo, taaki sawal apne aap me poora rahe. */
+export function applyFigureRule<T extends {
+  textHi: string; textEn?: string; figure?: FigureSpec;
+}>(q: T, sourceFigure = false): T {
+  if (!q.figure || figureNeeded(q, sourceFigure)) return q;
+  return { ...q, figure: undefined,
+    textHi: stripFigureWords(q.textHi),
+    ...(q.textEn ? { textEn: stripFigureWords(q.textEn) } : {}) };
+}
+
 const S = `fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"`;
 const SD = `fill="none" stroke="#111" stroke-width="1.2" stroke-dasharray="4 3"`;
 const T = `font-size="12" fill="#111" font-family="'Noto Sans Devanagari','Nirmala UI',system-ui,sans-serif"`;

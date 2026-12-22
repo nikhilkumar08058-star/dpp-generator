@@ -1627,11 +1627,12 @@ export function deepSkillTemplates(
           textHi: `${names[n]} में कितनी सममिति रेखाएँ होती हैं?`,
           textEn: `Lines of symmetry in a regular ${n}-gon?`,
           solutionHi: `नियमित बहुभुज में भुजाओं के बराबर सममिति रेखाएँ होती हैं: ${n}।` }; },
-      (r, d) => { const shape = pick(r, [["आयत", 2], ["वर्ग", 4], ["समबाहु त्रिभुज", 3], ["समद्विबाहु त्रिभुज", 1]]);
+      (r, d) => { const shape = pick(r, [["आयत", 2, "rectangle"], ["वर्ग", 4, "square"], ["समबाहु त्रिभुज", 3, "triangle"], ["समद्विबाहु त्रिभुज", 1, "triangle"]] as const);
         return { topicId, answer: String(shape[1]),
-          textHi: `${shape[0]} में कितनी सममिति रेखाएँ होती हैं?`,
-          textEn: `Lines of symmetry in this shape?`,
-          solutionHi: `${shape[0]} में ${shape[1]} सममिति रेखाएँ होती हैं।` }; },
+          textHi: `आकृति में दिखाए गए ${shape[0]} में कितनी सममिति रेखाएँ होती हैं?`,
+          textEn: `Lines of symmetry in the ${shape[0]} shown in the figure?`,
+          solutionHi: `${shape[0]} में ${shape[1]} सममिति रेखाएँ होती हैं।`,
+          figure: { kind: shape[2], labels: ["A", "B", "C", "D"] } }; },
       (r, d) => { const letter = pick(r, [["A", 1], ["H", 2], ["O", "अनंत"], ["B", 1], ["E", 1]]);
         return { topicId, answer: String(letter[1]),
           textHi: `अंग्रेज़ी अक्षर ${letter[0]} में कितनी सममिति रेखाएँ होती हैं?`,

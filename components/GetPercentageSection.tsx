@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/lib/i18n";
-import { LEVEL_KEYS, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
+import { LEVEL_KEYS, allocate, matchSubTopicAsChapter, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
 import { normName } from "@/lib/hybrid";
 import { safeSetItem } from "@/lib/store";
 
@@ -18,6 +18,9 @@ interface Entry { pct: number | null; basic: number | null; moderate: number | n
 interface TopicEntry extends Entry { subs?: Record<string, Entry>; mix?: boolean }
 export interface PercentageSubSegment {
   subName: string; status: string; topicId: string; matchedName: string;
+  // Sub-topic khud ek chapter ho (Basic geometry ke andar Symmetry)
+  // to sawal usi chapter se banege — chapterId yahan rahega.
+  chapterId?: string;
   pct: number; count: number;
   levels: { key: LevelKey; pct: number; count: number }[];
 }
@@ -187,7 +190,10 @@ export function GetPercentageSection(props: {
       const levelPct = Object.fromEntries(LEVEL_KEYS.map((k) => [k, se[k] ?? 0])) as Record<LevelKey, number>;
       return { sub: s, entry: se, pct: se.pct ?? 0, levelPct,
         levelTotal: LEVEL_KEYS.reduce((a, k) => a + levelPct[k], 0),
-        match: match ? matchTeachingSubTopic(match.chapter, s.name) : null };
+        match: match ? matchTeachingSubTopic(match.chapter, s.name) : null,
+        chapterMatch: match && !matchTeachingSubTopic(match.chapter, s.name)
+          ? matchSubTopicAsChapter(cls, match.chapter, s.name, props.className, props.baseClass)
+          : null };
     });
     return { topic: t, entry, pct: entry.pct ?? 0,
       levelPct: Object.fromEntries(LEVEL_KEYS.map((k) => [k, entry[k] ?? 0])) as Record<LevelKey, number>,
@@ -344,8 +350,12 @@ export function GetPercentageSection(props: {
             // sub-topic ke bank sawal + AI ke naye sawal se bharega,
             // na bane to saaf galti, DPP nahi.
             topicId: s.match?.hasQuestions ? s.match.topicId
+              : s.chapterMatch ? s.chapterMatch.topicId
               : `photo-sub:${normName(s.sub.name)}`,
-            matchedName: s.match?.matchedName ?? s.sub.name,
+            ...(s.chapterMatch && !s.match?.hasQuestions
+              ? { chapterId: s.chapterMatch.chapter.id } : {}),
+            matchedName: s.match?.matchedName
+              ?? s.chapterMatch?.matchedName ?? s.sub.name,
             pct: s.pct, count: subCounts[j],
             levels: LEVEL_KEYS.map((k, m) => ({ key: k, pct: usePct[k], count: levelCounts[m] })),
           });

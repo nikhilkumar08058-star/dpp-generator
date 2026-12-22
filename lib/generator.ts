@@ -13,7 +13,7 @@ import { THINKING_EXTRA_H } from "./thinking-extra-h";
 import { THINKING_EXTRA_I } from "./thinking-extra-i";
 import { CLASS_TEMPLATES, CLASS_MIX_TEMPLATES } from "./classes";
 import { CLASS10_MIX } from "./mixTemplates";
-import { isLengthyText, type FigureSpec } from "./figure";
+import { applyFigureRule, isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
 import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, hasUsableEnglishText, englishFixApplies, isSubjectiveOnlyQuestion } from "./mcqOptions";
 import { cleanDecimalNumbers } from "./mathText";
@@ -1951,11 +1951,10 @@ export function generateQuestions(args: {
   // Mixing hisaab (Manish 21 Dec): har DPP me kuch figure based aur
   // kuch lengthy sawal pakke aayein, saare nahi. Bank/AI hisse se
   // pehle aa chuke hon (sameDpp) to utne kam chahiye.
-  const hasFigurePool = usableChapters.some((c) =>
-    pools.get(c.id)!.mix.some((t) => templateHasFigure(t)));
-  const figureTarget = hasFigurePool
-    ? Math.max(0, (count >= 30 ? Math.round(count * 0.2) : count >= 15 ? 3 : count >= 8 ? 2 : 1)
-      - sameDpp.filter((q) => q.figure).length) : 0;
+  // Figure ka quota BAND (Manish 22 Dec): pehle har DPP me 20%
+  // figure pakka rakha tha, isliye jahan figure nahi chahiye wahan
+  // bhi figure aa jata tha. Ab figure sirf zaroorat par aayega
+  // (applyFigureRule), ginti poori karne ke liye kabhi nahi.
   const lengthyTarget = Math.max(0,
     (count >= 30 ? Math.round(count * 0.25) : count >= 15 ? 4 : count >= 8 ? 2 : 1)
     - sameDpp.filter((q) => isLengthyText(q.textHi)).length);
@@ -2040,15 +2039,10 @@ export function generateQuestions(args: {
       // taaki figure/lengthy poore DPP me bikhre rahein, aakhir me
       // ikatthe na hon.
       const slotsLeftNow = count - slotIdx;
-      const needFigure = figureMade < figureTarget;
       const needLengthy = lengthyMade < lengthyTarget;
-      const mixFigure = freshMix.filter((t) => templateHasFigure(t));
       const mixLengthy = freshMix.filter((t) => templateIsLengthy(t));
       let tpl: Template;
-      if (needFigure && mixFigure.length
-        && (slotsLeftNow <= (figureTarget - figureMade) * 2 + 4 || r() < 0.5))
-        tpl = pick(r, mixFigure);
-      else if (needLengthy && mixLengthy.length
+      if (needLengthy && mixLengthy.length
         && (slotsLeftNow <= (lengthyTarget - lengthyMade) * 2 + 4 || r() < 0.5))
         tpl = pick(r, mixLengthy);
       else if (freshThink.length && freshBase.length)
@@ -2072,7 +2066,7 @@ export function generateQuestions(args: {
       // yahi gol karo — sawal, jawab aur hal ek saath saaf hon, taaki
       // MCQ vikalp aur Answer Key ka maan kabhi alag na dikhe
       // (Manish 22 Dec 2026). Bhinn 22/7 waisa hi rahega.
-      draft = stripFigureAnswer({ ...draft,
+      draft = applyFigureRule(stripFigureAnswer({ ...draft,
         textHi: cleanDecimalNumbers(stripFaltu(draft.textHi)),
         textEn: cleanDecimalNumbers(draft.textEn),
         answer: cleanDecimalNumbers(draft.answer),
@@ -2081,7 +2075,7 @@ export function generateQuestions(args: {
           ? { solutionEn: cleanDecimalNumbers(draft.solutionEn) } : {}),
         ...(draft.figure?.labels ? { figure: { ...draft.figure,
           labels: draft.figure.labels.map((l) => cleanDecimalNumbers(l)) } } : {}),
-      });
+      }));
       // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit,
       // do-hissa sawal me ek hisse ka jawab — DPP me kabhi nahi.
       if (questionQualityProblem(draft)) {

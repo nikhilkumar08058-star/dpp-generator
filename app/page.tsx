@@ -12,7 +12,7 @@ import { SessionSection } from "@/components/SessionSection";
 import { GET_PLAN_KEY, TEACHING_KEY, currentSessionBank, isCurrentSessionDpp,
   loadSession, newSessionId, resetStateForNewSession, resetTeachingStatuses,
   saveSession, type SessionInfoLocal } from "@/lib/session";
-import { LEVEL_PRESET, allocate, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
+import { LEVEL_PRESET, allocate, matchSubTopicAsChapter, matchTeachingSubTopic, matchTeachingTopic, type LevelKey } from "@/lib/getPlan";
 import { cleanDraft, draftToQuestion, isMj05Class, isRataOrDuplicate, loadPhotoRecords,
   markRefillFail, markRefillSuccess, normName, referenceTextsForRefill, refillDue,
   removePhotoRecordsForClass, resolveSubTopic, savePhotoRecord,
@@ -1223,10 +1223,18 @@ export default function Home() {
     const match = matchTeachingTopic(cls, chapterName, isCustomClassId(cls) ? classNameOf(cls) : undefined, baseClassOf(cls));
     const subMatch = match && subTopicName
       ? matchTeachingSubTopic(match.chapter, subTopicName) : null;
+    // Sub-topic khud ek chapter ho (Basic geometry ke andar
+    // Symmetry) to photo sawal usi chapter me judein, warna bank
+    // sawal DPP ke hisse se kabhi milte hi nahi the (Manish 22 Dec).
+    const subChapter = match && subTopicName && !subMatch
+      ? matchSubTopicAsChapter(cls, match.chapter, subTopicName,
+          isCustomClassId(cls) ? classNameOf(cls) : undefined, baseClassOf(cls))
+      : null;
     const topic = match?.chapter.topics.find((t) => t.id === subMatch?.topicId);
     return {
-      chapterId: match?.chapter.id ?? `photo-chapter:${normName(chapterName)}`,
-      topicId: subMatch?.topicId
+      chapterId: subChapter?.chapter.id ?? match?.chapter.id
+        ?? `photo-chapter:${normName(chapterName)}`,
+      topicId: subMatch?.topicId ?? subChapter?.topicId
         ?? (subTopicName ? `photo-sub:${normName(subTopicName)}`
           // Chapter-level sawal: kisi sub-topic ke topicId se NA mile,
           // warna poore chapter ke sawal pehle sub-topic me ghus jayenge.
@@ -1778,27 +1786,26 @@ export default function Home() {
           && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
           && q.hybridClassNo === builderClass
           && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
-          && (q.chapterId === seg.chapterId
-            || normName(q.hybridChapterName ?? "") === normName(seg.chapterName))
+          && (q.chapterId === (sub?.chapterId ?? seg.chapterId)
+            || normName(q.hybridChapterName ?? "") === normName(seg.chapterName)
+            || normName(q.hybridSubTopicName ?? "") === normName(sub?.subName ?? ""))
           && (!sub || q.topicId === sub.topicId
             || normName(q.hybridSubTopicName ?? "") === normName(sub.subName))
           // Topic-bandish: jo aakriti ka chapter add nahi, uska bank sawal is
           // chapter ke DPP me kabhi na ghuse (Manish 21 Dec).
           && questionFitsChapter(q.textHi,
             `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
-        // Mixing (Manish 21 Dec): bank se chunte samay figure based
-        // aur lengthy sawal bikhre aayein — pehle figure, phir
-        // lengthy, phir aam, isi kram me ghuma kar lo.
+        // Mixing: bank se chunte samay lengthy sawal bikhre aayein.
+        // Figure ko pehle rakhna band (Manish 22 Dec) — figure sirf
+        // zaroorat par, ginti poori karne ke liye kabhi nahi.
         if (bankPool.length > 1) {
-          const fig = bankPool.filter((q) => q.figure);
-          const len = bankPool.filter((q) => !q.figure && q.textHi.length >= 180);
-          const rest = bankPool.filter((q) => !q.figure && q.textHi.length < 180);
+          const len = bankPool.filter((q) => q.textHi.length >= 180);
+          const rest = bankPool.filter((q) => q.textHi.length < 180);
           const mixedPool: typeof bankPool = [];
           for (let i = 0; mixedPool.length < bankPool.length; i++) {
-            if (fig[i]) mixedPool.push(fig[i]);
             if (len[i]) mixedPool.push(len[i]);
             if (rest[i]) mixedPool.push(rest[i]);
-            if (!fig[i] && !len[i] && !rest[i]) break;
+            if (!len[i] && !rest[i]) break;
           }
           bankPool = mixedPool;
         }
@@ -1835,7 +1842,7 @@ export default function Home() {
           // (Manish 20 Dec 20:37 — 2 minute se zyada atka raha).
           setGenProgress(L(`Part ${i + 1} of ${flat.length} is being made…`,
             `Hissa ${i + 1}/${flat.length} ban raha hai…`));
-          const payload = JSON.stringify({ chapterIds: [seg.chapterId],
+          const payload = JSON.stringify({ chapterIds: [sub?.chapterId ?? seg.chapterId],
             topicIds: sub && !sub.topicId.startsWith("chapter-fallback:")
               ? [sub.topicId] : undefined,
             config: { ...effConfig, count: need, mcqCount: Math.min(need, Math.max(0, needMcq)),
@@ -1986,7 +1993,7 @@ export default function Home() {
             const res = await fetch("/api/generate", { method: "POST",
               signal: ctrl.signal,
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ chapterIds: [seg.chapterId],
+              body: JSON.stringify({ chapterIds: [sub?.chapterId ?? seg.chapterId],
                 topicIds: sub && !sub.topicId.startsWith("chapter-fallback:")
                   ? [sub.topicId] : undefined,
                 config: { ...effConfig, count: missing,

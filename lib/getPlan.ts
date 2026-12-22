@@ -218,6 +218,33 @@ export function matchTeachingSubTopic(chapter: Chapter, name: string): SubTopicM
   return { topicId: best.topicId, matchedName: best.matchedName, hasQuestions };
 }
 
+
+export interface SubTopicChapterMatch {
+  chapter: Chapter;
+  /** Us chapter ka topicId (Class 3-5 me ek hi main topic), ya
+   *  poora chapter chalega to chapter-fallback nishan. */
+  topicId: string;
+  matchedName: string;
+}
+
+/** Sub-topic ka naam khud ek chapter ho to wahi chapter chalao.
+ *  Manish 22 Dec: MJ 05 me "Basic geometry" chapter ke andar
+ *  "Symmetry" sub-topic chuna, par Symmetry us chapter ke syllabus
+ *  sub-topic me hai hi nahi — woh Class 5 ka alag chapter hai.
+ *  Match null hone se template band ho gaye aur ek bhi sawal nahi
+ *  bana. Ab sub-topic naam usi class ke kisi chapter se pakka mile
+ *  to sawal usi chapter se banege (dusri class kabhi nahi). */
+export function matchSubTopicAsChapter(
+  cls: number, chapter: Chapter, subName: string,
+  className?: string, baseClass?: number,
+): SubTopicChapterMatch | null {
+  const m = matchTeachingTopic(cls, subName, className, baseClass);
+  if (!m || m.chapter.id === chapter.id) return null;
+  const topicId = m.chapter.topics.length === 1
+    ? m.chapter.topics[0].id : `chapter-fallback:${m.chapter.id}`;
+  return { chapter: m.chapter, topicId, matchedName: m.matchedName };
+}
+
 /**
  * Percentage -> sawal ginti, largest remainder. Total bilkul utna hi.
  * minOne=true (Get ka chapter/sub-topic/level hisaab): teacher ne jis

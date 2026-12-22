@@ -64,10 +64,14 @@ for (const seed of [1, 7, 42, 99]) {
 }
 // MJ 05 gate: MJ 05 me naya figure rahe, dusri class me hat jaye
 assert(H.isMj05Class('MJ 05') && H.isMj05Class('mj05') && !H.isMj05Class('Class 6'));
-const gated = H.gateMj05Figures([{ figure: { kind: 'protractor', values: [50] } },
-  { figure: { kind: 'circle', labels: ['O', '7 सेमी'] } }], 'Class 6');
+const gated = H.gateMj05Figures([
+  { textHi: 'चाँदे से कोण नापिए।', figure: { kind: 'protractor', values: [50] } },
+  { textHi: 'वृत्त की त्रिज्या 7 सेमी है। क्षेत्रफल निकालिए।', figure: { kind: 'circle', labels: ['O', '7 सेमी'] } }], 'Class 6', true);
 assert(gated[0].figure && gated[1].figure, 'sab classes me source figure raha (Manish 22 Dec)');
-assert(H.gateMj05Figures([{ figure: { kind: 'protractor', values: [50] } }], 'MJ 05')[0].figure,
+const refill = H.gateMj05Figures([
+  { textHi: 'वृत्त की त्रिज्या 7 सेमी है। क्षेत्रफल निकालिए।', figure: { kind: 'circle', labels: ['O', '7 सेमी'] } }], 'Class 6');
+assert(!refill[0].figure, 'bina-zaroorat figure hata (Manish 22 Dec)');
+assert(H.gateMj05Figures([{ textHi: 'चाँदे से कोण नापिए।', figure: { kind: 'protractor', values: [50] } }], 'MJ 05')[0].figure,
   'MJ 05 me chanda raha');
 for (const seed of [1, 7, 42, 99]) {
   const qs = dpp('c6-rd13', seed); // Class 6 Quadrilaterals
