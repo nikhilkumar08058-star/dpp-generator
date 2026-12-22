@@ -70,7 +70,7 @@ async function compressPhoto(file: File): Promise<{ dataUrl: string; blob: Blob 
   }
 }
 
-export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybrid }: {
+export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybrid, onRename }: {
   lang: Lang;
   cls: number;
   className?: string; // teacher ki banayi class ka naam (screen/feedback ke liye)
@@ -87,6 +87,11 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
     pageCount: number; truncated: boolean; firstPagePath: string;
     kind?: "pdf" | "photos" },
     onProgress?: (line: string) => void) => Promise<string>;
+  // Naam sudharna (Batch C, point 17): chapter/sub-topic ka naam
+  // badle to bank sawal, purana record aur numbering bhi saath
+  // badlein — page ye kaam karega, yahan sirf Teaching naam badlega.
+  onRename?: (p: { oldChapter: string; newChapter: string;
+    subOld?: string; subNew?: string }) => void;
 }) {
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
   const clsLabel = className?.trim() || `Class ${cls}`;
@@ -291,6 +296,63 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
     setUndoDelete(null);
     setTopicMsg(L("Back again — nothing was lost.", "Wapas aa gaya — kuch nahi khoya."));
   };
+
+  // Naam sudharna (Batch C, point 17): galti ho to poora chapter
+  // mitana na pade. Naam yahan badlega, bank/record/numbering page
+  // onRename se saath badlega — kuch khoyega nahi.
+  const [renameAsk, setRenameAsk] = useState<
+    { kind: "topic"; topicId: string; draft: string }
+    | { kind: "sub"; topicId: string; subId: string; draft: string } | null>(null);
+  const confirmRename = () => {
+    if (!renameAsk) return;
+    const name = renameAsk.draft.trim().replace(/\s+/g, " ");
+    if (!name) return;
+    const topic = mine.find((t) => t.id === renameAsk.topicId);
+    if (!topic) { setRenameAsk(null); return; }
+    if (renameAsk.kind === "topic") {
+      if (nameKey(name) === nameKey(topic.name)) { setRenameAsk(null); return; }
+      if (mine.some((t) => t.id !== topic.id && nameKey(t.name) === nameKey(name))) {
+        setTopicMsg(L(`"${name}" is already a chapter in this class. Choose another name.`,
+          `"${name}" is class me pehle se ek chapter hai. Dusra naam rakho.`));
+        return;
+      }
+      onRename?.({ oldChapter: topic.name, newChapter: name });
+      patchTopic(topic.id, (t) => ({ ...t, name }));
+      setTopicMsg(L(`Chapter name fixed: "${topic.name}" is now "${name}". Bank questions, old papers and numbering are safe.`,
+        `Chapter ka naam sudhar gaya: "${topic.name}" ab "${name}" hai. Bank ke sawal, purane paper aur numbering surakshit hain.`));
+    } else {
+      const sub = topic.subs.find((x) => x.id === renameAsk.subId);
+      if (!sub) { setRenameAsk(null); return; }
+      if (nameKey(name) === nameKey(sub.name)) { setRenameAsk(null); return; }
+      if (topic.subs.some((x) => x.id !== sub.id && nameKey(x.name) === nameKey(name))) {
+        setTopicMsg(L(`"${name}" is already a sub-topic of "${topic.name}". Choose another name.`,
+          `"${name}" pehle se "${topic.name}" ka sub-topic hai. Dusra naam rakho.`));
+        return;
+      }
+      onRename?.({ oldChapter: topic.name, newChapter: topic.name,
+        subOld: sub.name, subNew: name });
+      patchTopic(topic.id, (t) => ({ ...t,
+        subs: t.subs.map((x) => x.id === sub.id ? { ...x, name } : x) }));
+      setTopicMsg(L(`Sub-topic name fixed: "${sub.name}" is now "${name}". Bank questions and old papers are safe.`,
+        `Sub-topic ka naam sudhar gaya: "${sub.name}" ab "${name}" hai. Bank ke sawal aur purane paper surakshit hain.`));
+    }
+    setRenameAsk(null);
+  };
+  const renameForm = (label: string) => renameAsk && (
+    <div className="mt-2 flex w-full flex-wrap items-center gap-2 rounded-2xl border-2 border-amber-500 bg-amber-50 p-3">
+      <input className="input min-w-0 flex-1" value={renameAsk.draft}
+        aria-label={label} autoFocus
+        onChange={(e) => setRenameAsk({ ...renameAsk, draft: e.target.value })}
+        onKeyDown={(e) => { if (e.key === "Enter") confirmRename(); }} />
+      <button type="button" className="btn-primary min-h-[48px] px-4 font-black"
+        onClick={confirmRename}>{L("Save name", "Naam save karo")}</button>
+      <button type="button" className="btn-ghost min-h-[48px] px-4 font-black"
+        onClick={() => setRenameAsk(null)}>{L("Cancel", "Rehne do")}</button>
+      <span className="w-full text-sm font-semibold text-amber-900">{L(
+        "Only the name will change — bank questions, old papers and numbering will stay safe.",
+        "Sirf naam badlega — bank ke sawal, purane paper aur numbering surakshit rahenge.")}</span>
+    </div>
+  );
 
   // Multiple photo (Manish 21 Dec): gallery ek saath kai photo de to
   // sab ek batch me; gallery sirf ek photo de to "Aur photo jodo" se
@@ -721,10 +783,15 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
                     onClick={() => patchTopic(t.id, (x) => ({ ...x, status: k }))}>
                     {TOPIC_LABEL[k][lang]}</button>
                 ))}
-                <button type="button" className="btn-ghost px-3 py-2 text-sm"
+                <button type="button" className="btn-ghost min-h-[48px] px-3 py-2 text-sm font-black"
+                  onClick={() => setRenameAsk({ kind: "topic", topicId: t.id, draft: t.name })}>
+                  ✎ {L("Fix name", "Naam sudharo")}</button>
+                <button type="button" className="btn-ghost min-h-[48px] px-3 py-2 text-sm"
                   onClick={() => setDeleteAsk({ kind: "topic", topic: t,
                     index: mine.findIndex((x) => x.id === t.id) })}>
                   {L("Remove", "Hatao")}</button>
+                {renameAsk?.kind === "topic" && renameAsk.topicId === t.id
+                  && renameForm(L("New chapter name", "Chapter ka naya naam"))}
               </div>
               {deleteAsk?.kind === "topic" && deleteAsk.topic.id === t.id && (
                 <div role="alertdialog" className="mt-2 rounded-2xl border-2 border-red-500 bg-red-50 p-3">
@@ -760,7 +827,10 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
                       {(Object.keys(SUB_LABEL) as SubStatus[]).map((k) =>
                         <option key={k} value={k}>{SUB_LABEL[k][lang]}</option>)}
                     </select>
-                    <button type="button" className="btn-ghost px-3 py-2 text-sm"
+                    <button type="button" className="btn-ghost min-h-[48px] px-3 py-2 text-sm font-black"
+                      onClick={() => setRenameAsk({ kind: "sub", topicId: t.id, subId: s.id, draft: s.name })}>
+                      ✎ {L("Fix name", "Naam sudharo")}</button>
+                    <button type="button" className="btn-ghost min-h-[48px] px-3 py-2 text-sm"
                       onClick={() => setDeleteAsk({ kind: "sub", topicId: t.id,
                         topicName: t.name, sub: s,
                         index: t.subs.findIndex((y) => y.id === s.id) })}>
@@ -778,6 +848,8 @@ export function TeachingSection({ lang, cls, className, onPhotoHybrid, onPdfHybr
                         </div>
                       </div>
                     )}
+                    {renameAsk?.kind === "sub" && renameAsk.subId === s.id
+                      && renameForm(L("New sub-topic name", "Sub-topic ka naya naam"))}
                   </div>
                 ))}
               </div>

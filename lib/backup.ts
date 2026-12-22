@@ -71,11 +71,16 @@ export function parseBackup(text: string): TeacherBackup | null {
       return null;
     const snapshot = parseSnapshot(x.snapshot);
     if (!snapshot) return null;
-    // Har hisse ka record sahi JSON hona chahiye, warna file kharab hai.
+    // Har hisse ka record sahi JSON aur sahi shape ka hona chahiye,
+    // warna file kharab hai (Batch C, point 21). Sirf JSON hona
+    // kaafi nahi: session ki jagah "garbage" likha ho to restore
+    // chalta session bigaad deta tha. Kharab file yahin rukegi —
+    // device ka record bilkul nahi chhuega.
     for (const key of SYNC_KEYS) {
       const raw = snapshot.keys[key];
       if (raw === null || raw === undefined) continue;
-      JSON.parse(raw);
+      const v = JSON.parse(raw);
+      if (!shapeOk(key, v)) return null;
     }
     return {
       app: BACKUP_APP,
@@ -86,6 +91,37 @@ export function parseBackup(text: string): TeacherBackup | null {
     };
   } catch {
     return null;
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, any> =>
+  Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+/** Backup ke har hisse ka sahi shape — kharab file restore se pehle ruke. */
+function shapeOk(key: string, v: unknown): boolean {
+  switch (key) {
+    case "dpp-generator-state-v1":
+      return isRecord(v)
+        && ["bank", "dpps", "attempts", "students", "jobs"].every(
+          (f) => v[f] === undefined || Array.isArray(v[f]))
+        && (v.progress === undefined || isRecord(v.progress));
+    case "dpp-teaching-my-topics-v1":
+      return isRecord(v)
+        && Object.values(v).every((list) => Array.isArray(list));
+    case "dpp-get-percentage-v7":
+    case "dpp-teacher-settings":
+      return isRecord(v);
+    case "dpp-session-v1":
+      // Session me pakki pehchan (id) honi chahiye, warna numbering
+      // aur record bigad sakta hai.
+      return isRecord(v) && typeof v.id === "string" && v.id.trim().length > 0;
+    case "dpp-custom-classes-v1":
+      return Array.isArray(v)
+        || (isRecord(v) && (v.classes === undefined || Array.isArray(v.classes)));
+    case "dpp-hybrid-photo-records-v1":
+      return Array.isArray(v);
+    default:
+      return true;
   }
 }
 
@@ -141,6 +177,33 @@ export function restoreBackup(
     merged.keys["dpp-session-v1"] = current.keys["dpp-session-v1"] ?? null;
   }
   const out: TeacherSnapshot = { ...merged, updatedAt: now };
-  applySnapshot(storage, out);
+  // Restore aadha fail ho to jhootha "kuch nahi badla" kabhi nahi
+  // (Batch C, point 21): pehle device ka purana record yaad rakho,
+  // likhne me dikkat aaye to wahi wapas likh do. Wapas likhna bhi
+  // fail ho jaye to error me saaf nishan rahega ki kuch hisse badal
+  // gaye hain — caller wahi imaandaar baat teacher ko bolega.
+  const before: Record<string, string | null> = {};
+  for (const key of SYNC_KEYS) {
+    try { before[key] = storage.getItem(key); } catch { before[key] = null; }
+  }
+  try {
+    applySnapshot(storage, out);
+  } catch (e) {
+    let rolledBack = true;
+    for (const key of SYNC_KEYS) {
+      try {
+        if (before[key] === null) storage.removeItem(key);
+        else storage.setItem(key, before[key] as string);
+      } catch { rolledBack = false; }
+    }
+    const err = new Error(
+      rolledBack
+        ? "Restore pura nahi hua, purana record wapas rakh diya gaya."
+        : "Restore aadha hua — kuch hisse badal gaye hain.") as Error & {
+        rolledBack?: boolean; partialRestore?: boolean };
+    err.rolledBack = rolledBack;
+    err.partialRestore = !rolledBack;
+    throw err;
+  }
   return out;
 }

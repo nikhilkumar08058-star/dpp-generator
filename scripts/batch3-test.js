@@ -138,7 +138,7 @@ assert.ok(G.aiReasonText('check_failed', 'wa').includes('jaanch'));
   assert.ok(!page.includes('cand.seg'), 'dusra slice candidate band');
   assert.ok(page.includes('dusre chapter/sub-topic ke sawal kabhi nahi bhare jate'),
     'saaf galti me niyam bole');
-  assert.ok(page.includes('chunkTexts(flat, 12, 3000)'), 'anuvaad tukdo me page par');
+  assert.ok(page.includes('runChunks(chunks.length') && page.includes('concurrency: 3'), 'anuvaad tukdo me saath-saath page par (Batch C point 20)');
   assert.ok(page.includes('onProgress'), 'photo/PDF progress page par');
 
   // Hybrid server bandish

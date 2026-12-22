@@ -76,12 +76,32 @@ export function deriveMarksPlan(
  * subjective ko 2 marks (sabse chhota band) — Answer Key me koi
  * jawab bina marks ke kabhi na chhape, kul upar usi ka yog rahe.
  */
+/** Paper bante samay har sawal ke marks usi paper ke record ke liye. */
+export function questionMarksOf(
+  questions: Question[],
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const q of questions)
+    out[q.id] = q.type === "mcq" ? 1 : (q.marks ?? 2);
+  return out;
+}
+
 export function restoreTestMarks(
   questions: Question[],
   config: { paperType?: string; testSubjectiveMarks?: SubjectiveMarksPlan;
-    testMarks?: number } | undefined,
+    testMarks?: number; questionMarks?: Record<string, number> } | undefined,
 ): Question[] {
   if (config?.paperType !== "test") return questions;
+  // Isi paper ke record wale marks sabse pakke (Batch C, point 24):
+  // dusra Test Paper bank sawal ke marks badal de, tab bhi pehla
+  // paper apne hi marks dikhayega. MCQ hamesha 1.
+  const own = config.questionMarks;
+  if (own && questions.every((q) => q.type === "mcq"
+      || [2, 3, 5].includes(own[q.id]))) {
+    return questions.map((q) => ({
+      ...q, marks: q.type === "mcq" ? 1 : own[q.id],
+    }));
+  }
   const mcqs = questions.filter((q) => q.type === "mcq");
   const subs = questions.filter((q) => q.type !== "mcq");
   let plan = config.testSubjectiveMarks;

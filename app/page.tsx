@@ -25,11 +25,14 @@ import { mcqFirst, rotateDirections } from "@/lib/direction";
 import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
 import { questionOptionsOk, questionEnglishReady, englishOptions, englishOptionText, hasDevanagari, hasUsableEnglishText } from "@/lib/mcqOptions";
 import { questionFitsChapter } from "@/lib/mixTemplates";
-import { assignTestMarks, deriveMarksPlan, restoreTestMarks, totalMarksOf } from "@/lib/marks";
+import { assignTestMarks, deriveMarksPlan, questionMarksOf, restoreTestMarks, totalMarksOf } from "@/lib/marks";
 import { questionQualityOk, stripFigureAnswer } from "@/lib/questionQuality";
 import { baseClassOfCustomName } from "@/lib/customClasses";
 import { mathPlain } from "@/lib/mathText";
-import { aiReasonText, chunkTexts } from "@/lib/aiGuard";
+import { aiReasonText } from "@/lib/aiGuard";
+import { runChunks } from "@/lib/translateChunks";
+import { renameInPhotoRecords, renameInState } from "@/lib/renameChapter";
+import { filterHistory } from "@/lib/historySearch";
 import dynamic from "next/dynamic";
 import type { TeacherSession } from "@/lib/db";
 import { applySnapshot, collectSnapshot, deletionsFromChange,
@@ -70,7 +73,7 @@ export default function Home() {
   const friendlyError = (e: unknown) => {
     const raw = e instanceof Error ? e.message : String(e);
     // Page-fit wala imaandaar message jaisa hai waisa dikhao.
-    if (/page me padhne layak|page ka nahi ban sakta/i.test(raw)) return raw;
+    if (/page me padhne layak|page ka nahi ban sakta|will not fit readably|cannot be made in/i.test(raw)) return raw;
     // Galat/khaali chapter ki saaf galti bhi jaisi hai waisi dikhao —
     // "kuch ruk gaya" bolne se teacher ko wajah pata nahi chalegi.
     if (/DPP was not made|paper was not made/i.test(raw)) return raw;
@@ -97,6 +100,10 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
   const [genProgress, setGenProgress] = useState("");
+  // Ban raha paper DPP hai ya Test Paper — banner sahi naam bole
+  // (Batch C, point 22: Test Paper par "DPP ban raha hai" nahi).
+  const [genPaperType, setGenPaperType] = useState<"dpp" | "test">("dpp");
+  const paperNameOf = (t?: string) => t === "test" ? "Test Paper" : "DPP";
   const [justGeneratedId, setJustGeneratedId] = useState("");
   const [readyBarDismissed, setReadyBarDismissed] = useState(false);
   const readyRef = useRef<HTMLDivElement | null>(null);
@@ -120,6 +127,7 @@ export default function Home() {
   // flow me DPP ki pehchan pakki rahegi — Answer Key button usi DPP ki
   // key dega, kisi aur (purane/last) DPP ki nahi (Batch 1, Problem 16).
   const [flow, setFlow] = useState<{ stage: FlowStage; title: string; detail?: string;
+    paperType?: "dpp" | "test";
     fallbackUrl?: string; fallbackName?: string; pageFitPages?: number;
     dppId?: string; answerKey?: boolean } | null>(null);
   const flowRetryRef = useRef<(() => void) | null>(null);
@@ -427,6 +435,31 @@ export default function Home() {
     setMsg(L("New session started. Numbering is back to 1, chapter/sub-topic names and bank questions are safe. Mark the chapter Ongoing in Teaching.",
              "Naya session shuru ho gaya. Numbering phir 1 se hai, chapter/sub-topic ke naam aur bank ke sawal surakshit hain. Teaching me chapter ko Ongoing kar do."));
   };
+  // Chapter/sub-topic naam sudharna (Batch C, point 17): Teaching
+  // naam ke saath bank sawal, purana DPP/Test record, photo refill
+  // record — sab me naam badle, numbering wahi rahe. Sirf usi class.
+  const renameChapter = (p: { oldChapter: string; newChapter: string;
+      subOld?: string; subNew?: string }) => {
+    const cls = progressClass;
+    update((st) => {
+      const r = renameInState(st.bank, st.dpps, cls,
+        p.oldChapter, p.newChapter, p.subOld, p.subNew);
+      st.bank = r.bank; st.dpps = r.dpps;
+      return st;
+    });
+    try {
+      const records = renameInPhotoRecords(loadPhotoRecords(), cls,
+        p.oldChapter, p.newChapter, p.subOld, p.subNew);
+      localStorage.setItem("dpp-hybrid-photo-records-v1",
+        JSON.stringify(records));
+    } catch { /* photo record save na ho to bhi naam Teaching me badla hai */ }
+    if (lastMade && lastMade.dpp.config.classNo === cls
+        && p.subOld === undefined) {
+      const r = renameInState([], [lastMade.dpp], cls,
+        p.oldChapter, p.newChapter);
+      if (r.dppsChanged) setLastMade({ ...lastMade, dpp: r.dpps[0] });
+    }
+  };
   // History pehchanne layak (Batch 4, Problem 26): samay, class,
   // bhasha, sawal, Test ho to marks/time — ek nazar me pata chale
   // kaun sa paper hai, galat wala download na ho.
@@ -451,6 +484,10 @@ export default function Home() {
     ].filter(Boolean).join(" · ");
   };
   const [historyFilter, setHistoryFilter] = useState<"all" | "dpp" | "test">("all");
+  // History khoj (Batch C, point 18): chapter naam, date ya number
+  // likho — wahi paper milein. DPP/Test chunav upar wala hi chalega.
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyDate, setHistoryDate] = useState("");
   const numberLabelOf = (cfg: DppConfig) => cfg.paperNumber
     ? `${cfg.paperType === "test" ? "Test" : "DPP"} No. ${cfg.paperNumber}`
       + (cfg.paperType !== "test" && cfg.chapterName
@@ -840,7 +877,16 @@ export default function Home() {
         : /already registered|already exists|user already/i.test(raw)
           ? L("This account already exists. Login with its password, or tap Forgot password.",
               "Ye account pehle se hai. Uske password se login karo, ya Password bhool gaya dabao.")
-          : raw);
+          : /teacher account nahi|tay teacher email/i.test(raw)
+            ? L("This is not the teacher account. Login only with the fixed teacher email.",
+                "Ye teacher account nahi hai. Sirf tay teacher email se login karo.")
+            : /connected nahi|configured nahi/i.test(raw)
+              ? L("Login is not connected right now. DPP will still work without login.",
+                  "Login abhi connected nahi hai. Bina login bhi DPP chalega.")
+              : lang === "en"
+                ? L("Login could not be done right now. Check email/password and try once more.",
+                    "Login abhi nahi ho paya. Email/password dekho aur ek baar phir try karo.")
+                : raw);
     }
     setAuthBusy(false);
   }
@@ -951,15 +997,27 @@ export default function Home() {
         `Is file se data wapas layein?${when ? ` File ki date: ${when}.` : ""} Isme ${sum.questions} sawal, ${sum.dpps} DPP aur ${sum.chapters} chapter hain. File ka data is device ke data ke saath jud jayega — kuch mitega nahi.`));
       if (!ok) return;
       const merged = restoreBackup(localStorage, backup, collectLocalSnapshot());
-      applySyncedSnapshot(merged);
+      // Data device par aa chuka hai; screen taaza karna fail ho to
+      // bhi "kuch nahi badla" jhooth hoga — refresh ki salah do.
+      try { applySyncedSnapshot(merged); } catch {
+        setMsg(L("Data is back on this device, but the screen could not refresh. Please refresh the page once — your data is safe.",
+          "Data is device par wapas aa gaya hai, par screen taaza nahi ho payi. Page ek baar refresh kar lo — data surakshit hai."));
+        return;
+      }
       const after = backupSummary(merged);
       setMsg(L(
         `Data is back — now ${after.questions} questions, ${after.dpps} DPPs and ${after.chapters} chapters on this device.`,
         `Data wapas aa gaya — ab is device par ${after.questions} sawal, ${after.dpps} DPP aur ${after.chapters} chapter hain.`));
       if (teacherRef.current) await syncNow();
-    } catch {
-      setMsg(L("Data could not be brought back from this file. Nothing was changed; try once more.",
-        "Is file se data wapas nahi aaya. Kuch nahi badla; ek baar phir try karo."));
+    } catch (e) {
+      // Imaandaar baat (Batch C, point 21): aadha restore ho gaya ho
+      // to "kuch nahi badla" kabhi mat bolo.
+      const partial = Boolean((e as { partialRestore?: boolean })?.partialRestore);
+      setMsg(partial
+        ? L("Data could not be brought back fully — some parts changed and some did not (device storage may be full). Free some space, then bring data back from the same file once more. Do not delete the backup file.",
+            "Data poora wapas nahi aaya — kuch hisse badal gaye, kuch nahi (device ki jagah bhari ho sakti hai). Kuch jagah khaali karke usi file se ek baar phir data wapas lao. Backup file mat mitana.")
+        : L("Data could not be brought back from this file. Nothing was changed; try once more.",
+            "Is file se data wapas nahi aaya. Kuch nahi badla; ek baar phir try karo."));
     } finally {
       setBackupBusy(false);
     }
@@ -1061,6 +1119,7 @@ export default function Home() {
           testSubjectiveMarks: legacyPlan ?? undefined,
           targetPages: targetPages || undefined };
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
+    setGenPaperType(effConfig.paperType ?? "dpp");
     const effClass = chapterById(effChapter)?.classNo ?? 10;
     if (weekly) Object.assign(effConfig, { sessionId: sessionInfo.id,
       sessionName: sessionInfo.name.trim() || undefined });
@@ -1136,7 +1195,7 @@ export default function Home() {
           }
         }
         throw lastErr instanceof Error && lastErr.name === "AbortError"
-          ? new Error(L("Internet slow hai — DPP banne me zyada time laga.","Internet slow hai — DPP banne me zyada time laga."))
+          ? new Error(L(`Internet is slow — the ${paperNameOf(effConfig.paperType)} is taking longer to make.`,`Internet slow hai — ${paperNameOf(effConfig.paperType)} banne me zyada time laga.`))
           : lastErr;
       };
       const data = await fetchGen(chapterIds, mainCount, sessionBank(), topicIds);
@@ -1170,8 +1229,8 @@ export default function Home() {
       // generate, no DPP is created/saved and the teacher stays on the
       // builder with a clear message (old questions never repeat silently).
       if (approved.length < safeCount) {
-        setMsg(L(`Only ${approved.length} of ${safeCount} new questions could be made — no DPP was created, and old questions were not repeated. Try another level/topic, or fewer questions.`,
-          `Sirf ${approved.length}/${safeCount} naye sawal ban paye — DPP nahi bana, purana sawal repeat nahi kiya gaya. Dusra level/topic try karo, ya sawal kam rakho.`));
+        setMsg(L(`Only ${approved.length} of ${safeCount} new questions could be made — no ${paperNameOf(effConfig.paperType)} was created, and old questions were not repeated. Try another level/topic, or fewer questions.`,
+          `Sirf ${approved.length}/${safeCount} naye sawal ban paye — ${paperNameOf(effConfig.paperType)} nahi bana, purana sawal repeat nahi kiya gaya. Dusra level/topic try karo, ya sawal kam rakho.`));
         setBusy(false); setGenBusy(false); setGenProgress(""); return null;
       }
       // DB record save kabhi DPP/PDF download block nahi karega:
@@ -1207,7 +1266,11 @@ export default function Home() {
       const newDpp: Dpp = { id: newDppId, title: dppTitle,
         type: weekly ? "revision" : dppType, chapterIds, topicIds: topicIds ?? [], questionIds: approved.map((q) => q.id),
         scheduledFor: new Date().toISOString().slice(0, 10), published: false,
-        createdAt: new Date().toISOString(), config: { ...effConfig, count: safeCount } };
+        createdAt: new Date().toISOString(),
+        config: { ...effConfig, count: safeCount,
+          // Is paper ke marks isi ke record me (Batch C, point 24).
+          questionMarks: effConfig.paperType === "test"
+            ? questionMarksOf(approved) : undefined } };
       update((s) => {
         s.bank.push(...fresh);
         if (approved.length) {
@@ -1634,23 +1697,24 @@ export default function Home() {
         !seg.chapterId.startsWith("photo-chapter:")
         && (chapterById(seg.chapterId)?.classNo ?? baseClass) !== baseClass);
     if (wrongClass) {
-      setMsg(L(`"${wrongClass.chapterName}" is not a ${classNameOf(builderClass)} chapter — DPP was not made. Choose the right class first.`,
-        `"${wrongClass.chapterName}" ${classNameOf(builderClass)} ka chapter nahi hai — DPP nahi bana. Pehle sahi class chuno.`));
+      setMsg(L(`"${wrongClass.chapterName}" is not a ${classNameOf(builderClass)} chapter — ${paperNameOf(paperType)} was not made. Choose the right class first.`,
+        `"${wrongClass.chapterName}" ${classNameOf(builderClass)} ka chapter nahi hai — ${paperNameOf(paperType)} nahi bana. Pehle sahi class chuno.`));
       window.scrollTo({ top: 0 }); return;
     }
     if (mcq + subjective !== total) {
-      setMsg(L(`MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. DPP nahi bana.`,
-        `MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. DPP nahi bana.`));
+      setMsg(L(`MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, but total questions are ${total} — fix the count and tap Generate again. No ${paperNameOf(paperType)} was made.`,
+        `MCQ ${mcq} + Subjective ${subjective} = ${mcq + subjective}, par kul sawal ${total} hain — hisaab theek karke phir Generate dabao. ${paperNameOf(paperType)} nahi bana.`));
       window.scrollTo({ top: 0 }); return;
     }
     if (paperType === "test") {
       if (!testPlan || testPlan.two + testPlan.three + testPlan.five !== subjective || !testPlan.minutes) {
-        setMsg(L("Test Paper marks hisaab theek karo — 2/3/5 marks wale sawalo ka kul subjective ke barabar ho aur Time bhara ho. Paper nahi bana.",
-          "Test Paper marks hisaab theek karo — 2/3/5 marks wale sawalo ka kul subjective ke barabar ho aur Time bhara ho. Paper nahi bana."));
+        setMsg(L("Fix the Test Paper marks count — the 2/3/5-mark questions must add up to the subjective count, and Time must be filled. No Test Paper was made.",
+          "Test Paper marks hisaab theek karo — 2/3/5 marks wale sawalo ka kul subjective ke barabar ho aur Time bhara ho. Test Paper nahi bana."));
         window.scrollTo({ top: 0 }); return;
       }
     }
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
+    setGenPaperType(paperType);
     lastPlanRef.current = { segments, total, mcq, subjective, testPlan, paperDate, paperPages };
     // Sub-topic plan hai to har sub-topic+level hissa alag, topicId ke saath
     // taaki sawal sirf usi sub-topic ke aayen; warna chapter+level hissa.
@@ -1919,7 +1983,7 @@ export default function Home() {
               : Math.min(wantTotal - missingSubj, missingMcq + 1);
             const wantSubj = wantTotal - wantMcq;
             setGenProgress(L(
-              `Bank me sawal kam hain — AI PDF pattern se naye sawal bana raha hai (${partName})…`,
+              `Bank has fewer questions — AI is making new questions from the PDF pattern (${partName})…`,
               `Bank me sawal kam hain — AI PDF pattern se naye sawal bana raha hai (${partName})…`));
             const recs = loadPhotoRecords().filter((r) => r.classNo === builderClass
               && normName(r.chapterName) === normName(seg.chapterName));
@@ -2037,7 +2101,7 @@ export default function Home() {
             : missingSubj === 0 ? wantTotal
             : Math.min(wantTotal - missingSubj, missingMcq + 1);
           setGenProgress(L(
-            `Bank me sawal kam hain — AI usi hisse ke naye sawal bana raha hai (${partName} · ${levelName})…`,
+            `Bank has fewer questions — AI is making new questions for this part (${partName} · ${levelName})…`,
             `Bank me sawal kam hain — AI usi hisse ke naye sawal bana raha hai (${partName} · ${levelName})…`));
           const chapterBank = state.bank.filter((q) => q.source === "gemini"
             && q.hybridClassNo === builderClass
@@ -2066,8 +2130,8 @@ export default function Home() {
           takeUsable(added);
         }
         if (missing > 0) {
-          setMsg(L(`DPP was not made: "${partName}" (${levelName}) is short by ${missing} question(s), and questions from another chapter/sub-topic are never filled in. Keep total questions less, reduce this part's percentage, or send this chapter/sub-topic's photo/PDF in Teaching and try Generate again in a little while. Old questions were not repeated.`,
-            `DPP nahi bana: "${partName}" (${levelName}) me ${missing} sawal kam pad gaye, aur dusre chapter/sub-topic ke sawal kabhi nahi bhare jate. Kul sawal kam rakho, is hisse ka percentage kam karo, ya Teaching me is chapter/sub-topic ki photo/PDF bhej kar thodi der me phir Generate dabao. Purana sawal repeat nahi kiya gaya.`));
+          setMsg(L(`${paperNameOf(paperType)} was not made: "${partName}" (${levelName}) is short by ${missing} question(s), and questions from another chapter/sub-topic are never filled in. Keep total questions less, reduce this part's percentage, or send this chapter/sub-topic's photo/PDF in Teaching and try Generate again in a little while. Old questions were not repeated.`,
+            `${paperNameOf(paperType)} nahi bana: "${partName}" (${levelName}) me ${missing} sawal kam pad gaye, aur dusre chapter/sub-topic ke sawal kabhi nahi bhare jate. Kul sawal kam rakho, is hisse ka percentage kam karo, ya Teaching me is chapter/sub-topic ki photo/PDF bhej kar thodi der me phir Generate dabao. Purana sawal repeat nahi kiya gaya.`));
           window.scrollTo({ top: 0 });
           setBusy(false); setGenBusy(false); setGenProgress(""); return;
         }
@@ -2075,8 +2139,8 @@ export default function Home() {
       const mcqMade = fresh.filter((q) => q.type === "mcq").length;
       const subjectiveMade = fresh.length - mcqMade;
       if (mcqMade !== mcq || subjectiveMade !== subjective) {
-        setMsg(L(`MCQ ${mcqMade}/${mcq} aur Subjective ${subjectiveMade}/${subjective} bane — hisaab pura nahi hua, isliye DPP nahi bana aur purana sawal repeat nahi kiya gaya. Sawal kam rakho ya baant badlo.`,
-          `MCQ ${mcqMade}/${mcq} aur Subjective ${subjectiveMade}/${subjective} bane — hisaab pura nahi hua, isliye DPP nahi bana aur purana sawal repeat nahi kiya gaya. Sawal kam rakho ya baant badlo.`));
+        setMsg(L(`MCQ ${mcqMade}/${mcq} and Subjective ${subjectiveMade}/${subjective} were made — the count is not complete, so no ${paperNameOf(paperType)} was made and old questions were not repeated. Keep fewer questions or change the split.`,
+          `MCQ ${mcqMade}/${mcq} aur Subjective ${subjectiveMade}/${subjective} bane — hisaab pura nahi hua, isliye ${paperNameOf(paperType)} nahi bana aur purana sawal repeat nahi kiya gaya. Sawal kam rakho ya baant badlo.`));
         window.scrollTo({ top: 0 }); setBusy(false); setGenBusy(false); setGenProgress(""); return;
       }
       const rotated = rotateDirections(fresh);
@@ -2097,27 +2161,33 @@ export default function Home() {
       const topicIds = [...new Set(segments.flatMap((seg) => seg.subs?.map((x) => x.topicId) ?? []))];
       const newDpp: Dpp = { id: uid("dpp"), title: dppTitle, type: "mixed", chapterIds, topicIds,
         questionIds: approved.map((q) => q.id), scheduledFor: new Date().toISOString().slice(0, 10),
-        published: false, createdAt: new Date().toISOString(), config: effConfig };
+        published: false, createdAt: new Date().toISOString(),
+        config: { ...effConfig,
+          // Is paper ke marks isi ke record me (Batch C, point 24) —
+          // dusra Test Paper iske marks nahi badlega.
+          questionMarks: paperType === "test"
+            ? questionMarksOf(approved) : undefined } };
       update((st) => {
         const haveIds = new Set(st.bank.map((q) => q.id));
         st.bank.push(...approved.filter((q) => !haveIds.has(q.id)));
         st.dpps.push(newDpp);
-        // Bank me pehle se rakhe sawal par bhi is paper ke marks
-        // chipkao — warna History se Answer Key bina marks ke banti thi.
-        const marksById = new Map(approved.map((a) => [a.id, a.marks]));
+        // Bank sawal par is paper ke marks MAT chipkao (Batch C,
+        // point 24): wahi sawal pehle wale Test Paper me ho to uske
+        // marks badal jate the. Marks ab paper ke apne record
+        // (config.questionMarks) me pakke hain.
         st.bank = st.bank.map((q) => approved.some((a) => a.id === q.id)
-          ? { ...q, marks: marksById.get(q.id) ?? q.marks,
-              status: "used" as QuestionStatus, usedInDppIds: [...q.usedInDppIds, newDpp.id] } : q);
+          ? { ...q, status: "used" as QuestionStatus, usedInDppIds: [...q.usedInDppIds, newDpp.id] } : q);
         return st;
       });
       const levelLabel = { basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" } as const;
+      const hisaabWord = lang === "en" ? "questions" : "sawal";
       const hisaab = segments.map((seg) => seg.subs?.length
-        ? `${seg.chapterName}: ${seg.count} sawal [` + seg.subs.map((sub) =>
+        ? `${seg.chapterName}: ${seg.count} ${hisaabWord} [` + seg.subs.map((sub) =>
             `${sub.subName} ${sub.count} (` + sub.levels.filter((lv) => lv.count > 0)
               .map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join("; ") + "]"
-        : `${seg.chapterName}: ${seg.count} sawal (` +
+        : `${seg.chapterName}: ${seg.count} ${hisaabWord} (` +
           seg.levels.filter((lv) => lv.count > 0).map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join(" · ");
-      setMsg(L(`${numberLabelOf(effConfig)} — ${total} questions ready (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Kul marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minutes` : ""} — ${hisaab}. No question repeated.`,
+      setMsg(L(`${numberLabelOf(effConfig)} — ${total} questions ready (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Total marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minutes` : ""} — ${hisaab}. No question repeated.`,
                `${numberLabelOf(effConfig)} — ${total} sawal taiyaar (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Kul marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minute` : ""} — ${hisaab}. Koi sawal repeat nahi hua.`));
       setPrintDppId(newDpp.id); setJustGeneratedId(newDpp.id);
       setLastMade({ dpp: newDpp, questions: approved, chapterId: chapterIds[0], level: "Teacher % plan" });
@@ -2184,39 +2254,73 @@ export default function Home() {
     const clearTranslationMsg = () => setMsg((cur) =>
       /English translation is being made|English anuvaad ban raha hai/.test(cur) ? "" : cur);
     if (jobs.length) {
-      // Anuvaad chhote tukdo me (Batch 3, Problem 35): bada English
-      // DPP (40+ sawal) ek AI call me atakta tha. Har tukda alag,
-      // progress dikhe, ek tukda fail ho to sirf wahi ek baar aur.
-      const flat = jobs.flatMap((j) => j.texts);
-      const chunks = chunkTexts(flat, 12, 3000);
-      const got: string[] = [];
-      for (let ci = 0; ci < chunks.length; ci++) {
-        setMsg(L(`English translation is being made… part ${ci + 1} of ${chunks.length}. Please wait.`,
-          `English anuvaad ban raha hai… hissa ${ci + 1}/${chunks.length}. Thoda intezaar karo.`));
-        let vals: string[] = [];
-        let reason = "";
-        for (let attempt = 0; attempt < 2 && !vals.length; attempt++) {
-          const data = await callHybrid(
-            { mode: "translate", texts: chunks[ci] }).catch(() => null);
-          const texts = Array.isArray(data?.texts) ? data.texts.map(String) : [];
-          if (data?.ok && texts.length === chunks[ci].length
-              && texts.every((t: string) => t.trim() && !hasDevanagari(t)))
-            vals = texts;
-          else reason = aiReasonLine(data);
-        }
-        if (!vals.length) {
-          clearTranslationMsg();
-          throw new Error(L(
-            `English translation could not be made right now because ${reason || "AI did not reply"}, so the PDF was not made with Hindi options. Please try once more in a little while.`,
-            `English anuvaad abhi nahi ban paya kyunki ${reason || "AI ka jawab nahi aaya"}, isliye Hindi options wala PDF nahi banaya gaya. Thodi der me ek baar phir try karo.`));
-        }
-        got.push(...vals);
-      }
-      let at = 0;
+      // Anuvaad tukdo me, tez aur surakshit (Batch C, point 20):
+      // tukde saath-saath chalein (3 ek saath), jo tukda ho gaya
+      // woh turant bank record me save — aakhiri tukda fail ho to
+      // poora anuvaad dobara nahi, dobara try par sirf bacha hissa
+      // banega kyunki ho gaya hissa pehle se save hai.
+      type Job = typeof jobs[number];
+      const chunks: Job[][] = [];
+      let cur: Job[] = []; let curTexts = 0; let curChars = 0;
       for (const j of jobs) {
-        const vals = got.slice(at, at + j.texts.length); at += j.texts.length;
-        if (j.field === "optionsEn") out[j.qi].optionsEn = vals;
-        else out[j.qi][j.field] = vals[0];
+        const chars = j.texts.reduce((a, t) => a + t.length, 0);
+        if (cur.length && (curTexts + j.texts.length > 12
+            || curChars + chars > 3000)) {
+          chunks.push(cur); cur = []; curTexts = 0; curChars = 0;
+        }
+        cur.push(j); curTexts += j.texts.length; curChars += chars;
+      }
+      if (cur.length) chunks.push(cur);
+      const saveEnglishNow = (qsDone: Question[]) => {
+        if (!qsDone.length) return;
+        const byId = new Map(qsDone.map((q) => [q.id, q]));
+        update((st) => {
+          st.bank = st.bank.map((q) => {
+            const n = byId.get(q.id);
+            return n ? { ...q, textEn: n.textEn, optionsEn: n.optionsEn,
+              answerEn: n.answerEn } : q;
+          });
+          return st;
+        });
+      };
+      let reason = "";
+      const run = await runChunks(chunks.length, async (ci) => {
+        const textsIn = chunks[ci].flatMap((j) => j.texts);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const data = await callHybrid(
+            { mode: "translate", texts: textsIn }).catch(() => null);
+          const texts = Array.isArray(data?.texts) ? data.texts.map(String) : [];
+          if (data?.ok && texts.length === textsIn.length
+              && texts.every((t: string) => t.trim() && !hasDevanagari(t)))
+            return texts;
+          reason = aiReasonLine(data);
+        }
+        return null;
+      }, {
+        concurrency: 3,
+        onProgress: (done, total) => setMsg(L(
+          `English translation is being made… part ${Math.min(done + 1, total)} of ${total}. Please wait.`,
+          `English anuvaad ban raha hai… hissa ${Math.min(done + 1, total)}/${total}. Thoda intezaar karo.`)),
+        onChunkDone: (ci, texts) => {
+          let at = 0;
+          const touched: Question[] = [];
+          for (const j of chunks[ci]) {
+            const vals = texts.slice(at, at + j.texts.length);
+            at += j.texts.length;
+            if (j.field === "optionsEn") out[j.qi].optionsEn = vals;
+            else out[j.qi][j.field] = vals[0];
+            touched.push(out[j.qi]);
+          }
+          // Ho gaya hissa usi pal save — baad wala tukda fail ho
+          // to ye kaam dobara nahi hoga.
+          saveEnglishNow(touched);
+        },
+      });
+      if (run.failedIndexes.length) {
+        clearTranslationMsg();
+        throw new Error(L(
+          `English translation of ${run.doneCount} of ${chunks.length} parts is done and saved, but the rest could not be made right now because ${reason || "AI did not reply"}, so the PDF was not made with Hindi options. Try once more in a little while — only the remaining part will be made, the done part will not repeat.`,
+          `English anuvaad ke ${chunks.length} hisso me se ${run.doneCount} ho gaye aur save ho gaye, par baaki abhi nahi ban paya kyunki ${reason || "AI ka jawab nahi aaya"}, isliye Hindi options wala PDF nahi banaya gaya. Thodi der me ek baar phir try karo — sirf bacha hissa banega, ho gaya hissa dobara nahi hoga.`));
       }
     }
     if (out.some((q) => !questionEnglishReady(q))) {
@@ -2264,7 +2368,7 @@ export default function Home() {
     const pdf = await import("@/lib/pdf");
     // Paper ka prakar/marks/time usi paper ke record se — purana Test
     // Paper dobara download ho to bhi wahi kul marks/time chhape.
-    const opts = dpp ? { ...paperOptions, language: dpp.config.language ?? qLang,
+    const opts = dpp ? { ...paperOptions, uiLang: lang, language: dpp.config.language ?? qLang,
       paperType: dpp.config.paperType ?? "dpp" as const,
       testMarks: dpp.config.testMarks, testMinutes: dpp.config.testMinutes,
       paperDate: dpp.config.paperDate,
@@ -2289,12 +2393,14 @@ export default function Home() {
     return { pdf, result };
   }
   async function makeAndDownloadPdf(title: string, qs: Question[], answerKey: boolean, meta: { classNo?: number; chapterLabel?: string } = {}, dpp?: Dpp, pagesOverride?: number) {
-    setFlow({ stage: "pdf", title, dppId: dpp?.id, answerKey });
+    setFlow({ stage: "pdf", title, dppId: dpp?.id, answerKey,
+      paperType: dpp?.config.paperType ?? "dpp" });
     const { pdf, result } = await buildPdfFor(title, qs, answerKey, meta, dpp, pagesOverride);
     const url = pdf.triggerPdfDownload(result);
     flowUrlRef.current = url;
     setLiveUrl("flow", url);
     setFlow({ stage: "done", title, dppId: dpp?.id, answerKey,
+      paperType: dpp?.config.paperType ?? "dpp",
       detail: `${result.pages} page · ${(result.size / 1024 / 1024).toFixed(1)} MB`,
       fallbackUrl: url, fallbackName: result.filename });
     return { ...result, url };
@@ -2354,8 +2460,15 @@ export default function Home() {
       }
       const swapped: Question = { ...fresh, marks: old.marks };
       const nextQuestions = questions.map((q, i) => i === idx ? swapped : q);
+      const nextMarks = { ...(dpp.config.questionMarks ?? {}) };
+      if (dpp.config.paperType === "test") {
+        delete nextMarks[old.id];
+        nextMarks[swapped.id] = swapped.type === "mcq" ? 1 : (old.marks ?? 2);
+      }
       const nextDpp: Dpp = { ...dpp,
-        questionIds: dpp.questionIds.map((id, i) => i === idx ? swapped.id : id) };
+        questionIds: dpp.questionIds.map((id, i) => i === idx ? swapped.id : id),
+        config: { ...dpp.config,
+          questionMarks: dpp.config.paperType === "test" ? nextMarks : dpp.config.questionMarks } };
       update((st) => {
         if (!st.bank.some((q) => q.id === swapped.id)) st.bank.push(swapped);
         st.bank = st.bank.map((q) => q.id === old.id
@@ -2494,14 +2607,14 @@ export default function Home() {
     const qs = dpp ? dpp.questionIds.map((id) => state.bank.find((q) => q.id === id)).filter(Boolean) as Question[] : [];
     if (!dpp || !qs.length) {
       setFlow({ stage: "error", title: dpp?.title ?? "DPP",
-        detail: L("This DPP has no questions — make a new DPP from Home.","Is DPP me sawal nahi hain — Home se naya DPP banao.") });
+        detail: L(`This ${paperNameOf(dpp?.config.paperType)} has no questions — make a new ${paperNameOf(dpp?.config.paperType)} from Home.`,`Is ${paperNameOf(dpp?.config.paperType)} me sawal nahi hain — Home se naya ${paperNameOf(dpp?.config.paperType)} banao.`) });
       flowRetryRef.current = () => { setFlow(null); setTab("home"); };
       return;
     }
     if (qs.length !== dpp.questionIds.length) {
       setFlow({ stage: "error", title: dpp.title,
-        detail: L(`This DPP's record is incomplete (${qs.length}/${dpp.questionIds.length} questions) — PDF was not made, so a partial paper never goes to students. Make a new DPP from Home.`,
-          `Is DPP ka record adhoora hai (${qs.length}/${dpp.questionIds.length} sawal) — PDF nahi bana, taaki aadha paper students tak na jaye. Home se naya DPP banao.`) });
+        detail: L(`This ${paperNameOf(dpp.config.paperType)}'s record is incomplete (${qs.length}/${dpp.questionIds.length} questions) — PDF was not made, so a partial paper never goes to students. Make a new ${paperNameOf(dpp.config.paperType)} from Home.`,
+          `Is ${paperNameOf(dpp.config.paperType)} ka record adhoora hai (${qs.length}/${dpp.questionIds.length} sawal) — PDF nahi bana, taaki aadha paper students tak na jaye. Home se naya ${paperNameOf(dpp.config.paperType)} banao.`) });
       flowRetryRef.current = () => { setFlow(null); setTab("home"); };
       return;
     }
@@ -2518,7 +2631,7 @@ export default function Home() {
       });
       setMsg(answerKey
         ? L("Answer Key PDF downloaded — keep it with the teacher, do not give it to students.","Answer Key PDF download ho gaya — ye teacher ke paas rakho, students ko mat do.")
-        : L("DPP PDF downloaded. Send it to students or print it.","DPP PDF download ho gaya. Students ko bhej do ya print kar lo."));
+        : L(`${paperNameOf(dpp?.config.paperType)} PDF downloaded. Send it to students or print it.`,`${paperNameOf(dpp?.config.paperType)} PDF download ho gaya. Students ko bhej do ya print kar lo.`));
     } catch (e) {
       const fitPages = pageFitOf(e);
       setFlow({ stage: "error", title: dpp.title,
@@ -2541,7 +2654,7 @@ export default function Home() {
     setSelChapter(chapterId); setSelChapters([chapterId]); setTeacherClass(chapterById(chapterId)?.classNo ?? 10);
     setSelTopic("all"); setDifficultyPreset(level);
     setConfig({ ...config, distribution: DIFFICULTY_PRESETS[level] });
-    setFlow({ stage: "generating", title });
+    setFlow({ stage: "generating", title, paperType: "dpp" });
     flowRetryRef.current = () => { void oneTapDpp(chapterId, level); };
     try {
       const made = await generate(false, { chapterId, level });
@@ -2581,8 +2694,8 @@ export default function Home() {
     if (lastMade.questions.length !== lastMade.dpp.questionIds.length
       || lastMade.questions.some((q, i) => q.id !== lastMade.dpp.questionIds[i])) {
       setLastMade({ ...lastMade, pdfError: L(
-        "This DPP's record is incomplete, so the PDF/Answer Key was not made — a wrong key must never download. Make a new DPP.",
-        "Is DPP ka record adhoora hai, isliye PDF/Answer Key nahi bana — galat key kabhi download nahi honi chahiye. Naya DPP banao.") });
+        `This ${paperNameOf(lastMade.dpp.config.paperType)}'s record is incomplete, so the PDF/Answer Key was not made — a wrong key must never download. Make a new ${paperNameOf(lastMade.dpp.config.paperType)}.`,
+        `Is ${paperNameOf(lastMade.dpp.config.paperType)} ka record adhoora hai, isliye PDF/Answer Key nahi bana — galat key kabhi download nahi honi chahiye. Naya ${paperNameOf(lastMade.dpp.config.paperType)} banao.`) });
       return;
     }
     setPdfBusy(answerKey ? "key" : "dpp");
@@ -2845,7 +2958,7 @@ export default function Home() {
   return (
     <div className="mx-auto flex max-w-[1440px] gap-5 px-3 py-4 sm:px-6"><main className="min-w-0 flex-1 pb-28 lg:pb-10">
       <header className="hero mb-4 overflow-hidden rounded-3xl shadow-card">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8">
+        <div className="flex flex-col items-start gap-4 px-5 py-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-8">
           <div>
             <div className="logo-main text-3xl sm:text-4xl">STUDY POINT</div>
             <div className="logo-sub mt-1 text-sm sm:text-base">AKBARNAGAR</div>
@@ -2857,7 +2970,7 @@ export default function Home() {
                  `DPP Generator — ${classNameOf(selClass ?? builderClass)} Maths`)}</h1>
             <p className="text-sm text-blue-100">{tr(lang, "subtitle")}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
             <span className="badge bg-white/20 text-white">{tr(lang, "teacher")} · Aniket Sir</span>
             {/* Interface bhasha: ek saaf chunav (Batch 4). Ye screen
                 ki bhasha hai; sawal ki bhasha Get me alag hai. */}
@@ -2873,7 +2986,7 @@ export default function Home() {
                 onClick={() => setLang("wa")}>WhatsApp Hindi</button>
             </span>
             {teacherSession?.email && (
-              <span className="badge bg-white/20 text-white" title={L("Logged-in teacher email", "Login wala teacher email")}>
+              <span className="badge max-w-full break-all bg-white/20 text-white" title={L("Logged-in teacher email", "Login wala teacher email")}>
                 ✉ {teacherSession.email}</span>
             )}
             {teacherSession ? (
@@ -2917,7 +3030,7 @@ export default function Home() {
         </div>
       </header>
       {!ready && <p role="status" className="mb-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-3 font-bold text-brand">⏳ {L("Website is loading… buttons will work in a moment.","Website khul rahi hai… ek pal me button kaam karenge.")}</p>}
-      {genBusy && !flow && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L("Building your DPP… please wait, download button is coming.","Tumhara DPP ban raha hai… thoda ruko, download button aa raha hai.")}{genProgress ? ` ${genProgress}` : ""}</p>}
+      {genBusy && !flow && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-green-50 border-2 border-green-600 px-3 py-3 font-black text-green-800">⏳ {L(`Building your ${paperNameOf(genPaperType)}… please wait, download button is coming.`,`Tumhara ${paperNameOf(genPaperType)} ban raha hai… thoda ruko, download button aa raha hai.`)}{genProgress ? ` ${genProgress}` : ""}</p>}
       {msg && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-brand-light border border-brand/30 px-3 py-2">{msg}</p>}
       {saveError && (
         <p role="alert" className="mb-3 rounded-lg border-2 border-red-500 bg-red-50 px-3 py-3 font-bold text-red-800">
@@ -3021,7 +3134,7 @@ export default function Home() {
             <p className="mt-1 text-lg font-semibold text-slate-700">{isTeacher ? L(
               "Tap Basic / Medium / Advance / Mixed in front of the chapter. The DPP will be made and the PDF will download by itself. Nothing else to do.",
               "Chapter ke saamne Basic / Medium / Advance / Mixed dabao. DPP banega aur PDF apne aap download ho jayega. Aur kuch nahi karna hai.")
-              : L("Har class ke chapter neeche dekho. DPP banana teacher ka kaam hai; approved student Practice me published DPP hal karega.",
+              : L("See every class chapter below. Making the DPP is the teacher's work; an approved student will solve the published DPP in Practice.",
                   "Har class ke chapter neeche dekho. DPP banana teacher ka kaam hai; approved student Practice me published DPP hal karega.")}</p>
             {isTeacher && (
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -3226,6 +3339,26 @@ export default function Home() {
                   onClick={() => setHistoryFilter(k)}>{label}</button>
               ))}
             </div>
+            <div className="mb-3 flex flex-wrap items-end gap-2">
+              <label className="min-w-0 flex-1 font-semibold">
+                {L("Search history — chapter, date or paper number", "History khojo — chapter, date ya paper number")}
+                <input className="input mt-1 min-h-[48px]" value={historyQuery}
+                  placeholder={L("e.g. Real Numbers, 22 Dec 2026, DPP 3, Test Paper", "jaise Real Numbers, 22 Dec 2026, DPP 3, Test Paper")}
+                  aria-label={L("Search history", "History khojo")}
+                  onChange={(e) => setHistoryQuery(e.target.value)} />
+              </label>
+              <label className="font-semibold">
+                {L("Date", "Date")}
+                <input type="date" className="input mt-1 min-h-[48px] w-auto" value={historyDate}
+                  aria-label={L("History date", "History date")}
+                  onChange={(e) => setHistoryDate(e.target.value)} />
+              </label>
+              {(historyQuery || historyDate || historyFilter !== "all") && (
+                <button className="btn-ghost min-h-[48px] px-4 font-black"
+                  onClick={() => { setHistoryQuery(""); setHistoryDate(""); setHistoryFilter("all"); }}>
+                  {L("Show all", "Saare dikhao")}</button>
+              )}
+            </div>
             <p className="mb-3 text-sm text-slate-600">{L(
               "Every DPP and every question is recorded with chapter, level and date. Making a DPP of the same chapter again always gives NEW questions — old questions never repeat in the year.",
               "Har DPP aur har sawal chapter, level aur date ke saath record hota hai. Usi chapter ka DPP dobara banane par hamesha NAYE sawal milenge — purana sawal saal bhar repeat nahi hoga.")}</p>
@@ -3242,29 +3375,42 @@ export default function Home() {
               </div>
             )}
             {!state.dpps.length && <p className="text-sm text-slate-500">{L("No DPP made yet. Your first DPP will appear here with its date, and you can download it again anytime.","Abhi koi DPP nahi bana hai. Pehla DPP yahan date ke saath dikhega, aur kabhi bhi dobara download kar sakoge.")}</p>}
+            {(() => {
+              const found = filterHistory(state.dpps.slice().reverse(),
+                { query: historyQuery, type: historyFilter, date: historyDate },
+                (d) => classNameOf(classOfDpp(d)));
+              return (<>
+            <p role="status" className="mb-2 font-bold text-slate-700">
+              {found.length} {L(found.length === 1 ? "paper found" : "papers found", "paper mile")}
+              {state.dpps.length !== found.length
+                ? L(` of ${state.dpps.length}`, ` — kul ${state.dpps.length} me se`) : ""}</p>
+            {!found.length && state.dpps.length > 0 && (
+              <p className="mb-2 rounded-2xl border-2 border-amber-500 bg-amber-50 p-3 font-bold text-amber-900">
+                {L("No paper matched this search. Check the chapter name/date, or tap Show all.",
+                   "Is khoj se koi paper nahi mila. Chapter ka naam/date dekho, ya Saare dikhao dabao.")}</p>
+            )}
             <div className="space-y-2">
-              {state.dpps.slice().reverse()
-                .filter((d) => historyFilter === "all"
-                  || (d.config.paperType ?? "dpp") === historyFilter)
-                .map((d) => (
+              {found.map((d) => (
                 <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: "#DCE6F5" }}>
                   <span><strong>{d.title}</strong>
                     <span className="block text-slate-600">{historyMetaOf(d)}</span></span>
                   <span className="flex flex-wrap gap-1">
-                    <button className="btn-ghost px-3 py-1 text-sm"
+                    <button className="btn-ghost min-h-[48px] px-3 py-2 text-sm font-black"
                       onClick={() => { setPrintDppId(d.id); setShowKey(false); setGaltiMsg(""); setTab("print"); }}>
                       👁 {d.config.paperType === "test"
                         ? L("See Test Paper", "Test Paper dekho")
                         : L("See DPP", "DPP dekho")}</button>
-                    <button className="btn-ghost px-3 py-1 text-sm" disabled={Boolean(pdfBusy)}
+                    <button className="btn-ghost min-h-[48px] px-3 py-2 text-sm font-black" disabled={Boolean(pdfBusy)}
                       onClick={() => { setPrintDppId(d.id); downloadPdf(false, d); }}>
                       ⬇ {d.config.paperType === "test" ? "Test Paper PDF" : "DPP PDF"}</button>
-                    <button className="btn-ghost px-3 py-1 text-sm" disabled={Boolean(pdfBusy)}
+                    <button className="btn-ghost min-h-[48px] px-3 py-2 text-sm font-black" disabled={Boolean(pdfBusy)}
                       onClick={() => { setPrintDppId(d.id); downloadPdf(true, d); }}>⬇ {L("Answer Key","Answer Key")}</button>
                   </span>
                 </div>
               ))}
             </div>
+              </>);
+            })()}
           </div>
           <SessionSection lang={lang} sessionName={sessionInfo.name}
             onSessionName={setSessionName} onReset={resetSession} />
@@ -3409,7 +3555,7 @@ export default function Home() {
             onSessionName={setSessionName} onReset={resetSession} />
           <TeachingSection key={sessionEpoch} lang={lang} cls={progressClass}
             className={isCustomClassId(progressClass) ? classNameOf(progressClass) : undefined}
-            onPhotoHybrid={onPhotoHybrid} onPdfHybrid={onPdfHybrid} />
+            onPhotoHybrid={onPhotoHybrid} onPdfHybrid={onPdfHybrid} onRename={renameChapter} />
         </section>
       )}
 
@@ -3605,13 +3751,13 @@ export default function Home() {
               <button className="btn-gold w-full py-4 text-xl" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false)}>
                 {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${downloadLabel(printDpp)}`}</button>
               <button className="btn-ghost mt-2 w-full py-3" disabled={busy} onClick={() => generate()}>
-                {busy ? L("Building new questions…","Naye sawal ban rahe hain…") : `↻ ${L("Make a NEW DPP again (new questions, never repeat)","Dobara NAYA DPP banao (naye sawal, repeat kabhi nahi)")}`}</button>
+                {busy ? L("Building new questions…","Naye sawal ban rahe hain…") : `↻ ${isTestPaper(printDpp) ? L("Make a NEW Test Paper again (new questions, never repeat)","Dobara NAYA Test Paper banao (naye sawal, repeat kabhi nahi)") : L("Make a NEW DPP again (new questions, never repeat)","Dobara NAYA DPP banao (naye sawal, repeat kabhi nahi)")}`}</button>
               <button className="btn-primary mt-2 w-full py-3 text-lg" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(true)}>
                 {pdfBusy === "key" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download Answer Key PDF (teacher only)","Answer Key PDF download karo (sirf teacher)")}`}</button>
             </div>
           )}
           <div className="card flex flex-wrap items-end gap-3">
-            <label>{L("Which DPP?","Kaun sa DPP?")}
+            <label>{L("Which paper?","Kaun sa paper?")}
               <select className="input" value={printDpp?.id ?? ""} onChange={(e) => setPrintDppId(e.target.value)}>
                 {state.dpps.map((d) => <option key={d.id} value={d.id}>{d.scheduledFor} — {d.title} ({d.questionIds.length} {L("questions","sawal")}){d.published ? L(" · published"," · publish") : ""}</option>)}
               </select></label>
@@ -3650,7 +3796,7 @@ export default function Home() {
                 <PrintPaper title={printDpp.title} questions={restoreTestMarks(printQuestions, printDpp.config)} answerKey={showKey} options={{ ...paperOptions, language: printDpp.config.language ?? qLang, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: printDpp.config.targetPages, ...metaForDpp(printDpp) }} />
                 {!showKey && previewBlock(printDpp, printQuestions, false)}
               </>
-            : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
+            : <p>{L('No paper yet — choose a chapter and tap Generate first.',"Abhi koi paper nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
         </section>
       )}
       <footer className="mt-6 text-center text-sm text-slate-500">
@@ -3671,12 +3817,12 @@ export default function Home() {
       </aside>}
       {/* Phone sticky download bar: visible as soon as a DPP is ready */}
       {justGeneratedDpp && !readyBarDismissed && !flow && tab !== "download" && isTeacher && (
-        <div className="fixed bottom-[72px] left-2 right-2 z-[70] flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:bottom-4 lg:left-auto lg:right-4 lg:w-[480px]" role="status">
+        <div className="fixed bottom-[72px] left-2 right-[84px] z-[70] flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:bottom-4 lg:left-auto lg:right-[104px] lg:w-[480px]" role="status">
           <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {justGeneratedDpp.title}</span>
           <button className="btn-gold shrink-0 px-5 py-4 text-lg" disabled={Boolean(pdfBusy)}
             onClick={() => downloadPdf(false, justGeneratedDpp)}>
             {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download PDF","PDF download karo")}`}</button>
-          <button className="btn-ghost shrink-0 px-2 py-2" aria-label={L("Close","Band karo")}
+          <button className="btn-ghost min-h-[48px] min-w-[48px] shrink-0 px-2 py-2" aria-label={L("Close","Band karo")}
             onClick={() => setReadyBarDismissed(true)}>✕</button>
         </div>
       )}
@@ -3691,7 +3837,7 @@ export default function Home() {
             {flow.stage === "done" && <div className="mb-3 text-6xl" aria-hidden>✅</div>}
             {flow.stage === "error" && <div className="mb-3 text-6xl" aria-hidden>⚠️</div>}
             <p className="text-2xl font-black text-brand">
-              {flow.stage === "generating" && L("DPP is being made…","DPP ban raha hai…")}
+              {flow.stage === "generating" && L(`${paperNameOf(flow.paperType)} is being made…`,`${paperNameOf(flow.paperType)} ban raha hai…`)}
               {flow.stage === "pdf" && L("PDF is downloading…","PDF download ho raha hai…")}
               {flow.stage === "done" && L("PDF downloaded!","PDF download ho gaya!")}
               {flow.stage === "error" && L("Something stopped","Kuch ruk gaya")}
@@ -3727,12 +3873,12 @@ export default function Home() {
                     <button className="btn-primary mt-3 w-full py-3 text-lg"
                       disabled={Boolean(pdfBusy)}
                       onClick={() => { setFlow(null); void downloadPdf(false, flowDpp); }}>
-                      ⬇ {L("DPP PDF (same paper)","DPP PDF (wahi paper)")}</button>
+                      ⬇ {L(`${paperNameOf(flowDpp.config.paperType)} PDF (same paper)`,`${paperNameOf(flowDpp.config.paperType)} PDF (wahi paper)`)}</button>
                   ) : (
                     <button className="btn-primary mt-3 w-full py-3 text-lg"
                       disabled={Boolean(pdfBusy)}
                       onClick={() => { setFlow(null); void downloadPdf(true, flowDpp); }}>
-                      ⬇ {L("Answer Key PDF of this DPP (teacher only)","Isi DPP ki Answer Key PDF (sirf teacher)")}</button>
+                      ⬇ {L(`Answer Key PDF of this ${paperNameOf(flowDpp.config.paperType)} (teacher only)`,`Isi ${paperNameOf(flowDpp.config.paperType)} ki Answer Key PDF (sirf teacher)`)}</button>
                   );
                 })()}
                 <button className="btn-ghost mt-3 w-full py-3 text-lg" onClick={() => setFlow(null)}>
@@ -3744,7 +3890,7 @@ export default function Home() {
                 <button className="btn-gold mt-4 w-full py-4 text-xl font-black"
                   onClick={() => flowRetryRef.current?.()}>
                   {flow.pageFitPages
-                    ? `⬇ ${L(`Make this DPP in ${flow.pageFitPages} pages`,`Yahi DPP ${flow.pageFitPages} page par banao`)}`
+                    ? `⬇ ${L(`Make this ${paperNameOf(flow.paperType)} in ${flow.pageFitPages} pages`,`Yahi ${paperNameOf(flow.paperType)} ${flow.pageFitPages} page par banao`)}`
                     : `↻ ${L("Try again","Dobara try karo")}`}</button>
                 <button className="btn-ghost mt-3 w-full py-3 text-lg" onClick={() => setFlow(null)}>
                   {L("Close","Band karo")}</button>

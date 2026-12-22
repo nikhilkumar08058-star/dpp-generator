@@ -175,6 +175,7 @@ export const hindiPaperText = (s: string): string =>
 
 export interface PaperOptions {
   language?: "hi" | "en"; paperType?: "dpp" | "test";
+  uiLang?: "en" | "wa"; // screen ki bhasha — galti message usi me (Batch C, point 22)
   testMarks?: number; testMinutes?: number; targetPages?: number;
   paperDate?: string; // teacher set date (YYYY-MM-DD), khaali = nahi chhapegi
   logoDataUrl?: string; watermark?: string; instituteName?: string;
@@ -643,9 +644,14 @@ async function buildOnce(args: {
       if (!exact.length) {
         const minPages = Math.min(...candidates.map((c) => c.effective));
         const maxPages = Math.max(...candidates.map((c) => c.effective));
-        const err = new Error(minPages > target
-          ? `Paper ${target} page me padhne layak fit nahi hoga — kam se kam ${minPages} page chahiye. Neeche wala button dabao, yahi DPP ${minPages} page par ban jayega, naya DPP banane ki zaroorat nahi.`
-          : `Paper ${target} page ka nahi ban sakta — itne sawal padhne layak bade font me bhi zyada se zyada ${maxPages} page ke honge. Neeche wala button dabao, yahi DPP ${maxPages} page par ban jayega.`);
+        const paperName = args.paperType === "test" ? "Test Paper" : "DPP";
+        const err = new Error(args.uiLang === "en"
+          ? (minPages > target
+            ? `The paper will not fit readably in ${target} page(s) — it needs at least ${minPages} pages. Tap the button below and this same ${paperName} will be made in ${minPages} pages; no need to make a new ${paperName}.`
+            : `The paper cannot be made in ${target} page(s) — with readable font these questions make at most ${maxPages} pages. Tap the button below and this same ${paperName} will be made in ${maxPages} pages.`)
+          : (minPages > target
+            ? `Paper ${target} page me padhne layak fit nahi hoga — kam se kam ${minPages} page chahiye. Neeche wala button dabao, yahi ${paperName} ${minPages} page par ban jayega, naya ${paperName} banane ki zaroorat nahi.`
+            : `Paper ${target} page ka nahi ban sakta — itne sawal padhne layak bade font me bhi zyada se zyada ${maxPages} page ke honge. Neeche wala button dabao, yahi ${paperName} ${maxPages} page par ban jayega.`));
         // Caller isse sahi page ginti wala button dikhayega; dobara
         // wahi hisaab chalana bekaar hai (noRetry).
         Object.assign(err, { noRetry: true,
@@ -759,7 +765,7 @@ async function buildOnce(args: {
       canvas.width = 0; canvas.height = 0; // memory turant chhodo
     }
     const blob = pdf.output("blob") as Blob;
-    if (!blob || blob.size < 1000) throw new Error("PDF khaali bana — dobara try karo");
+    if (!blob || blob.size < 1000) throw new Error(args.uiLang === "en" ? "The PDF came out empty — please try once more." : "PDF khaali bana — dobara try karo");
     return { blob, filename, size: blob.size, pages: pdfPage };
   } finally {
     stage.remove();

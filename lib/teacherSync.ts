@@ -231,17 +231,37 @@ function mergeTeaching(olderRaw: string | null | undefined, newerRaw: string | n
   const deletedSubs = new Set(deletions.subs);
   const out: Record<string, any[]> = {};
   const classKeys = new Set([...Object.keys(older), ...Object.keys(newer)]);
+  // Chapter pehchan: pehle id, phir naam (Batch C, point 17).
+  // Naam sudhara ho to id wahi rehti hai — purane naam wala chapter
+  // dusre device se dohra bankar wapas nahi aayega. Ek hi chapter
+  // do device par alag id se add ho to naam se ek ho jayega.
+  const mergeNamed = (olderList: any, newerList: any,
+      mergeItem: (oldItem: AnyRecord, newItem: AnyRecord) => AnyRecord) => {
+    const result: AnyRecord[] = [];
+    const usedOlder = new Set<number>();
+    const olderArr = (Array.isArray(olderList) ? olderList : [])
+      .filter(isRecord);
+    for (const item of (Array.isArray(newerList) ? newerList : [])
+        .filter(isRecord)) {
+      let idx = olderArr.findIndex((o, i) => !usedOlder.has(i)
+        && item.id && String(o.id ?? "") === String(item.id));
+      if (idx < 0) idx = olderArr.findIndex((o, i) => !usedOlder.has(i)
+        && norm(o.name) && norm(o.name) === norm(item.name));
+      if (idx >= 0) {
+        usedOlder.add(idx);
+        result.push(mergeItem(olderArr[idx], item));
+      } else result.push(item);
+    }
+    olderArr.forEach((o, i) => { if (!usedOlder.has(i)) result.push(o); });
+    return result;
+  };
   for (const cls of classKeys) {
-    const topics = mergeById(
-      Array.isArray(older[cls]) ? older[cls] : [],
-      Array.isArray(newer[cls]) ? newer[cls] : [],
-      // Ek hi chapter do device par alag id se add ho jaye to naam se ek ho.
-      (t) => norm(t.name) || String(t.id ?? ""),
+    const topics = mergeNamed(older[cls], newer[cls],
       (oldT, newT) => ({
         ...oldT,
         ...newT,
-        subs: mergeById(oldT.subs, newT.subs,
-          (s) => norm(s.name) || String(s.id ?? ""))
+        subs: mergeNamed(oldT.subs, newT.subs,
+          (oldS, newS) => ({ ...oldS, ...newS }))
           .filter((s) => !deletedSubs.has(String(s.id))),
       }),
     ).filter((t) => !deletedTopics.has(String(t.id)));

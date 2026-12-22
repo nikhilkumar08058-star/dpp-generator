@@ -40,7 +40,7 @@ assert.ok(!install.includes("dpp-install-dismissed"), "band karke hamesha gayab 
 assert.ok(install.includes("setShowSteps(true)"), "prompt na ho to step dikhen");
 assert.ok(install.includes("⋮ menu"), "menu wala step saaf likha");
 assert.ok(install.includes("Add to Home screen"), "Add to Home screen step");
-assert.ok(install.includes("calc(88px"), "update banner bottom-nav ke upar, kata na ho");
+assert.ok(install.includes("bottom-[160px]"), "update banner bottom-nav aur Talk Me ke upar, takraav nahi (Batch C point 23)");
 assert.ok(install.includes("whiteSpace: \"nowrap\""), "button text kata na ho");
 assert.ok(install.includes("132"), "button poora chauda dikhe");
 

@@ -1,6 +1,7 @@
 import { geminiModels } from "@/lib/geminiModels";
 import { NextResponse } from "next/server";
 import { fallbackChat, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
+import { scrubPrivateText } from "@/lib/privacyScrub";
 import {
   acquireAiSlot, checkAiRateLimit, clientIp, fetchWithTimeout,
   releaseAiSlot, scrubBhai,
@@ -136,15 +137,15 @@ function parseAiJson(text: string): Partial<ChatReply> | null {
 }
 
 
-// Privacy scrub: AI galti se bhi kisi vyakti ka naam le le to user tak
-// pahunchne se pehle hata do — sirf "team" bolo.
-const PRIVATE_NAMES = ["Man" + "ish", "R" + "en"];
+// Privacy scrub (Batch C, point 19): AI galti se bhi kisi vyakti ka
+// poora naam ya email likh de to user/saar tak pahunchne se pehle
+// hata do — sirf "team" bolo. Fallback jawab par bhi yahi niyam.
 function scrubNames(s: string): string {
-  let out = scrubBhai(s);
-  for (const n of PRIVATE_NAMES) {
-    out = out.replace(new RegExp(`\\b${n}(\\s+sir)?\\b`, "gi"), "team");
-  }
-  return out;
+  return scrubBhai(scrubPrivateText(s));
+}
+function scrubReply(r: ChatReply): ChatReply {
+  return { ...r, reply: scrubNames(r.reply), summary: scrubNames(r.summary),
+    chapter: scrubNames(r.chapter) };
 }
 
 async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatReply | null> {
@@ -266,7 +267,7 @@ export async function POST(req: Request) {
   const rate = checkAiRateLimit("chat", ip);
   if (!rate.ok || !acquireAiSlot("chat", ip)) {
     console.warn("[chat] rate limit — bina-AI jawab ja raha hai");
-    return NextResponse.json({ ...fallbackChat(messages, ctx), mode: "fallback" });
+    return NextResponse.json({ ...scrubReply(fallbackChat(messages, ctx)), mode: "fallback" });
   }
   try {
     const ai = await geminiChat(messages, ctx);
@@ -279,5 +280,5 @@ export async function POST(req: Request) {
     // Par wajah server log me dikhegi, chup-chaap nahi.
     console.error("[chat] geminiChat unexpected fail:", err instanceof Error ? err.message : String(err));
   }
-  return NextResponse.json({ ...fallbackChat(messages, ctx), mode: "fallback" });
+  return NextResponse.json({ ...scrubReply(fallbackChat(messages, ctx)), mode: "fallback" });
 }

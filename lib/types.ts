@@ -70,6 +70,11 @@ export interface DppConfig {
   // Test Paper: subjective me 2/3/5 marks ke kitne sawal (teacher bharta hai).
   // Kul marks = MCQ*1 + two*2 + three*3 + five*5, apne aap judta hai.
   testSubjectiveMarks?: { two: number; three: number; five: number };
+  // Har paper ke apne marks, usi paper ke record me pakke (Batch C,
+  // point 24): sawal id -> marks. Bank sawal par chipke marks dusra
+  // Test Paper badal deta tha, isliye History me pehla paper galat
+  // marks dikhata tha. Ab paper khulte hi yahi marks lagenge.
+  questionMarks?: Record<string, number>;
   paperDate?: string; // teacher khud set kare (YYYY-MM-DD); khaali = paper par date nahi chhapegi
   targetPages?: number; // teacher set page ginti (font/spacing adjust, sawal kabhi nahi kat-te)
   // Numbering (Manish order 20 Dec): class-wise alag. DPP = main session

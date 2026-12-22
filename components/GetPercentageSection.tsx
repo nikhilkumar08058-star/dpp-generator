@@ -73,6 +73,9 @@ export function GetPercentageSection(props: {
   const classOptions = props.classOptions?.length ? props.classOptions
     : [3, 4, 5, 6, 7, 8, 9, 10].map((c) => ({ id: c, name: `Class ${c}` }));
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
+  // Sahi naam har jagah (Batch C, point 22): Test Paper chuna ho to
+  // galti me bhi Test Paper hi bole, DPP nahi.
+  const paperName = props.paperType === "test" ? "Test Paper" : "DPP";
   const hasPhotoChapter = (name: string) =>
     (props.photoChapters ?? []).includes(normName(name));
   const hasPhotoSub = (chapter: string, sub: string) =>
@@ -251,25 +254,25 @@ export function GetPercentageSection(props: {
       return n;
     });
     if (safeCount < 5 || safeCount > 100)
-      return setError(L("Choose total questions first — 5 to 100, or tap a number above (20, 25, 30, 32, 40, 50, 100). No DPP was made.",
-        "Pehle kul sawal chuno — 5 se 100 ke beech, ya upar wala koi number dabao (20, 25, 30, 32, 40, 50, 100). DPP nahi bana."));
+      return setError(L(`Choose total questions first — 5 to 100, or tap a number above (20, 25, 30, 32, 40, 50, 100). No ${paperName} was made.`,
+        `Pehle kul sawal chuno — 5 se 100 ke beech, ya upar wala koi number dabao (20, 25, 30, 32, 40, 50, 100). ${paperName} nahi bana.`));
     if (paperPages !== null && (!Number.isInteger(paperPages) || paperPages < 1 || paperPages > 20))
       return setError(L("Paper pages must be a whole number from 1 to 20 — or leave the box empty. No paper was made.",
         "Paper ke page 1 se 20 ke beech poora number rakho — ya box khaali chhod do. Paper nahi bana."));
     const chosen = rows.filter((r) => r.pct > 0);
     if (!chosen.length)
-      return setError(L("Fill percentage in front of at least one chapter — how much of today's DPP should come from which chapter is your command.",
-        "Kam se kam ek chapter ke saamne percentage bharo — aaj ke DPP me kis chapter se kitna aayega, ye tumhara command hai."));
+      return setError(L(`Fill percentage in front of at least one chapter — how much of today's ${paperName} should come from which chapter is your command.`,
+        `Kam se kam ek chapter ke saamne percentage bharo — aaj ke ${paperName} me kis chapter se kitna aayega, ye tumhara command hai.`));
     if (totalPct !== 100)
-      return setError(L(`Chapter percentage total is ${totalPct}%, it must be 100%. Fix it, then Generate. No DPP was made.`,
-        `Chapter ka kul percentage ${totalPct}% hai, 100% hona chahiye. Theek karke phir Generate dabao. DPP nahi bana.`));
+      return setError(L(`Chapter percentage total is ${totalPct}%, it must be 100%. Fix it, then Generate. No ${paperName} was made.`,
+        `Chapter ka kul percentage ${totalPct}% hai, 100% hona chahiye. Theek karke phir Generate dabao. ${paperName} nahi bana.`));
     if (split.mcq === null || split.subjective === null)
-      return setError(L("Fill both boxes — how many MCQ and how many Subjective. If one type is not wanted, write 0 in its box. Or press All MCQ / All Subjective / Half-Half. No DPP was made.",
-        "Dono box bharo — MCQ kitne aur Subjective kitne. Ek prakar nahi chahiye to uske box me 0 likho. Ya Pura MCQ / Pura Subjective / Aadha-Aadha button dabao. DPP nahi bana."));
+      return setError(L(`Fill both boxes — how many MCQ and how many Subjective. If one type is not wanted, write 0 in its box. Or press All MCQ / All Subjective / Half-Half. No ${paperName} was made.`,
+        `Dono box bharo — MCQ kitne aur Subjective kitne. Ek prakar nahi chahiye to uske box me 0 likho. Ya Pura MCQ / Pura Subjective / Aadha-Aadha button dabao. ${paperName} nahi bana.`));
     if (split.mcq + split.subjective !== safeCount) {
       const diff = safeCount - split.mcq - split.subjective;
-      return setError(L(`MCQ ${split.mcq} + Subjective ${split.subjective} = ${split.mcq + split.subjective}, but total questions are ${safeCount} — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. No DPP was made.`,
-        `MCQ ${split.mcq} + Subjective ${split.subjective} = ${split.mcq + split.subjective}, par kul sawal ${safeCount} hain — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. DPP nahi bana.`));
+      return setError(L(`MCQ ${split.mcq} + Subjective ${split.subjective} = ${split.mcq + split.subjective}, but total questions are ${safeCount} — ${Math.abs(diff)} ${diff > 0 ? "less, fill that many more" : "more, reduce that many"}. No ${paperName} was made.`,
+        `MCQ ${split.mcq} + Subjective ${split.subjective} = ${split.mcq + split.subjective}, par kul sawal ${safeCount} hain — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. ${paperName} nahi bana.`));
     }
     // Test Paper marks hisaab (DPP me marks bilkul nahi).
     let testPlan: TestMarksPlan | undefined;
@@ -277,11 +280,11 @@ export function GetPercentageSection(props: {
       const two = marks.two ?? 0, three = marks.three ?? 0, five = marks.five ?? 0;
       if (two + three + five !== split.subjective) {
         const diff = split.subjective - two - three - five;
-        return setError(L(`Subjective marks hisaab: 2 marks ke ${two} + 3 marks ke ${three} + 5 marks ke ${five} = ${two + three + five} sawal, par subjective kul ${split.subjective} hain — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. Test Paper nahi bana.`,
+        return setError(L(`Subjective marks count: 2-mark ${two} + 3-mark ${three} + 5-mark ${five} = ${two + three + five} questions, but subjective total is ${split.subjective} — ${Math.abs(diff)} ${diff > 0 ? "less, fill that many more" : "more, reduce that many"}. No Test Paper was made.`,
           `Subjective marks hisaab: 2 marks ke ${two} + 3 marks ke ${three} + 5 marks ke ${five} = ${two + three + five} sawal, par subjective kul ${split.subjective} hain — ${Math.abs(diff)} ${diff > 0 ? "kam hai, utna aur bharo" : "zyada hai, utna kam karo"}. Test Paper nahi bana.`));
       }
       if (!minutes || minutes <= 0)
-        return setError(L("Fill Time (minutes) for the Test Paper — kitna time dena hai, ye tumhara command hai. Test Paper nahi bana.",
+        return setError(L("Fill Time (minutes) for the Test Paper — how much time to give is your command. No Test Paper was made.",
           "Test Paper ka Time (minute) bharo — kitna time dena hai, ye tumhara command hai. Test Paper nahi bana."));
       testPlan = { two, three, five, minutes,
         totalMarks: split.mcq * 1 + two * 2 + three * 3 + five * 5 };
@@ -294,8 +297,8 @@ export function GetPercentageSection(props: {
       // apna hai, wahan bank/AI usi naam se sawal banayega.
       if (cls < 101 && !r.match && !hasPhotoChapter(r.topic.name))
         return setError(L(
-          `Chapter "${r.topic.name}" was not found in ${clsLabel}. DPP was not made, and no other chapter's questions were given. Check the name in Teaching — write it like the book (e.g. Real Numbers, Polynomials) — or first send that chapter's photo/PDF in Teaching, then Generate.`,
-          `Chapter "${r.topic.name}" ${clsLabel} me nahi mila. DPP nahi bana, aur dusre chapter ke sawal bhi nahi diye gaye. Teaching me naam dekho — kitab jaisa likho (jaise Real Numbers, Polynomials) — ya pehle Teaching me us chapter ki photo/PDF bhejo, phir Generate dabao.`));
+          `Chapter "${r.topic.name}" was not found in ${clsLabel}. ${paperName} was not made, and no other chapter's questions were given. Check the name in Teaching — write it like the book (e.g. Real Numbers, Polynomials) — or first send that chapter's photo/PDF in Teaching, then Generate.`,
+          `Chapter "${r.topic.name}" ${clsLabel} me nahi mila. ${paperName} nahi bana, aur dusre chapter ke sawal bhi nahi diye gaye. Teaching me naam dekho — kitab jaisa likho (jaise Real Numbers, Polynomials) — ya pehle Teaching me us chapter ki photo/PDF bhejo, phir Generate dabao.`));
       // Bank me sawal na hon to DPP roko mat (Manish 21 Dec): AI khud
       // PDF/bank pattern reference dekh kar sawal bana lega. Dusre
       // chapter ke sawal tab bhi nahi aayenge — topic-bandish pakki hai.
@@ -303,14 +306,14 @@ export function GetPercentageSection(props: {
       if (r.subMode) {
         // Sub-topic hisaab: bhare hue sub-topic ka kul 100% ho.
         if (r.subTotal !== 100)
-          return setError(L(`In "${r.topic.name}", sub-topic percentage total is ${r.subTotal}%, it must be 100% — or leave every sub-topic box empty to take the whole chapter. No DPP was made.`,
-            `"${r.topic.name}" me sub-topic ka kul percentage ${r.subTotal}% hai, 100% hona chahiye — ya saare sub-topic box khaali chhod do, tab poora chapter chalega. DPP nahi bana.`));
+          return setError(L(`In "${r.topic.name}", sub-topic percentage total is ${r.subTotal}%, it must be 100% — or leave every sub-topic box empty to take the whole chapter. No ${paperName} was made.`,
+            `"${r.topic.name}" me sub-topic ka kul percentage ${r.subTotal}% hai, 100% hona chahiye — ya saare sub-topic box khaali chhod do, tab poora chapter chalega. ${paperName} nahi bana.`));
         let chapterLevelUsed = false;
         for (const s of r.subs) {
           if (s.pct <= 0) {
             if (s.levelTotal > 0)
-              return setError(L(`"${s.sub.name}" percentage is empty but its level is filled. Fill its percentage, or clear its level boxes. No DPP was made.`,
-                `"${s.sub.name}" ka percentage khaali hai par level bhara hai. Ya percentage bharo, ya level box khaali karo. DPP nahi bana.`));
+              return setError(L(`"${s.sub.name}" percentage is empty but its level is filled. Fill its percentage, or clear its level boxes. No ${paperName} was made.`,
+                `"${s.sub.name}" ka percentage khaali hai par level bhara hai. Ya percentage bharo, ya level box khaali karo. ${paperName} nahi bana.`));
             continue;
           }
           // Sub-topic ka seedha template na mile par chapter pakka mile to
@@ -319,17 +322,17 @@ export function GetPercentageSection(props: {
           // Sub-topic ke sawal bank me na hon to bhi DPP chalega —
           // AI usi sub-topic ke naye sawal bana lega (Manish 21 Dec).
           if (s.levelTotal > 0 && s.levelTotal !== 100)
-            return setError(L(`"${s.sub.name}" level total is ${s.levelTotal}%, it must be 100% (Basic + Moderate + Advance + Olympiad) — or leave its level boxes empty, then the chapter level will apply. No DPP was made.`,
-              `"${s.sub.name}" ke level ka kul ${s.levelTotal}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad) — ya uske level box khaali chhod do, tab chapter wala level chalega. DPP nahi bana.`));
+            return setError(L(`"${s.sub.name}" level total is ${s.levelTotal}%, it must be 100% (Basic + Moderate + Advance + Olympiad) — or leave its level boxes empty, then the chapter level will apply. No ${paperName} was made.`,
+              `"${s.sub.name}" ke level ka kul ${s.levelTotal}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad) — ya uske level box khaali chhod do, tab chapter wala level chalega. ${paperName} nahi bana.`));
           if (s.levelTotal === 0) chapterLevelUsed = true;
         }
         // Chapter level ka check tabhi, jab woh asal me use ho raha ho.
         if (chapterLevelUsed && chapterLevelTotal !== 100)
-          return setError(L(`Some sub-topic of "${r.topic.name}" has empty level boxes, so the chapter level will apply there — but chapter level total is ${chapterLevelTotal}%, it must be 100%. No DPP was made.`,
-            `"${r.topic.name}" ke kuch sub-topic ke level box khaali hain, wahan chapter wala level chalega — par chapter level ka kul ${chapterLevelTotal}% hai, 100% hona chahiye. DPP nahi bana.`));
+          return setError(L(`Some sub-topic of "${r.topic.name}" has empty level boxes, so the chapter level will apply there — but chapter level total is ${chapterLevelTotal}%, it must be 100%. No ${paperName} was made.`,
+            `"${r.topic.name}" ke kuch sub-topic ke level box khaali hain, wahan chapter wala level chalega — par chapter level ka kul ${chapterLevelTotal}% hai, 100% hona chahiye. ${paperName} nahi bana.`));
       } else if (chapterLevelTotal !== 100) {
-        return setError(L(`"${r.topic.name}" level total is ${chapterLevelTotal}%, it must be 100% (Basic + Moderate + Advance + Olympiad). No DPP was made.`,
-          `"${r.topic.name}" ke level ka kul ${chapterLevelTotal}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad). DPP nahi bana.`));
+        return setError(L(`"${r.topic.name}" level total is ${chapterLevelTotal}%, it must be 100% (Basic + Moderate + Advance + Olympiad). No ${paperName} was made.`,
+          `"${r.topic.name}" ke level ka kul ${chapterLevelTotal}% hai, 100% hona chahiye (Basic + Moderate + Advance + Olympiad). ${paperName} nahi bana.`));
       }
     }
     const segments: PercentageSegment[] = [];
@@ -390,7 +393,7 @@ export function GetPercentageSection(props: {
       for (const part of parts) {
         const lv = zeroLevel(part.name, part.levels);
         if (lv)
-          return setError(L(`"${part.name}" me ${LEVEL_LABEL[lv.key]} ${lv.pct}% gets no question. Increase questions or the level percentage.`,
+          return setError(L(`In "${part.name}", ${LEVEL_LABEL[lv.key]} ${lv.pct}% gets no question. Increase questions or the level percentage.`,
             `"${part.name}" me ${LEVEL_LABEL[lv.key]} ${lv.pct}% ko ek bhi sawal nahi mil raha. Sawal badhao ya level percentage badhao.`));
       }
     }
@@ -515,7 +518,7 @@ export function GetPercentageSection(props: {
                   setMinutes(e.target.value === "" ? null : Math.min(600, Math.max(0, Math.round(Number(e.target.value)) || 0))); }} />
             </label>
             <div className="rounded-xl bg-white p-3 shadow-sm">
-              <p className="text-lg font-black text-brand">{L("Kul marks", "Kul marks")}: {kulMarks}</p>
+              <p className="text-lg font-black text-brand">{L("Total marks", "Kul marks")}: {kulMarks}</p>
               <p className="text-sm font-semibold text-slate-600">
                 MCQ {split.mcq ?? 0}×1 + 2 marks×{two} + 3 marks×{three} + 5 marks×{five} = {kulMarks}</p>
               {/* Bhara hua time jaisa hai waisa dikhe aur paper par
@@ -529,7 +532,9 @@ export function GetPercentageSection(props: {
             </div>
           </div>
           <p className={`mt-2 font-black ${hisaabOk ? "text-green-700" : "text-red-700"}`}>
-            {L("Subjective hisaab", "Subjective hisaab")}: 2 marks ke {two} + 3 marks ke {three} + 5 marks ke {five} = {marksTotalQ}
+            {L("Subjective count", "Subjective hisaab")}: {lang === "en"
+              ? <>2-mark {two} + 3-mark {three} + 5-mark {five}</>
+              : <>2 marks ke {two} + 3 marks ke {three} + 5 marks ke {five}</>} = {marksTotalQ}
             {" "}/ subjective {split.subjective ?? "—"}
             {split.subjective !== null && marksTotalQ !== subjSet && (
               <> — {Math.abs(subjSet - marksTotalQ)} {subjSet - marksTotalQ > 0

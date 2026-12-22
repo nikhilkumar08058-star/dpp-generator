@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { scrubPrivateText } from "./privacyScrub";
 
 // Feedback: anyone (guest, no login) can send; only a logged-in teacher can
 // read the list (RLS in supabase/feedback.sql). Feedback never changes the
@@ -23,8 +24,18 @@ export interface FeedbackRow extends FeedbackInput {
 
 const QUEUE_KEY = "dpp-feedback-queue";
 
+// Privacy pakki (Batch C, point 19): khabar/saar me kisi ka poora
+// naam ya email kabhi na jaye — bhejne se pehle yahin saaf karo.
+const scrubInput = (input: FeedbackInput): FeedbackInput => ({
+  ...input,
+  name: scrubPrivateText(input.name),
+  message: scrubPrivateText(input.message),
+  chapter: scrubPrivateText(input.chapter),
+});
+
 /** Save one feedback to Supabase. Works guest with the publishable key. */
-export async function submitFeedback(input: FeedbackInput): Promise<void> {
+export async function submitFeedback(rawInput: FeedbackInput): Promise<void> {
+  const input = scrubInput(rawInput);
   const sb = db();
   if (!sb) throw new Error("Supabase configured nahi hai");
   const { error } = await sb.from("feedback").insert({
@@ -71,7 +82,8 @@ export async function listFeedback(): Promise<FeedbackRow[]> {
 }
 
 /** Fallback when Supabase save fails: keep it in this browser, never lose it. */
-export function queueFeedbackLocally(input: FeedbackInput): void {
+export function queueFeedbackLocally(rawInput: FeedbackInput): void {
+  const input = scrubInput(rawInput);
   try {
     const raw = localStorage.getItem(QUEUE_KEY);
     const queue = raw ? JSON.parse(raw) : [];
@@ -81,7 +93,8 @@ export function queueFeedbackLocally(input: FeedbackInput): void {
 }
 
 /** WhatsApp-style plain text the user can copy and send on WhatsApp. */
-export function feedbackCopyText(input: FeedbackInput): string {
+export function feedbackCopyText(rawInput: FeedbackInput): string {
+  const input = scrubInput(rawInput);
   const typeLabel = { liked: "Kya achha laga", problem: "Problem hai", change: "Change chahiye" }[input.type];
   return [
     "DPP Website Feedback",

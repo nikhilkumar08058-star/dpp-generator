@@ -4,14 +4,16 @@
 
 /* Brand palette lives in lib/theme.ts (poster navy + gold). */
 body { background: #F4F7FC; color: #12233F; @apply antialiased; }
-.btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-gold; }
+/* Button dabane layak bade (Batch C, point 23): har button kam se
+   kam 48px uncha — phone par ungli se aaram se dabega. */
+.btn { @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-gold; }
 .btn-primary { @apply btn text-white shadow-card; background: linear-gradient(135deg, #0B3D91, #0A2E6E); }
 .btn-primary:hover { background: linear-gradient(135deg, #0A2E6E, #06204E); }
 .btn-gold { @apply btn text-brand-dark shadow-card; background: #FFD93D; }
 .btn-gold:hover { background: #F5C518; }
 .btn-ghost { @apply btn border bg-white hover:bg-brand-light; border-color: #DCE6F5; color: #0A2E6E; }
 .card { @apply rounded-2xl border bg-white p-5 shadow-card; border-color: #DCE6F5; }
-.input { @apply w-full rounded-xl border px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-brand-bright; border-color: #C9D8F2; }
+.input { @apply min-h-[48px] w-full rounded-xl border px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-brand-bright; border-color: #C9D8F2; }
 .badge { @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold; }
 .hero { background: linear-gradient(135deg, #06204E 0%, #0A2E6E 55%, #0B3D91 100%); }
 .logo-main { color: #fff; font-weight: 900; letter-spacing: .04em; line-height: 1; }

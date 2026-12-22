@@ -166,7 +166,7 @@ export default function InstallApp({ lang = "en" }: { lang?: Lang }) {
           type="button"
           aria-label={L("Close steps", "Step band karo")}
           onClick={() => setShowSteps(false)}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[14px] font-bold text-slate-600"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[14px] font-bold text-slate-600"
         >
           ✕
         </button>
@@ -223,11 +223,11 @@ export default function InstallApp({ lang = "en" }: { lang?: Lang }) {
       )}
       {steps}
       {updateReady && (
-        <div role="alert" className="shadow-card"
+        // Banner Talk Me aur taiyaar-paper bar se takraye nahi
+        // (Batch C, point 23): phone par dono ke upar, badi screen
+        // par Talk Me ke baayein.
+        <div role="alert" className="fixed bottom-[160px] left-3 right-3 z-[96] shadow-card lg:bottom-6 lg:left-auto lg:right-[104px] lg:w-[480px]"
           style={{
-            position: "fixed", left: 12, right: 12,
-            bottom: "calc(88px + env(safe-area-inset-bottom, 0px))",
-            zIndex: 96, maxWidth: 560, margin: "0 auto",
             background: "#0A2E6E", color: "#fff", borderRadius: 16,
             border: "2px solid #FFD93D", padding: "12px 14px",
           }}>
@@ -238,11 +238,11 @@ export default function InstallApp({ lang = "en" }: { lang?: Lang }) {
               "Tumhara bhara kaam nahi udega. Jab taiyaar ho tab Refresh dabao — page apne aap refresh nahi hoga.")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" onClick={applyUpdate}
-              className="rounded-full px-5 py-2 font-black"
+              className="min-h-[48px] rounded-full px-5 py-2 font-black"
               style={{ background: "#FFD93D", color: "#0A2E6E" }}>
               ↻ {L("Refresh now", "Abhi refresh karo")}</button>
             <button type="button" onClick={dismissUpdate}
-              className="rounded-full bg-white/15 px-5 py-2 font-black text-white">
+              className="min-h-[48px] rounded-full bg-white/15 px-5 py-2 font-black text-white">
               {L("Later", "Baad me")}</button>
           </div>
         </div>

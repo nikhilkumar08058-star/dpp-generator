@@ -683,19 +683,19 @@ export function FeedbackAssistant(props: {
                 </p>
               </div>
               {ttsOk && (
-                <button className="rounded-full px-2 py-2 text-lg text-white" aria-label={L("Auto-speak replies", "Jawab apne aap bolo")}
+                <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2 py-2 text-lg text-white" aria-label={L("Auto-speak replies", "Jawab apne aap bolo")}
                   title={L("Auto-speak replies ON/OFF", "Jawab apne aap bolo ON/OFF")} onClick={toggleAutoSpeak}
                   style={{ opacity: autoSpeak ? 1 : 0.55 }}>{autoSpeak ? "🔊" : "🔇"}</button>
               )}
-              <button className="rounded-full px-2 py-2 text-lg text-white" aria-label={L("Voice conversation", "Awaaz se baat karo")}
+              <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2 py-2 text-lg text-white" aria-label={L("Voice conversation", "Awaaz se baat karo")}
                 title={L("Voice conversation: speak, hear reply, speak again", "Awaaz se baat: bolo, jawab suno, phir bolo")}
                 onClick={toggleVoiceMode}
                 style={{ background: voiceMode ? "#DC2626" : "transparent" }}>🎙</button>
-              <button className="rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("Chat history", "Purani baat-cheet")}
+              <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("Chat history", "Purani baat-cheet")}
                 title={L("Chat history", "Purani baat-cheet")} onClick={() => setShowHistory((v) => !v)}>☰</button>
-              <button className="rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("New chat", "Nayi baat-cheet")}
+              <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("New chat", "Nayi baat-cheet")}
                 title={L("New chat", "Nayi baat-cheet")} onClick={newChat}>＋</button>
-              <button className="rounded-full px-3 py-2 text-lg text-white" aria-label={L("Close", "Band karo")}
+              <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-3 py-2 text-lg text-white" aria-label={L("Close", "Band karo")}
                 onClick={() => { stopSpeaking(); setVoiceMode(false); voiceModeRef.current = false; recogRef.current?.stop(); setOpen(false); }}>✕</button>
             </div>
 
@@ -717,7 +717,7 @@ export function FeedbackAssistant(props: {
                       {new Date(sess.updatedAt).toLocaleDateString([], { day: "numeric", month: "short" })}
                     </span>
                     <button aria-label={L("Delete chat", "Baat-cheet hatao")} onClick={() => deleteSession(sess.id)}
-                      className="shrink-0 rounded-full px-2 py-1 text-slate-500">🗑</button>
+                      className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full px-2 py-1 text-slate-500">🗑</button>
                   </div>
                 ))}
               </div>

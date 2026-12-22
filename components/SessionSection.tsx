@@ -20,7 +20,7 @@ export function SessionSection({ lang, sessionName, onSessionName, onReset }: {
     <div className="card space-y-3">
       <h3 className="text-lg font-black text-brand">{L("Session", "Session")}</h3>
       <label className="block font-semibold">
-        {L("Session name (khud set karo)", "Session ka naam (khud set karo)")}
+        {L("Session name (set it yourself)", "Session ka naam (khud set karo)")}
         <input className="input mt-1 text-lg font-black" value={sessionName}
           placeholder={L("e.g. 2026–27", "Jaise 2026–27")}
           aria-label={L("Session name", "Session ka naam")}
@@ -38,14 +38,14 @@ export function SessionSection({ lang, sessionName, onSessionName, onReset }: {
       ) : (
         <div role="alert" className="space-y-3 rounded-2xl border-2 border-red-500 bg-red-50 p-4">
           <p className="text-lg font-black text-red-800">{L(
-            "Pakka? Naya session shuru karun?",
+            "Are you sure? Start a new session?",
             "Pakka? Naya session shuru karun?")}</p>
           <p className="font-semibold text-red-900">{L(
             "Reset will apply to all classes together (one institute session). Numbering will still run class-wise separately.",
             "Reset saari class par ek saath lagega (ek institute session). Numbering class-wise alag chalti rahegi.")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl bg-white p-3">
-              <p className="font-black text-red-700">{L("Ye saaf ho jayega:", "Ye saaf ho jayega:")}</p>
+              <p className="font-black text-red-700">{L("This will be cleared:", "Ye saaf ho jayega:")}</p>
               <ul className="mt-1 list-disc pl-5 font-semibold">
                 <li>{L("DPP number, chapter DPP number and Test number — all back to 1",
                         "DPP number, chapter ka DPP number aur Test number — sab phir 1 se")}</li>
@@ -60,7 +60,7 @@ export function SessionSection({ lang, sessionName, onSessionName, onReset }: {
               </ul>
             </div>
             <div className="rounded-xl bg-white p-3">
-              <p className="font-black text-green-700">{L("Ye bacha rahega:", "Ye bacha rahega:")}</p>
+              <p className="font-black text-green-700">{L("This will stay safe:", "Ye bacha rahega:")}</p>
               <ul className="mt-1 list-disc pl-5 font-semibold">
                 <li>{L("Teaching chapter and sub-topic names — no need to add again",
                         "Teaching ke chapter aur sub-topic ke naam — dobara add nahi karna padega")}</li>
@@ -79,11 +79,11 @@ export function SessionSection({ lang, sessionName, onSessionName, onReset }: {
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-gold flex-1 py-4 text-lg font-black"
               onClick={() => { onReset(); setConfirming(false); setDone(true); }}>
-              {L("Haan, naya session shuru karo", "Haan, naya session shuru karo")}
+              {L("Yes, start new session", "Haan, naya session shuru karo")}
             </button>
             <button type="button" className="btn-ghost flex-1 py-4 text-lg font-black"
               onClick={() => setConfirming(false)}>
-              {L("Nahi, rehne do", "Nahi, rehne do")}
+              {L("No, keep it", "Nahi, rehne do")}
             </button>
           </div>
         </div>
