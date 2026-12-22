@@ -36,9 +36,13 @@ assert(page.includes('| Wajah: ${data?.ok ?'),
 // 404 deta hai (21 Dec live log), uski jagah gemini-3.6-flash hai.
 const chat = fs.readFileSync(
   path.join(__dirname, '..', 'app', 'api', 'chat', 'route.ts'), 'utf8');
+const models = fs.readFileSync(
+  path.join(__dirname, '..', 'lib', 'geminiModels.ts'), 'utf8');
+assert(!models.includes('"gemini-2.5-flash",'), 'band 2.5-flash model list me na ho');
+assert(models.includes('"gemini-3.6-flash"'), '3.6-flash fallback ho');
+assert(models.includes('"gemini-3.1-flash-lite"'), '3.1 flash-lite free fallback ho');
 for (const src of [route, chat]) {
-  assert(!src.includes('"gemini-2.5-flash",'), 'band 2.5-flash model list me na ho');
-  assert(src.includes('"gemini-3.6-flash"'), '3.6-flash fallback ho');
+  assert(src.includes('geminiModels()'), 'model list ek hi jagah se aaye');
 }
 
 // Saaf sawal wali shart + aakhri fallback + client timeout.
@@ -46,7 +50,7 @@ for (const src of [route, chat]) {
 // server 130s leta tha jabki client 90s par kaat deta tha.
 assert(route.includes('.questions.some((q) => cleanDraft(q))'),
   'kam se kam ek saaf sawal ho tabhi jawab maano');
-assert(route.includes('"gemini-4-hydrogen"'), 'aakhri fallback model ho');
+assert(models.includes('"gemini-4-hydrogen"'), 'hydrogen free fallback ho');
 assert(page.includes('ctrl.abort(), 240000'),
   'client AI ko 240s de, 90s par na kaate');
 

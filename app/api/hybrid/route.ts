@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cleanDraft, gateMj05Figures, isMj05Class, MJ05_AI_RULE, HYBRID_ANGLES, type AiDraft } from "@/lib/hybrid";
+import { geminiModels } from "@/lib/geminiModels";
 import type { LevelKey } from "@/lib/getPlan";
 
 // AI banana + check + 503 par dobara try — 2 minute se zyada lag sakta hai.
@@ -46,16 +47,7 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
   maxTokens = 9000, accept?: (parsed: unknown) => boolean): Promise<unknown> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) { console.warn("[hybrid] GEMINI_API_KEY missing"); return null; }
-  const models = [...new Set([
-    process.env.GEMINI_MODEL?.trim(),
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-3.6-flash", // 2.5-flash band hai (404), ye chalta fallback hai
-    "gemini-4-hydrogen",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-  ].filter(Boolean) as string[])];
+  const models = geminiModels();
   const parts: Record<string, unknown>[] = [{ text: prompt }];
   for (const im of Array.isArray(image) ? image : image ? [image] : [])
     parts.push({ inlineData: { mimeType: im.mimeType, data: im.data } });

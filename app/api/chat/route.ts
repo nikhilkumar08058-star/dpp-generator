@@ -1,3 +1,4 @@
+import { geminiModels } from "@/lib/geminiModels";
 import { NextResponse } from "next/server";
 import { fallbackChat, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
 
@@ -147,17 +148,7 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
     console.warn("[chat] GEMINI_API_KEY env missing — fallback chalega");
     return null;
   }
-  // GEMINI_MODEL env set ho to wahi pehle, warna 2.5 -> 2.0 -> 1.5 kram me.
-  // Ek model fail ho (quota, naam, region) to agla try karo, baat ruke nahi.
-  const models = [...new Set([
-    process.env.GEMINI_MODEL?.trim(),
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-3.6-flash", // 2.5-flash band hai (404), ye chalta fallback hai
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-  ].filter(Boolean) as string[])];
+  const models = geminiModels();
   const contents = messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [
