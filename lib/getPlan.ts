@@ -56,6 +56,14 @@ const ALIASES: Record<string, string> = {
   geometry: "Basic Geometrical Concepts",
   "profit and loss": "Profit and Loss",
   "profit loss": "Profit and Loss",
+  // NCERT Class 7 ka "Comparing Quantities" RD Sharma me alag-alag
+  // chapter hai; teacher "Comparing Quantity/Proportion" likhe to
+  // Proportion wala hissa Ratio and Proportion chapter se milega
+  // (MJ 07, Manish 22 Dec — match na milne se DPP AI ke bharose atak
+  // jata tha). Khoj phir bhi usi class ke andar rehti hai.
+  "comparing quantity proportion": "Ratio and Proportion",
+  "comparing quantitie": "Ratio and Proportion",
+  "comparing quantity": "Ratio and Proportion",
   patterns: "Shapes and Patterns",
   pattern: "Shapes and Patterns",
   "money unitary method": "Money and Unitary Method",
@@ -103,8 +111,15 @@ export function matchTeachingTopic(
       ? chaptersOfClass(base)
       : [3, 4, 5, 6, 7, 8, 9, 10].flatMap((c) => chaptersOfClass(c))
     : chaptersOfClass(cls);
-  const alias = ALIASES[norm(name)];
-  const probes = alias && norm(alias) !== norm(name) ? [alias, name] : [name];
+  // Teacher chapter/sub-topic ek saath slash se likh sakta hai
+  // ("Comparing Quantity/Proportion", "Money/Unitary Method") — poora
+  // naam aur slash ke dono hisse, teeno se milan try karo, warna
+  // chapter match hi nahi hota aur DPP AI ke bharose atak jata hai.
+  const parts = [name, ...name.split(/[/|]/).map((p) => p.trim()).filter(Boolean)];
+  const probes = [...new Set(parts.flatMap((p) => {
+    const a = ALIASES[norm(p)];
+    return a && norm(a) !== norm(p) ? [a, p] : [p];
+  }))];
   let best: { s: number; m: TopicMatch } | null = null;
   for (const chapter of chapters) {
     for (const cand of [chapter.nameEn, chapter.nameHi]) {
