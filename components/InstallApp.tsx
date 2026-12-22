@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { APP_VERSION } from "@/lib/version";
 
 // Install-wala hissa: "Install app" button DO jagah hamesha saaf dikhega —
 // page ke upar header ke paas bhi aur neeche bhi — taaki scroll/cache se
@@ -18,6 +19,41 @@ type InstallPromptEvent = Event & {
 // Do button (header + neeche) hain, par service worker ek hi baar
 // register/update ho aur taaza-page reload bhi ek hi baar ho.
 let swSetupDone = false;
+let versionCheckDone = false;
+
+// Asli dikkat ye mili: WhatsApp ke andar khula page purana roop pakde
+// rehta hai — link dobara dabane par wahi atka page khulta hai, naya
+// button dikhta hi nahi. Ilaaj: page khulte hi, aur wapas saamne aate
+// hi, server se version milao; naya version ho to page ek baar khud
+// taaza khul jaye. Ek version par ek hi baar, ghumta nahi rahega.
+function checkForNewVersion() {
+  fetch("/api/health", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      const serverVersion = data?.version;
+      if (!serverVersion || serverVersion === APP_VERSION) return;
+      try {
+        if (sessionStorage.getItem("dpp-version-refreshed") === serverVersion) return;
+        sessionStorage.setItem("dpp-version-refreshed", serverVersion);
+      } catch {
+        // storage na mile to bhi ek reload theek hai
+      }
+      window.location.reload();
+    })
+    .catch(() => {});
+}
+
+function setupVersionCheck() {
+  if (versionCheckDone) return;
+  versionCheckDone = true;
+  checkForNewVersion();
+  // WhatsApp/browser purana page yaad se wapas laaye (bfcache) ya user
+  // dusre app se wapas aaye, tab bhi version milao.
+  window.addEventListener("pageshow", () => checkForNewVersion());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkForNewVersion();
+  });
+}
 
 function setupServiceWorker() {
   if (swSetupDone || !("serviceWorker" in navigator)) return;
@@ -49,6 +85,7 @@ export default function InstallApp({ variant = "floating" }: { variant?: "floati
 
   useEffect(() => {
     setupServiceWorker();
+    setupVersionCheck();
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as { standalone?: boolean }).standalone === true;

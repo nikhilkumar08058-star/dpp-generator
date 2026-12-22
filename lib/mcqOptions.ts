@@ -159,11 +159,10 @@ export function makeNumericDistractors(n: number): string[] {
 }
 
 // --- English paper pakka English (Talk Me problem 22 Dec 2026) --------
-// Manish 22 Dec safai: ye fix sirf naye/custom class (MJ 05 jaise,
-// classNo 101+) me lagega. Purani classes (3-10) me purana bartav
-// hu-ba-hu rahega — sab me change nahi karna hai.
-export const englishFixApplies = (classNo?: number): boolean =>
-  (classNo ?? 0) >= 101;
+// Manish 22 Dec latest safai: jo bhi system bane woh sab classes
+// ke liye hoga — English fix MJ 05/MJ 07 ke saath purani Class
+// 3-10 me bhi lagega, koi class chhooti nahi rahegi.
+export const englishFixApplies = (_classNo?: number): boolean => true;
 // English select karne par bhi DPP Hindi aa raha tha: (1) AI/bank sawal
 // bina textEn ke bhi bank me aa jate the aur paper Hindi par gir jata
 // tha, (2) MCQ options ka English roop hi nahi tha — sawal English,
@@ -226,6 +225,47 @@ const HINDI_OPTION_WORDS: Record<string, string> = {
   "बेलन": "cylinder", "शंकु": "cone", "कैनवास": "canvas", "रंग": "colour",
   "लागत": "cost", "लाभ": "profit", "रस्सी": "rope", "विभाजन": "division",
   "पढ़ी": "read", "जाएगी": "will be", "थोड़ी": "a little",
+  // Profit-Loss / paisa wale aam shabd (MJ 07 English DPP, 22 Dec):
+  "हानि": "loss", "प्रतिशत": "percent", "क्रय": "cost", "विक्रय": "selling",
+  "मूल्य": "price", "छूट": "discount", "ब्याज": "interest",
+  "साधारण": "simple", "चक्रवृद्धि": "compound", "मूलधन": "principal",
+  "मिश्रधन": "amount", "दर": "rate", "समय": "time", "प्रति": "per",
+  "अंकित": "marked", "कमीशन": "commission",
+  "कर": "tax", "वस्तु": "article", "सामान": "goods", "दुकानदार": "shopkeeper",
+  "ग्राहक": "customer", "खरीदा": "bought", "बेचा": "sold", "खरीद": "purchase",
+  "बिक्री": "sale", "महँगा": "costlier", "सस्ता": "cheaper",
+  "किलो": "kg", "दर्जन": "dozen", "जोड़ी": "pair",
+  "बचा": "left", "बचे": "left",
+  "ज्यादा": "more", "ज़्यादा": "more", "कम": "less", "समान": "equal",
+  "अलग": "different", "हर": "every", "सभी": "all",
+  "कितना": "how much", "कितने": "how many", "कितनी": "how many",
+  "होगा": "will be", "होगी": "will be", "होंगे": "will be",
+  "था": "was", "थी": "was", "थे": "were", "रहा": "remaining",
+  "मिला": "got", "मिले": "got", "दिया": "gave", "लिया": "took",
+  "वर्षों": "years", "महीनों": "months", "दिनों": "days",
+  "वार्षिक": "per year", "मासिक": "per month", "दैनिक": "per day",
+  "आय": "income", "व्यय": "expenditure", "बचत": "savings",
+  "वेतन": "salary", "मजदूरी": "wages", "किराया": "rent",
+  "समानुपात": "proportion", "प्रतिशतता": "percentage",
+  "भिन्न": "fraction", "दशमलव": "decimal", "पूर्णांक": "integer",
+  "सम": "even", "विषम": "odd", "अभाज्य": "prime",
+  "वर्गमूल": "square root", "घनमूल": "cube root", "घातांक": "exponent",
+  "गुणांक": "coefficient", "चर": "variable", "अचर": "constant",
+  "बहुपद": "polynomial", "रैखिक": "linear", "द्विघात": "quadratic",
+  "त्रिकोणमिति": "trigonometry", "सर्वसमिका": "identity",
+  "समांतर": "parallel", "लंबवत": "perpendicular", "समद्विबाहु": "isosceles",
+  "समबाहु": "equilateral", "विषमबाहु": "scalene", "चतुर्भुज": "quadrilateral",
+  "समांतरचतुर्भुज": "parallelogram", "आयत": "rectangle", "समचतुर्भुज": "rhombus",
+  "समलंब": "trapezium", "पंचभुज": "pentagon", "षट्भुज": "hexagon",
+  "वृत्त": "circle", "अर्धवृत्त": "semicircle", "गोला": "sphere",
+  "अर्धगोला": "hemisphere", "ठोस": "solid", "खोखला": "hollow",
+  "ऊंचाई": "height", "गहराई": "depth", "मोटाई": "thickness",
+  "गति": "speed", "चाल": "speed",
+  "क्षेत्र": "area", "घेरा": "perimeter", "सतह": "surface",
+  "इकाइयाँ": "units", "इकाइयों": "units", "माप": "measure",
+  "उचित": "proper",
+  "निम्न": "following", "निम्नलिखित": "following", "उपरोक्त": "above",
+  "कथन": "statement", "कारण": "reason", "उदाहरण": "example",
 };
 export function englishOptionText(s: string): string | null {
   let out = (s ?? "").trim();

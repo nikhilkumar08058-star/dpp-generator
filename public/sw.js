@@ -2,7 +2,7 @@
 // Niyam: hamesha pehle internet se taaza page/file; internet na ho
 // tabhi rakha hua page khule, taaki purana cached roop phone par
 // atka na rahe. /api/ kabhi cache nahi hota.
-const CACHE = "study-point-dpp-v2";
+const CACHE = "study-point-dpp-v4";
 const SHELL = ["/", "/manifest.webmanifest", "/pwa-icon/192", "/pwa-icon/512"];
 
 self.addEventListener("install", (event) => {

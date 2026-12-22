@@ -41,7 +41,7 @@ assert.ok(install.includes("150"), "button poora chauda dikhe");
 
 const page = fs.readFileSync("app/page.tsx", "utf8");
 assert.ok(page.includes('<InstallApp variant="header" />'), "header ke paas install button");
-assert.ok(sw.includes("study-point-dpp-v2"), "cache version naya");
+assert.ok(sw.includes("study-point-dpp-v4"), "cache version naya");
 assert.ok(sw.includes('cache: "no-store"'), "page hamesha taaza");
 const config = fs.readFileSync("next.config.mjs", "utf8");
 assert.ok(config.includes('source: "/sw.js"'), "sw.js purane cache se na aaye");
@@ -56,4 +56,10 @@ const icon = fs.readFileSync("app/pwa-icon/[size]/route.tsx", "utf8");
 assert.ok(icon.includes("DEFAULT_LOGO_DATA_URL"), "icon Study Point logo se");
 assert.ok(icon.includes("ImageResponse"));
 
+assert.ok(install.includes("checkForNewVersion"), "purana atka page khud taaza ho");
+assert.ok(install.includes("pageshow"), "bfcache se wapas aane par version jaanch");
+assert.ok(install.includes("visibilitychange"), "wapas saamne aane par version jaanch");
+const health = fs.readFileSync("app/api/health/route.ts", "utf8");
+assert.ok(health.includes("APP_VERSION"), "health taaza version de");
+assert.ok(health.includes("force-dynamic"), "health cache na ho");
 console.log("pwa-test pass: manifest Study Point DPP, 192/512/maskable PNG icon, offline network-first, Install button");

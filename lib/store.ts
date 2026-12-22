@@ -1,4 +1,5 @@
-import type { Attempt, Dpp, ProgressStatus, Question, ScheduleJob, Student } from "./types";
+import { DEFAULT_CONFIG, type Attempt, type Dpp, type ProgressStatus, type Question, type ScheduleJob, type Student } from "./types";
+const DEFAULT_FALLBACK_CONFIG = DEFAULT_CONFIG;
 // Local demo store (localStorage). Production persistence = Supabase tables in
 // supabase/schema.sql; the shapes here mirror those tables 1:1 so migration is direct.
 // Question usage history is NEVER deleted here either — status changes only.
@@ -13,15 +14,33 @@ export function loadState(): AppState {
     const raw = localStorage.getItem(KEY);
     if (!raw) return emptyState;
     const parsed = { ...emptyState, ...JSON.parse(raw) } as AppState;
+    // Kharab/adhura record page crash na kare (Application error,
+    // Manish 22 Dec): jo hissa sahi shape me hai wahi rakho, baaki
+    // khaali — sahi record kabhi nahi mitta.
+    const arr = <T,>(v: unknown): T[] => Array.isArray(v) ? v as T[] : [];
+    parsed.progress = parsed.progress && typeof parsed.progress === "object"
+      && !Array.isArray(parsed.progress) ? parsed.progress : {};
     // Older/slim saves may lack validation detail — restore a safe default
     // so bank/history screens never crash on a missing field.
-    parsed.bank = (parsed.bank ?? []).map((q) => ({
-      ...q,
-      validation: q.validation?.checks ? q.validation
-        : { passed: q.status !== "quarantined", checks: [], checkedAt: q.createdAt ?? "" },
-      usedInDppIds: q.usedInDppIds ?? [],
-    }));
-    parsed.dpps = parsed.dpps ?? [];
+    parsed.bank = arr<Question>(parsed.bank)
+      .filter((q) => q && typeof q === "object" && typeof q.id === "string")
+      .map((q) => ({
+        ...q,
+        textHi: q.textHi ?? "", textEn: q.textEn ?? "",
+        answer: q.answer ?? "", solutionHi: q.solutionHi ?? "",
+        chapterId: q.chapterId ?? "", topicId: q.topicId ?? "",
+        validation: q.validation?.checks ? q.validation
+          : { passed: q.status !== "quarantined", checks: [], checkedAt: q.createdAt ?? "" },
+        usedInDppIds: arr<string>(q.usedInDppIds),
+      }));
+    parsed.dpps = arr<Dpp>(parsed.dpps)
+      .filter((d) => d && typeof d === "object" && typeof d.id === "string")
+      .map((d) => ({ ...d, title: d.title ?? "", chapterIds: arr<string>(d.chapterIds),
+        topicIds: arr<string>(d.topicIds), questionIds: arr<string>(d.questionIds),
+        config: d.config && typeof d.config === "object" ? d.config : { ...DEFAULT_FALLBACK_CONFIG } }));
+    parsed.attempts = arr(parsed.attempts);
+    parsed.students = arr(parsed.students);
+    parsed.jobs = arr(parsed.jobs);
     return parsed;
   } catch { return emptyState; }
 }

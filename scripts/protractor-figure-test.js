@@ -66,7 +66,7 @@ for (const seed of [1, 7, 42, 99]) {
 assert(H.isMj05Class('MJ 05') && H.isMj05Class('mj05') && !H.isMj05Class('Class 6'));
 const gated = H.gateMj05Figures([{ figure: { kind: 'protractor', values: [50] } },
   { figure: { kind: 'circle', labels: ['O', '7 सेमी'] } }], 'Class 6');
-assert(!gated[0].figure && gated[1].figure, 'dusri class me chanda hata, purana figure raha');
+assert(gated[0].figure && gated[1].figure, 'sab classes me source figure raha (Manish 22 Dec)');
 assert(H.gateMj05Figures([{ figure: { kind: 'protractor', values: [50] } }], 'MJ 05')[0].figure,
   'MJ 05 me chanda raha');
 for (const seed of [1, 7, 42, 99]) {

@@ -51,6 +51,13 @@ const ALIASES: Record<string, string> = {
   "height and distance": "Heights and Distances",
   "surface area and volume": "Surface Areas and Volumes",
   "area related to circle": "Areas Related to Circles",
+  "basic geometry": "Basic Geometrical Concepts",
+  geometry: "Basic Geometrical Concepts",
+  "profit and loss": "Profit and Loss",
+  "profit loss": "Profit and Loss",
+  patterns: "Shapes and Patterns",
+  pattern: "Shapes and Patterns",
+  "money unitary method": "Unitary Method",
 };
 
 function score(teacher: string, candidate: string): number {
@@ -72,9 +79,16 @@ export function chaptersOfClass(cls: number): Chapter[] {
   return cls === 10 ? RD10_CHAPTERS : chaptersForClass(cls);
 }
 
-/** Teacher ke chapter naam ko usi class ke chapter se milao (chapter-only). */
+/** Teacher ke chapter naam ko usi class ke chapter se milao (chapter-only).
+ *  Custom class (MJ 05/MJ 07, id 101+) ka apna syllabus list nahi hai —
+ *  pehle match hi nahi milta tha, chapter photo-chapter ban jata tha,
+ *  template sawal band ho jate the aur AI fail hote hi DPP generate
+ *  nahi hota tha (Manish 22 Dec). Custom class me sab classes ke
+ *  chapter me naam milao, taaki wahi chapter ke sawal ban sakein. */
 export function matchTeachingTopic(cls: number, name: string): TopicMatch | null {
-  const chapters = chaptersOfClass(cls);
+  const chapters = cls >= 101
+    ? [3, 4, 5, 6, 7, 8, 9, 10].flatMap((c) => chaptersOfClass(c))
+    : chaptersOfClass(cls);
   const alias = ALIASES[norm(name)];
   const probe = alias ?? name;
   let best: { s: number; m: TopicMatch } | null = null;

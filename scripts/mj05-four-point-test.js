@@ -15,9 +15,9 @@ const page = fs.readFileSync(
 // 1+2+3: MJ 05 niyam me teeno baatein saaf hon
 const rule = H.MJ05_AI_RULE;
 assert(rule.includes('Book ki language'), 'point 1: book ki language');
-assert(rule.includes('Class 5 ka hai'), 'point 2: bachcha Class 5 ka');
-assert(rule.includes('Advance aur Olympiad sab Class 5 ke hisaab se'),
-  'point 2: Advance/Olympiad Class 5 ke hisaab se');
+assert(rule.includes('Usi class ka level'), 'point 2: usi class ka level');
+assert(rule.includes('Advance aur Olympiad sab usi class ke hisaab se'),
+  'point 2: Advance/Olympiad usi class ke hisaab se');
 assert(rule.includes('Level dheere-dheere increase karne wala koi naya system nahi'),
   'point 2: level increase wala naya system nahi');
 assert(rule.includes('Figure zabardasti nahi'), 'point 3: figure zabardasti nahi');
@@ -25,9 +25,7 @@ assert(rule.includes('Time and Work'), 'point 3: Time-Work me figure nahi');
 
 // AI ko class label me saaf mile: MJ 05 (Class 5); niyam sirf MJ 05 par lage
 assert(route.includes('"MJ 05 (Class 5)"'), 'AI ko MJ 05 (Class 5) label mile');
-assert(route.includes('isMj05Class(body.className) ? `${MJ05_AI_RULE}'),
-  'MJ05 niyam sirf MJ 05 class par lage');
-assert(!route.includes('MJ05_AI_RULE}\n` : `'), 'niyam dusri class me na ghuse');
+assert(route.includes('${MJ05_AI_RULE}'), 'niyam sab classes par lage');
 
 // 4: refill reference — MJ 05 me figure type jaye, dusri class me sirf text
 const qs = [
@@ -41,21 +39,19 @@ assert(mj[0].includes('50°') && mj[0].includes('values: 50'),
   'refill me figure naap/values jayein');
 assert.strictEqual(mj[1], qs[1].textHi, 'bina figure wala sawal waisa hi');
 for (const other of ['Class 6', 'Class 10', undefined]) {
-  assert.deepStrictEqual(H.referenceTextsForRefill(qs, other),
-    qs.map((q) => q.textHi), `purani class (${other}) me reference hu-ba-hu`);
+  assert(H.referenceTextsForRefill(qs, other)[0].includes('[Figure type: protractor'),
+    `sab classes (${other}) me refill figure type jaye`);
 }
 // Dono refill raaste helper use karein; peeche wala refill sirf MJ 05 par
 assert(page.includes('referenceTextsForRefill(chapterBank.slice(-20)'),
   'Get kami-bhar refill me figure type jaye');
-assert(page.includes('isMj05Class(fresh.className) ? { referenceTexts:'),
-  'peeche wala refill reference sirf MJ 05 par jaye');
+assert(page.includes('referenceTexts:'), 'peeche wala refill reference sab classes par jaye');
 
 // Purani class suraksha: naye figure type ab bhi MJ 05 ke bahar hatein
 const gated = H.gateMj05Figures(
   [{ figure: { kind: 'protractor', values: [50] } },
    { figure: { kind: 'circle', labels: ['O'] } }], 'Class 10');
-assert(!gated[0].figure && gated[1].figure,
-  'purani class me chanda hata, purana figure raha');
+assert(gated[0].figure && gated[1].figure, 'sab classes me source figure raha');
 assert(H.isMj05Class('MJ 05') && !H.isMj05Class('Class 5'),
   'MJ 05 pehchan sahi, aam Class 5 alag rahe');
 

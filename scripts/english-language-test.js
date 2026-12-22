@@ -71,18 +71,19 @@ assert(DEVA.test(questionHtml(qh, 0, false, { language: 'hi' })), 'Hindi paper H
 
 console.log('english-language-test: sab pass');
 
-// Gate pehchan: sirf custom class me fix
+// Gate pehchan: sab classes me fix (Manish 22 Dec latest)
 assert.strictEqual(M.englishFixApplies(101), true, 'MJ 05/custom me fix');
-assert.strictEqual(M.englishFixApplies(10), false, 'Class 10 purani, fix nahi');
-assert.strictEqual(M.englishFixApplies(undefined), false, 'bina class fix nahi');
+assert.strictEqual(M.englishFixApplies(102), true, 'MJ 07 me fix');
+assert.strictEqual(M.englishFixApplies(10), true, 'Class 10 me bhi fix');
+assert.strictEqual(M.englishFixApplies(3), true, 'Class 3 me bhi fix');
+assert.strictEqual(M.englishFixApplies(undefined), true, 'bina class bhi fix');
 
-// Purani class (Class 10) English paper: options pehle jaise Hindi
-// roop me chhapenge, English anuvaad nahi lagega
+// Sab classes English paper: options English me chhapenge
 const oldQ = { type: 'mcq', textHi: 'दो संख्याओं का HCF ज्ञात कीजिए।',
   textEn: 'Find the HCF of two numbers.',
   options: ['12 सेमी', '13 सेमी', '14 सेमी', '15 सेमी'], answer: '12 सेमी' };
-const oldHtml = questionHtml(oldQ, 0, false, { language: 'en', classNo: 10 });
-assert(DEVA.test(oldHtml), 'purani class me purana bartav: Hindi option chhape');
-const newHtml = questionHtml(oldQ, 0, false, { language: 'en', classNo: 101 });
-assert(!DEVA.test(newHtml), 'naye class me English option chhape');
-assert(newHtml.includes('12 cm'), 'naye class me 12 cm');
+for (const cls of [3, 7, 10, 101, 102]) {
+  const html = questionHtml(oldQ, 0, false, { language: 'en', classNo: cls });
+  assert(!DEVA.test(html), `Class ${cls} English paper me Hindi nahi`);
+  assert(html.includes('12 cm'), `Class ${cls} me 12 cm`);
+}

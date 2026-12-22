@@ -41,8 +41,8 @@ assert.ok(page.includes('const [progressClass, setProgressClass] = useState(10)'
 assert.ok(!page.includes('useState(6)'));
 assert.ok((page.match(/setTeacherClass\(/g) || []).length >= 5,
   'Home/Get/Teaching/one-tap/saved sab sync');
-assert.ok(page.includes('const metaClassNo = first?.classNo ?? dpp.config.classNo'));
-assert.ok(page.includes('const wrongClass = segments.find'));
+assert.ok(page.includes('isCustomClassId(dpp.config.classNo ?? 0)'), 'custom class paper pehchan pehle');
+assert.ok(page.includes('const wrongClass = isCustomClassId(builderClass) ? undefined'), 'custom class generate na ruke');
 
 // Class 10 sample PNG (Manish ko dikhane ke liye).
 const opts10 = { instituteName: 'Study Point Akbarnagar', paperNumber: 1,

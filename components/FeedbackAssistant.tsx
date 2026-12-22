@@ -196,7 +196,11 @@ export function FeedbackAssistant(props: {
       if (raw) {
         const clean = (s: string) => ["Man" + "ish", "R" + "en"].reduce((acc, n) => acc.replace(new RegExp(`\\b${n}(\\s+sir)?\\b`, "gi"), "team"), s);
         const parsed = JSON.parse(raw) as ChatSession[];
-        setSessions(parsed.map((x) => ({ ...x, msgs: x.msgs.map((m) => ({ ...m, text: clean(m.text) })) })));
+        setSessions((Array.isArray(parsed) ? parsed : [])
+          .filter((x) => x && Array.isArray(x.msgs))
+          .map((x) => ({ ...x, msgs: x.msgs
+            .filter((m) => m && typeof m.text === "string")
+            .map((m) => ({ ...m, text: clean(m.text) })) })));
       }
     } catch { /* purana kharab data — history khaali se shuru */ }
     const w = window as unknown as Record<string, unknown>;

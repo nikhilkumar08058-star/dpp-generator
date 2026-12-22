@@ -48,11 +48,10 @@ export interface AiDraft {
 export const normName = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f ]+/g, " ").replace(/\s+/g, " ").trim();
 
-// Source-figure wala kaam sirf MJ 05 class me (Manish 21 Dec raat
-// safai): sirf isi me karna hai, baaki class/website me kuch nahi
-// badalna. Naye figure type (chanda, ghadi, scale...) sirf MJ 05 ke
-// sawal me rahenge; dusri class me AI galti se de bhi de to figure
-// hat jayega, sawal pehle jaisa chalega.
+// Source-figure system sab classes ke liye (Manish 22 Dec latest):
+// source/PDF me jo figure type hai, DPP me usi type ki aakriti naap
+// ke saath bane — MJ 05, MJ 07 aur purani Class 3-10 sab me.
+// Figure sirf wahi jahan sawal ko zaroorat ho, galat figure nahi.
 export const isMj05Class = (className?: string) =>
   normName(className ?? "").replace(/ /g, "") === "mj05";
 export const MJ05_FIGURE_KINDS = new Set([
@@ -60,29 +59,27 @@ export const MJ05_FIGURE_KINDS = new Set([
   "set-square", "compass", "fraction-bar", "grid",
 ]);
 export function gateMj05Figures<T extends { figure?: FigureSpec }>(
-  drafts: T[], className?: string): T[] {
-  if (isMj05Class(className)) return drafts;
-  return drafts.map((d) => d.figure && MJ05_FIGURE_KINDS.has(d.figure.kind)
-    ? { ...d, figure: undefined } : d);
+  drafts: T[], _className?: string): T[] {
+  // Sab classes me source figure chalega — koi class gate nahi.
+  return drafts;
 }
 
-// MJ 05 ke 4 point (Manish 21 Dec raat, list dekh kar haan) — sirf
-// MJ 05 class me, baaki purani classes/system me kuch change nahi:
-// book ki language, Class 5 ka level, figure zabardasti nahi.
-export const MJ05_AI_RULE = `MJ 05 wali khaas shartein (sirf is class ke liye, pakki):
+// Sab classes ki khaas shartein (Manish 22 Dec latest): book ki
+// language, usi class ka level, figure zabardasti nahi — source
+// figure usi type ka, naap ke saath, sab classes me.
+export const MJ05_AI_RULE = `Sab classes wali khaas shartein (pakki):
 (क) Book ki language: DPP ke sawal ki language अध्यापक ki di hui book/photo/PDF ke hisaab se rakho — book me jis tarah ki bhasha, shabd aur sawal poochhne ka dhang hai, DPP me waisa hi rakho. Apni taraf se alag bhasha/dhang mat lao.
-(ख) Class 5 ka level: ye MJ 05 class hai, bachcha Class 5 ka hai. Sawal ka level purani classes ke system jaisa hi rakho — Basic, Moderate, Advance aur Olympiad sab Class 5 ke hisaab se hon, jaise Class 5 ka Advance/Olympiad hota hai. Upar ki class ka topic, bhasha ya kathinai bilkul nahi. Level dheere-dheere increase karne wala koi naya system nahi hai — level waisa hi rahega jaisa purani classes me hai.
+(ख) Usi class ka level: bachcha jis class ka hai, sawal ka level usi class ke hisaab se rakho — Basic, Moderate, Advance aur Olympiad sab usi class ke hisaab se hon, jaise us class ka Advance/Olympiad hota hai. Upar ki class ka topic, bhasha ya kathinai bilkul nahi. Level dheere-dheere increase karne wala koi naya system nahi hai — level waisa hi rahega jaisa purani classes me hai.
 (ग) Figure zabardasti nahi: figure sirf wahan banao jahan sawal ya source photo/PDF maangta hai, jaise geometry ke sawal me. Time and Work, paisa, sankhya jaise sawalo me figure zabardasti bilkul mat lagao — aise sawal bina figure ke, saaf text me banein. Source me jis type ki figure hai, DPP me usi type ki aakriti naap ke saath bane (niyam 18).`;
 
-// Refill (bank bharna) me source photo saath nahi hota — MJ 05 me
-// purane bank sawal ke saath uske figure ka type bhi bhejo, taaki
-// peeche bane sawal me bhi waisa hi figure bane. Dusri class me
-// purana roop hu-ba-hu: sirf sawal ka text, kuch nahi badla.
+// Refill (bank bharna) me source photo saath nahi hota — sab
+// classes me purane bank sawal ke saath uske figure ka type bhi
+// bhejo, taaki peeche bane sawal me bhi waisa hi figure bane.
 export function referenceTextsForRefill(
   questions: { textHi: string; figure?: FigureSpec }[],
   className?: string,
 ): string[] {
-  if (!isMj05Class(className)) return questions.map((q) => q.textHi);
+  void className;
   return questions.map((q) => q.figure
     ? `${q.textHi} [Figure type: ${q.figure.kind}`
       + `${q.figure.labels?.length ? `, naap/naam: ${q.figure.labels.join(", ")}` : ""}`

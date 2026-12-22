@@ -268,9 +268,15 @@ export default function Home() {
   const metaForDpp = (dpp?: Dpp | null) => {
     if (!dpp) return {};
     const first = chapterById(dpp.chapterIds[0]);
-    // Paper ki class wahi jo sawalo ke chapter ki hai — purane record
-    // me config.classNo galat bandha ho to bhi sahi class chhapegi.
-    const metaClassNo = first?.classNo ?? dpp.config.classNo ?? 10;
+    // Teacher ki banayi custom class (MJ 07 jaise) sabse pehle: uska
+    // chapter book ki purani class se match ho sakta hai (Profit and
+    // loss = Class 7), par paper MJ 07 ka hi hai. Pehle chapter wali
+    // purani class uth jati thi, isliye English paper me options
+    // Hindi aa gaye (Manish 22 Dec). Purani class ke paper me pehle
+    // jaisa hi: chapter wali class.
+    const metaClassNo = isCustomClassId(dpp.config.classNo ?? 0)
+      ? dpp.config.classNo!
+      : first?.classNo ?? dpp.config.classNo ?? 10;
     return { classNo: metaClassNo,
       className: dpp.config.className
         ?? (isCustomClassId(metaClassNo) ? classNameOf(metaClassNo) : undefined),
@@ -288,9 +294,11 @@ export default function Home() {
   // badle, naam ongoing ka hi. Test = sirf session Test number.
   // Number history se nikalta hai, isliye sirf successful generate par
   // badhta hai; dobara download par wahi purana number chhapta hai.
-  const classOfDpp = (d: Dpp) => chapterById(d.chapterIds[0])?.classNo
-    ?? d.config.classNo
-    ?? Number(d.title.match(/Class (\d+)/)?.[1]) ?? 10;
+  const classOfDpp = (d: Dpp) => isCustomClassId(d.config.classNo ?? 0)
+    ? d.config.classNo!
+    : chapterById(d.chapterIds[0])?.classNo
+      ?? d.config.classNo
+      ?? (Number(d.title.match(/Class (\d+)/)?.[1]) || 10);
   const ongoingChapterName = (cls: number): string | undefined => {
     try {
       const raw = localStorage.getItem(TEACHING_KEY);
@@ -1087,16 +1095,15 @@ export default function Home() {
         className: fresh.className,
         chapterName: fresh.chapterName, subTopicName: fresh.subTopicName,
         note: fresh.note, levels: want,
-        // Sirf MJ 05: refill me bank sawal ke saath figure ka type bhi
-        // jaye, taaki peeche bane sawal me waisa hi figure bane.
-        // Dusri class me purana roop hu-ba-hu, reference nahi jata.
-        ...(isMj05Class(fresh.className) ? { referenceTexts:
+        // Sab classes: refill me bank sawal ke saath figure ka type
+        // bhi jaye, taaki peeche bane sawal me waisa hi figure bane.
+        ...({ referenceTexts:
           referenceTextsForRefill(state.bank.filter((q) =>
             q.hybridClassNo === fresh.classNo
             && normName(q.hybridChapterName ?? "") === normName(fresh.chapterName)
             && (!fresh.subTopicName
               || normName(q.hybridSubTopicName ?? "") === normName(fresh.subTopicName)))
-            .slice(-20), fresh.className) } : {}),
+            .slice(-20), fresh.className) }),
         avoidTexts: avoidTextsFor(fresh.chapterName, fresh.subTopicName) });
       const drafts = (Array.isArray(data?.questions) ? data.questions : [])
         .map(cleanDraft).filter(Boolean) as AiDraft[];
@@ -1310,9 +1317,10 @@ export default function Home() {
     if (!isTeacher || busy) return;
     // Class mixing kabhi nahi: segment ka chapter chuni hui class ka
     // na ho to DPP nahi banega, saaf message milega.
-    const wrongClass = segments.find((seg) =>
-      !seg.chapterId.startsWith("photo-chapter:")
-      && (chapterById(seg.chapterId)?.classNo ?? builderClass) !== builderClass);
+    const wrongClass = isCustomClassId(builderClass) ? undefined
+      : segments.find((seg) =>
+        !seg.chapterId.startsWith("photo-chapter:")
+        && (chapterById(seg.chapterId)?.classNo ?? builderClass) !== builderClass);
     if (wrongClass) {
       setMsg(L(`"${wrongClass.chapterName}" is not a ${classNameOf(builderClass)} chapter — DPP was not made. Choose the right class first.`,
         `"${wrongClass.chapterName}" ${classNameOf(builderClass)} ka chapter nahi hai — DPP nahi bana. Pehle sahi class chuno.`));
@@ -1396,7 +1404,7 @@ export default function Home() {
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
         let bankPool = state.bank.filter((q) => q.source === "gemini"
           && q.status === "approved" && questionOptionsOk(q)
-          && (qLang !== "en" || !isCustomClassId(builderClass) || questionEnglishReady(q)) && q.hybridLevel === lv.key
+          && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
           && q.hybridClassNo === builderClass
           && !usedThisSession.has(q.id) && !pickedIds.has(q.id)
           && (q.chapterId === seg.chapterId
@@ -1446,7 +1454,7 @@ export default function Home() {
           const have = new Set(fromBank.map((q) => q.id));
           const chapterPool = state.bank.filter((q) => q.source === "gemini"
             && q.status === "approved" && questionOptionsOk(q)
-            && (qLang !== "en" || !isCustomClassId(builderClass) || questionEnglishReady(q)) && q.hybridLevel === lv.key
+            && (qLang !== "en" || questionEnglishReady(q)) && q.hybridLevel === lv.key
             && q.hybridClassNo === builderClass
             && !usedThisSession.has(q.id) && !pickedIds.has(q.id) && !have.has(q.id)
             && (q.chapterId === seg.chapterId
@@ -1553,7 +1561,7 @@ export default function Home() {
               [...fresh, ...got, ...aiAddedAll]) : [];
             aiAddedAll.push(...added);
             const usable = added.filter((q) => questionOptionsOk(q)
-              && (qLang !== "en" || !isCustomClassId(builderClass) || questionEnglishReady(q))
+              && (qLang !== "en" || questionEnglishReady(q))
               && questionFitsChapter(q.textHi,
                 `${seg.chapterName} ${chapterById(seg.chapterId)?.nameEn ?? ""}`));
             const takeMcq = usable.filter((q) => q.type === "mcq").slice(0, missingMcq);
@@ -1698,7 +1706,7 @@ export default function Home() {
       const inDpp = new Set(questions.map((q) => q.id));
       const pool = state.bank.filter((q) => q.status === "approved"
         && questionOptionsOk(q) && q.type === old.type && !inDpp.has(q.id)
-        && ((dpp.config.language ?? qLang) !== "en" || !isCustomClassId(dpp.config.classNo ?? 0) || questionEnglishReady(q))
+        && ((dpp.config.language ?? qLang) !== "en" || questionEnglishReady(q))
         // Badla sawal wahi sub-topic aur wahi level ka ho — warna
         // teacher ke percentage/level hisaab chup-chaap badal jayega.
         && (!old.hybridLevel || q.hybridLevel === old.hybridLevel)
