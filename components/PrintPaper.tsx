@@ -61,6 +61,8 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
               {questions.slice(c * rows, (c + 1) * rows).map((q, r) => (
                 <p key={q.id} style={{ marginBottom: layout.gap, overflowWrap: "break-word" }}>
                   <strong>{c * rows + r + 1}.</strong> <MathText text={answerText(q, en)} />
+                  {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>
+                    {" "}[{q.marks} {q.marks === 1 ? "mark" : "marks"}]</span> : null}
                 </p>
               ))}
             </div>

@@ -290,7 +290,7 @@ export function answerKeyLayout(questions: Question[]): AnswerKeyLayout {
     if (estimateAnswerKeyHeight(questions, c) <= AK_AVAILABLE_H) return c;
   return { columns: 6, font: 8, gap: 4 };
 }
-function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout, en = false): string {
+export function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout, en = false, isTest = false): string {
   const rows = Math.ceil(questions.length / layout.columns);
   const cols: string[] = [];
   for (let c = 0; c < layout.columns; c++) {
@@ -298,8 +298,10 @@ function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout, en = 
     for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
       if (i >= questions.length) break;
-      const mk = questions[i].marks
-        ? ` <span style="white-space:nowrap;">[${questions[i].marks} ${questions[i].marks === 1 ? "mark" : "marks"}]</span>` : "";
+      // Test Paper ki Answer Key me har jawab ke saamne uske marks
+      // pakka chhapein; DPP ki key me marks kabhi nahi.
+      const mk = isTest && questions[i].marks
+        ? ` <span style="white-space:nowrap;font-weight:700;">[${questions[i].marks} ${questions[i].marks === 1 ? "mark" : "marks"}]</span>` : "";
       items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${mathHtml(answerText(questions[i], en))}${mk}</div>`);
     }
     cols.push(`<div style="flex:1;min-width:0;">${items.join("")}</div>`);
@@ -550,7 +552,7 @@ async function buildOnce(args: {
       let picked: AnswerKeyLayout | null = null;
       let smallest: { layout: AnswerKeyLayout; h: number } | null = null;
       for (const cand of answerKeyCandidates()) {
-        measure.innerHTML = answerKeyGridHtml(questions, cand, args.language === "en");
+        measure.innerHTML = answerKeyGridHtml(questions, cand, args.language === "en", args.paperType === "test");
         const h = measure.offsetHeight;
         if (!smallest || h < smallest.h) smallest = { layout: cand, h };
         if (h <= avail) { picked = cand; break; }
@@ -632,8 +634,8 @@ async function buildOnce(args: {
       page.style.position = "relative";
       const akBody = answerKey && akLayout
         ? (akScale < 1
-          ? `<div style="transform:scale(${akScale});transform-origin:top left;width:${100 / akScale}%;">${answerKeyGridHtml(questions, akLayout, args.language === "en")}</div>`
-          : answerKeyGridHtml(questions, akLayout, args.language === "en"))
+          ? `<div style="transform:scale(${akScale});transform-origin:top left;width:${100 / akScale}%;">${answerKeyGridHtml(questions, akLayout, args.language === "en", args.paperType === "test")}</div>`
+          : answerKeyGridHtml(questions, akLayout, args.language === "en", args.paperType === "test"))
         : pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("");
       page.innerHTML = wm +
         (p === 0 ? headerHtml(title, answerKey, args) : "") +

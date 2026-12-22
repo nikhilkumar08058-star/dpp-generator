@@ -43,10 +43,38 @@ export function assignTestMarks(
 }
 
 /**
+ * Plan record na ho par kul marks pata hon (purana Test Paper, ya
+ * dusre raste se bana paper jahan sirf kul marks save hua): 2/3/5 ka
+ * aisa hisaab banao jiska kul bilkul wahi ho. Kai hisaab mumkin hon
+ * to teeno band sabse santulit wala chuno.
+ */
+export function deriveMarksPlan(
+  mcqCount: number, subCount: number, totalMarks?: number,
+): SubjectiveMarksPlan | null {
+  if (!totalMarks || subCount < 0) return null;
+  const subTotal = totalMarks - mcqCount;
+  let best: SubjectiveMarksPlan | null = null;
+  let bestScore = Infinity;
+  for (let five = 0; five <= subCount; five++)
+    for (let three = 0; three <= subCount - five; three++) {
+      const two = subCount - five - three;
+      if (two * 2 + three * 3 + five * 5 !== subTotal) continue;
+      const third = subCount / 3;
+      const score = Math.abs(two - third) + Math.abs(three - third)
+        + Math.abs(five - third);
+      if (score < bestScore) { bestScore = score; best = { two, three, five }; }
+    }
+  return best;
+}
+
+/**
  * History download: bank record me marks kho gaye hon (bank se chuna
  * sawal dobara save nahi hota tha) to paper ke record (plan) se wahi
  * marks wapas lagao. Record me marks sahi hon aur kul plan se mile
  * to wahi rakho — purana paper hu-ba-hu chhape.
+ * Plan bhi na ho to kul marks se hisaab banao; woh bhi na ho to har
+ * subjective ko 2 marks (sabse chhota band) — Answer Key me koi
+ * jawab bina marks ke kabhi na chhape, kul upar usi ka yog rahe.
  */
 export function restoreTestMarks(
   questions: Question[],
@@ -54,12 +82,17 @@ export function restoreTestMarks(
     testMarks?: number } | undefined,
 ): Question[] {
   if (config?.paperType !== "test") return questions;
-  const plan = config.testSubjectiveMarks;
   const mcqs = questions.filter((q) => q.type === "mcq");
   const subs = questions.filter((q) => q.type !== "mcq");
-  if (!plan || plan.two + plan.three + plan.five !== subs.length) {
-    // Plan record na ho: jo marks record me hain wahi, MCQ hamesha 1.
-    return questions.map((q) => q.type === "mcq" ? { ...q, marks: 1 } : q);
+  let plan = config.testSubjectiveMarks;
+  if (!plan || plan.two + plan.three + plan.five !== subs.length)
+    plan = deriveMarksPlan(mcqs.length, subs.length, config.testMarks)
+      ?? undefined;
+  if (!plan) {
+    // Koi hisaab record nahi: record wale marks rakho, MCQ hamesha 1,
+    // bina marks wala subjective 2 marks — jawab khaali na chhape.
+    return questions.map((q) => q.type === "mcq" ? { ...q, marks: 1 }
+      : q.marks ? q : { ...q, marks: 2 });
   }
   const recordedTotal = questions.reduce((s, q) =>
     s + (q.type === "mcq" ? 1 : (q.marks ?? 0)), 0);

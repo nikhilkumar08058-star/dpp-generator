@@ -177,6 +177,22 @@ const keyHtml = marked.map((q, i) =>
   P.questionHtml(q, i, true, { paperType: 'test', language: 'hi' })).join('');
 assert.ok(keyHtml.includes('[5 marks]') && keyHtml.includes('[1 mark]'),
   'Answer Key har jawab ke saath marks');
+// Plan record na ho, sirf kul marks ho: hisaab wapas bane, har jawab
+// ke marks chhapein aur kul upar wale Maximum Marks se mile.
+const noPlan = M.restoreTestMarks(historyQs,
+  { paperType: 'test', testMarks: 11 });
+assert.ok(noPlan.every((q) => q.marks), 'bina plan bhi har jawab ke marks');
+assert.strictEqual(M.totalMarksOf(noPlan), 11, 'bina plan kul marks exact');
+const gridHtml = P.answerKeyGridHtml(noPlan,
+  P.answerKeyLayout(noPlan), false, true);
+assert.ok((gridHtml.match(/\[(1 mark|2 marks|3 marks|5 marks)\]/g) || []).length
+  === noPlan.length, 'Answer Key grid me har jawab ke saamne marks');
+const dppGrid = P.answerKeyGridHtml(noPlan,
+  P.answerKeyLayout(noPlan), false, false);
+assert.ok(!/\[(1 mark|2 marks|3 marks|5 marks)\]/.test(dppGrid),
+  'DPP Answer Key me marks nahi');
+assert.ok(read('components/PrintPaper.tsx').includes('isTest && q.marks'),
+  'screen Answer Key me bhi har jawab ke marks');
 
 // 11/14) Page flow: slice ghuma kar bharna + AI ko marks
 const page = read('app/page.tsx');

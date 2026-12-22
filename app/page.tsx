@@ -25,7 +25,7 @@ import { mcqFirst, rotateDirections } from "@/lib/direction";
 import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
 import { questionOptionsOk, questionEnglishReady, englishOptions, englishOptionText, hasDevanagari, hasUsableEnglishText } from "@/lib/mcqOptions";
 import { questionFitsChapter } from "@/lib/mixTemplates";
-import { assignTestMarks, restoreTestMarks, totalMarksOf } from "@/lib/marks";
+import { assignTestMarks, deriveMarksPlan, restoreTestMarks, totalMarksOf } from "@/lib/marks";
 import { questionQualityOk, stripFigureAnswer } from "@/lib/questionQuality";
 import { baseClassOfCustomName } from "@/lib/customClasses";
 import { mathPlain } from "@/lib/mathText";
@@ -988,10 +988,18 @@ export default function Home() {
       window.scrollTo({ top: 0 }); return null;
     }
     const safeCount = Math.round(rawCount);
+    // Is raste se Test Paper bane to bhi 2/3/5 ka hisaab record me
+    // pakka rahe — sirf kul marks save hone se Answer Key me har
+    // jawab ke marks gayab ho jate the.
+    const legacyPlan = !over && paperType === "test"
+      ? deriveMarksPlan(Math.min(mcqCount, safeCount),
+          safeCount - Math.min(mcqCount, safeCount), testMarks ?? undefined)
+      : null;
     const effConfig: DppConfig = over
       ? { ...config, count: safeCount, distribution: DIFFICULTY_PRESETS[over.level], language: qLang, paperType: "dpp", mcqCount: 0 }
       : { ...config, count: safeCount, language: qLang, paperType, mcqCount,
           testMarks: testMarks ?? undefined, testMinutes: testMinutes ?? undefined,
+          testSubjectiveMarks: legacyPlan ?? undefined,
           targetPages: targetPages || undefined };
     setBusy(true); setGenBusy(true); setJustGeneratedId(""); setReadyBarDismissed(false); setMsg("");
     const effClass = chapterById(effChapter)?.classNo ?? 10;
@@ -1096,8 +1104,9 @@ export default function Home() {
             .map((q, i, arr) => fresh.filter((x) => x.status === "approved")
               .find((x) => x.id === q.id) ?? arr[i])
         : rotateDirections(fresh.filter((q) => q.status === "approved")));
-      fresh = [...approvedSorted, ...fresh.filter((q) => q.status !== "approved")];
-      const approved = approvedSorted;
+      const approved = legacyPlan
+        ? assignTestMarks(approvedSorted, legacyPlan) : approvedSorted;
+      fresh = [...approved, ...fresh.filter((q) => q.status !== "approved")];
       // Never present a partial DPP as "ready": if the full count did not
       // generate, no DPP is created/saved and the teacher stays on the
       // builder with a clear message (old questions never repeat silently).
@@ -1954,8 +1963,12 @@ export default function Home() {
         const haveIds = new Set(st.bank.map((q) => q.id));
         st.bank.push(...approved.filter((q) => !haveIds.has(q.id)));
         st.dpps.push(newDpp);
+        // Bank me pehle se rakhe sawal par bhi is paper ke marks
+        // chipkao — warna History se Answer Key bina marks ke banti thi.
+        const marksById = new Map(approved.map((a) => [a.id, a.marks]));
         st.bank = st.bank.map((q) => approved.some((a) => a.id === q.id)
-          ? { ...q, status: "used" as QuestionStatus, usedInDppIds: [...q.usedInDppIds, newDpp.id] } : q);
+          ? { ...q, marks: marksById.get(q.id) ?? q.marks,
+              status: "used" as QuestionStatus, usedInDppIds: [...q.usedInDppIds, newDpp.id] } : q);
         return st;
       });
       const levelLabel = { basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" } as const;
@@ -3451,7 +3464,7 @@ export default function Home() {
                       : L("Exact PDF page count will show as soon as the PDF is made.",
                           "PDF kitne page ka hoga, PDF bante hi saaf dikhega.")}
                 </p>
-                <PrintPaper title={printDpp.title} questions={printQuestions} answerKey={showKey} options={{ ...paperOptions, language: printDpp.config.language ?? qLang, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: undefined, ...metaForDpp(printDpp) }} />
+                <PrintPaper title={printDpp.title} questions={restoreTestMarks(printQuestions, printDpp.config)} answerKey={showKey} options={{ ...paperOptions, language: printDpp.config.language ?? qLang, paperType: printDpp.config.paperType ?? "dpp", testMarks: printDpp.config.testMarks, testMinutes: printDpp.config.testMinutes, paperDate: printDpp.config.paperDate, targetPages: undefined, ...metaForDpp(printDpp) }} />
                 {!showKey && previewBlock(printDpp, printQuestions, false)}
               </>
             : <p>{L('No DPP yet — choose a chapter and tap Generate first.',"Abhi koi DPP nahi bana hai — pehle chapter chuno aur Generate dabao.")}</p>}
