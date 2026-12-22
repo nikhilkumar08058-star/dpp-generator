@@ -730,6 +730,34 @@ for (const [cls, list] of Object.entries(RD_RAW)) {
   });
 }
 
+// Test Paper gehra bank ka chapter-skill naksha (Manish 22 Dec):
+// asal template lib/testDeep me hain aur sirf generator (server)
+// unhe jodta hai — phone par khulne wala page halka rahe, isliye
+// yahan sirf halka naksha hai: chapter -> skill, class, sub-topic.
+export interface ChapterSkillInfo {
+  skill: string; cls: number; chapterName: string;
+  subs: { topicId: string; subName: string }[];
+}
+export const CLASS_CHAPTER_SKILLS: Record<string, ChapterSkillInfo> = {};
+for (const [cls, list] of Object.entries(RAW)) {
+  list.forEach(([nameEn, , skill], i) => {
+    const id = `c${cls}-${String(i + 1).padStart(2, "0")}`;
+    const subs = PATTERN_CHAPTER_SUBS[nameEn];
+    CLASS_CHAPTER_SKILLS[id] = { skill, cls: Number(cls), chapterName: nameEn,
+      subs: subs
+        ? subs.map((sub, j) => ({ topicId: `${id}-t${j + 1}`, subName: sub }))
+        : [{ topicId: `${id}-main`, subName: "" }] };
+  });
+}
+for (const [cls, list] of Object.entries(RD_RAW)) {
+  list.forEach(([nameEn, skill, subs], i) => {
+    const id = `c${cls}-rd${String(i + 1).padStart(2, "0")}`;
+    CLASS_CHAPTER_SKILLS[id] = { skill, cls: Number(cls), chapterName: nameEn,
+      subs: subs.split("|").map((sub, j) =>
+        ({ topicId: `${id}-t${j + 1}`, subName: sub })) };
+  });
+}
+
 // Mixing sawal (Manish 21 Dec): geometry skill me asli figure,
 // baaki me lengthy case type — har class/chapter me mixing rahe.
 export const CLASS_MIX_TEMPLATES: Record<string, MixTemplate[]> = {};
