@@ -20,8 +20,12 @@ import {
 export const BACKUP_APP = "study-point-dpp";
 export const BACKUP_KIND = "teacher-backup";
 export const BACKUP_VERSION = 1;
-/** Isse badi file backup nahi maani jayegi (galat file rokne ke liye). */
-export const BACKUP_MAX_BYTES = 25 * 1024 * 1024;
+/** Isse badi file backup nahi maani jayegi (galat file rokne ke liye).
+ *  Seema 64 MB hai (Error list Batch C, point 17): saalo ka bank +
+ *  logo milkar purani 25 MB seema paar kar sakta tha aur asal backup
+ *  file hi "bahut badi" bolkar ruk jati thi. Galat file ki asal
+ *  pehchan neeche app/kind/shape jaanch hai, size sirf aakhiri rok. */
+export const BACKUP_MAX_BYTES = 64 * 1024 * 1024;
 
 export interface TeacherBackup {
   app: typeof BACKUP_APP;
@@ -154,6 +158,29 @@ export function backupSummary(snapshot: TeacherSnapshot): BackupSummary {
  * isliye restore se pehle ke deletion-nishan file wale se badal diye
  * jate hain.
  */
+/**
+ * Jagah kam padne par halka roop (point 17): bank ke sawal, DPP
+ * record, chapter — asal data sab bachega; sirf jaanch ki lambi
+ * detail (validation checks) aur purana student record hatega,
+ * jo DPP banne ke liye zaroori nahi hai. Bada backup device ki
+ * jagah par ruk kar poora fail na ho, isliye pehle poora, phir
+ * halka roop try hota hai.
+ */
+export function slimSnapshot(snapshot: TeacherSnapshot): TeacherSnapshot {
+  const keys = { ...snapshot.keys };
+  const state = parseRaw(keys["dpp-generator-state-v1"]);
+  if (state && typeof state === "object") {
+    if (Array.isArray(state.bank))
+      state.bank = state.bank.map((q: any) => q && typeof q === "object"
+        ? { ...q, validation: { passed: q.validation?.passed ?? true,
+            checks: [], checkedAt: q.validation?.checkedAt ?? "" } }
+        : q);
+    delete state.attempts; delete state.students; delete state.jobs;
+    keys["dpp-generator-state-v1"] = JSON.stringify(state);
+  }
+  return { ...snapshot, keys };
+}
+
 export function restoreBackup(
   storage: StorageLike,
   backup: TeacherBackup,
@@ -187,7 +214,14 @@ export function restoreBackup(
     try { before[key] = storage.getItem(key); } catch { before[key] = null; }
   }
   try {
-    applySnapshot(storage, out);
+    try {
+      applySnapshot(storage, out);
+    } catch {
+      // Bada backup device ki jagah par atka (point 17) — halka
+      // roop try karo, asal sawal/record sab bachega. Ye bhi fail
+      // ho to neeche purana record wapas rakhne wala rasta chalega.
+      applySnapshot(storage, slimSnapshot(out));
+    }
   } catch (e) {
     let rolledBack = true;
     for (const key of SYNC_KEYS) {

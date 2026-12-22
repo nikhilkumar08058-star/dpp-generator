@@ -84,15 +84,27 @@ export function applySnapshot(storage: StorageLike, snapshot: TeacherSnapshot): 
 
 /** Chhota pakka hash — record badla ya nahi, ye pehchanne ke liye. */
 export function snapshotHash(snapshot: Pick<TeacherSnapshot, "keys" | "deletions">): string {
-  const text = JSON.stringify({ keys: snapshot.keys, deletions: normalizeDeletions(snapshot.deletions) });
+  // Bade record par poora JSON ek aur badi string bana kar phone
+  // atkaya karta tha (Batch C, point 17) — har hissa seedha ginno,
+  // dusri copy mat banao. Nishan wahi kaam karega: record badla
+  // to hash badlega.
   let h1 = 0x811c9dc5;
   let h2 = 0x01000193;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 + c, 0x85ebca6b) >>> 0;
+  let total = 0;
+  const feed = (text: string) => {
+    total += text.length;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 + c, 0x85ebca6b) >>> 0;
+    }
+  };
+  for (const key of SYNC_KEYS) {
+    feed(key);
+    feed(snapshot.keys[key] ?? "");
   }
-  return `${text.length}-${h1.toString(36)}-${h2.toString(36)}`;
+  feed(JSON.stringify(normalizeDeletions(snapshot.deletions)));
+  return `${total}-${h1.toString(36)}-${h2.toString(36)}`;
 }
 
 export function parseSnapshot(value: unknown): TeacherSnapshot | null {
@@ -318,6 +330,21 @@ function mergeGetPlan(olderRaw: string | null | undefined,
   if (!isRecord(older) && !isRecord(newer)) return newerRaw ?? olderRaw ?? null;
   if (!isRecord(older)) return newerRaw ?? null;
   if (!isRecord(newer)) return olderRaw ?? null;
+  // Din-niyam (Batch C, point 15): chapter % aaj ka command hai.
+  // Do device ke din alag hon to sirf naye din wala plan bachega —
+  // kal ka % sync se aaj ke box me wapas nahi ghusega. Ek taraf
+  // din-nishan ho aur dusri taraf na ho (purana version) to bhi
+  // nishan wala hi chalega. Dono bina nishan hon to purana merge
+  // (screen par woh khaali hi khulega, din-nishan nahi hai).
+  const dayOf = (x: AnyRecord) =>
+    typeof x.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.day) ? x.day : null;
+  const olderDay = dayOf(older), newerDay = dayOf(newer);
+  if (olderDay || newerDay) {
+    if (olderDay && newerDay && olderDay !== newerDay)
+      return stringify(olderDay > newerDay ? older : newer);
+    if (!olderDay) return stringify(newer);
+    if (!newerDay) return stringify(older);
+  }
   // Do device par alag chapter ka % bhara ho to ek ka kaam dusre se
   // ude nahi (Batch 4, Problem 31): class ke andar chapter-wise jodo,
   // takraav par naya wala jeetega.
@@ -331,7 +358,8 @@ function mergeGetPlan(olderRaw: string | null | undefined,
     const n = isRecord(newer.byClass?.[cls]) ? newer.byClass[cls] : {};
     byClass[cls] = { ...o, ...n };
   }
-  return stringify({ ...older, ...newer, byClass });
+  return stringify({ ...older, ...newer, byClass,
+    ...(newerDay ?? olderDay ? { day: newerDay ?? olderDay } : {}) });
 }
 
 function mergePhotoRecords(olderRaw: string | null | undefined,
@@ -478,9 +506,11 @@ function stripPresentDeletions(
     Object.values(isRecord(x) ? x : {}).flatMap((list: any) =>
       Array.isArray(list) ? list.flatMap((t: any) =>
         Array.isArray(t?.subs) ? t.subs.map((sub: any) => String(sub?.id ?? "")) : []) : []));
-  const stateIds = (field: string) =>
-    ids(snapshot.keys["dpp-generator-state-v1"], (x) =>
-      Array.isArray(x?.[field]) ? x[field].map((item: any) => String(item?.id ?? "")) : []);
+  // Bada bank baar-baar parse na ho (point 17) — ek baar padho.
+  const stateOnce = parseJson(snapshot.keys["dpp-generator-state-v1"]);
+  const stateIds = (field: string) => new Set<string>(
+    Array.isArray(stateOnce?.[field])
+      ? stateOnce[field].map((item: any) => String(item?.id ?? "")) : []);
   const photoIds = ids(snapshot.keys["dpp-hybrid-photo-records-v1"], (x) =>
     Array.isArray(x) ? x.map((r: any) => String(r?.id ?? "")) : []);
   const classRaw = parseJson(snapshot.keys["dpp-custom-classes-v1"]);
@@ -584,8 +614,14 @@ export function deletionsFromChange(
   out.classes = [...new Set([...out.classes,
     ...[...beforeClasses].filter((id) => !afterClasses.has(id))])];
 
-  const stateIds = (raw: string | null | undefined, field: string) => ids(raw, (x) =>
-    Array.isArray(x?.[field]) ? x[field].map((item: any) => String(item?.id ?? "")) : []);
+  const stateCache = new Map<string, any>();
+  const stateIds = (raw: string | null | undefined, field: string) => {
+    const cacheKey = raw ?? "";
+    if (!stateCache.has(cacheKey)) stateCache.set(cacheKey, parseJson(raw));
+    const x = stateCache.get(cacheKey);
+    return new Set<string>(Array.isArray(x?.[field])
+      ? x[field].map((item: any) => String(item?.id ?? "")) : []);
+  };
   out.questions = [...new Set([...out.questions,
     ...diff(stateIds(before.keys["dpp-generator-state-v1"], "bank"),
       stateIds(after.keys["dpp-generator-state-v1"], "bank"))])];

@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { LEVEL_KEYS, allocate, matchChapterNameAsSubTopic, matchSubTopicAsChapter, matchTeachingSubTopic, matchTeachingTopic, subTopicHasQuestions, type LevelKey } from "@/lib/getPlan";
 import { normName } from "@/lib/hybrid";
 import { safeSetItem } from "@/lib/store";
+import { isTodayStamp, localDayKey } from "@/lib/dayCommand";
 
 // Get section (Manish order 20 Dec 2026): Teaching me jo topic Completed/
 // Ongoing hai woh yahan khud update ho jaye, naam dobara na likhna pade.
@@ -102,6 +103,10 @@ export function GetPercentageSection(props: {
   // Page ginti teacher set karega — khaali aayega, Ren tay nahi karega.
   const [paperPages, setPaperPages] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // Aaj ka din (Batch C, point 15): bhara hua command sirf aaj ka
+  // hai. Tab khula rahe aur din badal jaye to neeche wala watcher
+  // saare command box khaali kar dega — purani date/% nahi bachegi.
+  const dayRef = useRef(localDayKey());
   // Band-khula chapter (Manish 21 Dec): chapter simta rahe, click par
   // level + sub-topic percentage box khulein.
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
@@ -132,7 +137,10 @@ export function GetPercentageSection(props: {
     try {
       const raw = localStorage.getItem(PLAN_KEY);
       if (raw) { const x = JSON.parse(raw);
-        if (x && typeof x === "object" && x.byClass) setPlan(x.byClass); }
+        // Dusre device se aaya % bhi sirf aaj ka ho tabhi lagega —
+        // kal ka command sync se wapas nahi aayega (point 15).
+        if (x && typeof x === "object" && x.byClass && isTodayStamp(x.day))
+          setPlan(x.byClass); }
     } catch { /* purana bhara hisaab chalega */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.syncEpoch]);
@@ -142,7 +150,12 @@ export function GetPercentageSection(props: {
       OLD_PLAN_KEYS.forEach((k) => localStorage.removeItem(k));
       const raw = localStorage.getItem(PLAN_KEY);
       if (raw) { const x = JSON.parse(raw);
-        if (x && typeof x === "object") { setPlan(x.byClass ?? {});
+        // Chapter/level % aur MCQ baant sirf aaj ke hon tabhi
+        // lagenge (point 15). Kal ka bhara hua — ya bina din-nishan
+        // wala purana record — khaali box dega, teacher aaj ka
+        // command khud bharega. Usi din refresh par bhara bachega.
+        if (x && typeof x === "object" && isTodayStamp(x.day)) {
+          setPlan(x.byClass ?? {});
           if (x.split) setSplit({ mcq: x.split.mcq ?? null, subjective: x.split.subjective ?? null });
           // x.marks/x.minutes/x.paperDate/x.paperPages purani saved
           // setting se NAHI lagenge — box khaali khulenge (Batch B
@@ -152,6 +165,7 @@ export function GetPercentageSection(props: {
     try {
       const rawSession = sessionStorage.getItem(SESSION_MARKS_KEY);
       if (rawSession) { const x = JSON.parse(rawSession);
+        if (!isTodayStamp(x?.day)) throw new Error("purana din");
         const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
         if (x?.marks) setMarks({ two: num(x.marks.two), three: num(x.marks.three), five: num(x.marks.five) });
         setMinutes(num(x?.minutes)); }
@@ -159,6 +173,8 @@ export function GetPercentageSection(props: {
     try {
       const rawPaper = sessionStorage.getItem(SESSION_PAPER_KEY);
       if (rawPaper) { const x = JSON.parse(rawPaper);
+        // Wahi tab kal se khula ho to purani date/page nahi lagegi.
+        if (!isTodayStamp(x?.day)) throw new Error("purana din");
         if (typeof x?.paperDate === "string") setPaperDate(x.paperDate);
         if (Number.isInteger(x?.paperPages) && x.paperPages >= 1 && x.paperPages <= 20)
           setPaperPages(x.paperPages); }
@@ -168,19 +184,44 @@ export function GetPercentageSection(props: {
   useEffect(() => {
     if (!loaded) return;
     try {
-      sessionStorage.setItem(SESSION_MARKS_KEY, JSON.stringify({ marks, minutes }));
+      sessionStorage.setItem(SESSION_MARKS_KEY, JSON.stringify({ day: dayRef.current, marks, minutes }));
       sessionStorage.setItem(SESSION_PAPER_KEY,
-        JSON.stringify({ paperDate, paperPages }));
+        JSON.stringify({ day: dayRef.current, paperDate, paperPages }));
     } catch { /* session save na ho to bhi paper chalega */ }
     // marks/minutes/date/page local saved plan me NAHI jayenge, warna
     // agli baithak me purane bhare hue khud lag jayenge (khaali-box
     // niyam, Batch B point 10). Purana record bhi isi save se saaf.
     const ok = safeSetItem(localStorage, PLAN_KEY,
-      JSON.stringify({ byClass: plan, split }));
+      JSON.stringify({ day: dayRef.current, byClass: plan, split }));
     setSaveError(ok ? "" : L(
       "Your filled percentage could not be saved on this device (storage may be full). It will work now, but may not stay after refresh. Download data backup from the top and free some space.",
       "Bhara hua percentage is device par save nahi ho paya (jagah bhari ho sakti hai). Abhi chalega, par refresh ke baad nahi bachega. Upar se Data download karke backup rakho aur kuch jagah khaali karo."));
   }, [plan, split, marks, minutes, paperDate, paperPages, loaded]);
+
+  // Din badalte hi command khaali (point 15): wahi tab raat bhar
+  // khula rahe to subah purani date/chapter % saamne nahi hogi.
+  // Har 20 second, tab par wapas aane par aur screen dikhne par
+  // din jaancho. Teaching chapter/bank/history bilkul nahi chhuega.
+  useEffect(() => {
+    if (!loaded) return;
+    const checkDay = () => {
+      const today = localDayKey();
+      if (today === dayRef.current) return;
+      dayRef.current = today;
+      setPlan({}); setSplit({ mcq: null, subjective: null });
+      setMarks({ two: null, three: null, five: null });
+      setMinutes(null); setPaperDate(""); setPaperPages(null);
+      setOpenIds(new Set()); setError(""); setCountNote("");
+      props.onCountChange(0);
+    };
+    const timer = setInterval(checkDay, 20000);
+    window.addEventListener("focus", checkDay);
+    document.addEventListener("visibilitychange", checkDay);
+    return () => { clearInterval(timer);
+      window.removeEventListener("focus", checkDay);
+      document.removeEventListener("visibilitychange", checkDay); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
 
   const cleanEntry = (raw?: Entry): Entry => !raw ? { ...EMPTY_ENTRY }
     : { pct: raw.pct ?? null, basic: raw.basic ?? null, moderate: raw.moderate ?? null,

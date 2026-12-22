@@ -165,6 +165,14 @@ export function figureNeeded(
   if (sourceFigure) return true;
   if (VISUAL_KINDS.has(q.figure.kind)) return true;
   const text = `${q.textHi ?? ""} ${q.textEn ?? ""}`;
+  // Figure ke label me aisa naap jo sawal ke text me hai hi nahi —
+  // woh data figure me chhupa hai, figure hataya to sawal adhoora
+  // ho jayega. Aisi figure zaroorat wali hai (Batch C, point 19).
+  // Jo naap text me pehle se hai woh sajawat hai, woh nahi bachegi.
+  const labelNums = (q.figure.labels ?? [])
+    .flatMap((l) => [...l.matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]));
+  if (labelNums.some((n) => !new RegExp(`(^|[^0-9.])${n.replace(".", "\\.")}([^0-9.]|$)`).test(text)))
+    return true;
   if (NEEDS_FIGURE.test(text)) return true;
   // Figure hatane ke baad bhi text figure ki baat kare to sawal
   // tootta hai — aisi figure rakho, sawal kabhi adhoora na chhape.

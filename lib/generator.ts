@@ -15,7 +15,7 @@ import { CLASS_TEMPLATES, CLASS_MIX_TEMPLATES, CLASS_CHAPTER_SKILLS } from "./cl
 import { testDeepClass10, testSkillTemplates, testSolidShapeTemplates } from "./testDeep";
 import { CLASS10_MIX, allowedSolids } from "./mixTemplates";
 import { CLASS10_SUB_TEMPLATES } from "./class10SubTemplates";
-import { applyFigureRule, isLengthyText, type FigureSpec } from "./figure";
+import { applyFigureRule, figureNeeded, isLengthyText, type FigureSpec } from "./figure";
 import { classifyDirection, directionStats, rotateDirections } from "./direction";
 import { makeAnswerDistractors, makeNumericDistractors, mcqOptionsSensible, englishOptions, englishOptionText, hasUsableEnglishText, englishFixApplies, isSubjectiveOnlyQuestion } from "./mcqOptions";
 import { cleanDecimalNumbers } from "./mathText";
@@ -2042,6 +2042,17 @@ export function generateQuestions(args: {
   const lengthyTarget = Math.max(0,
     (count >= 30 ? Math.round(count * 0.25) : count >= 15 ? 4 : count >= 8 ? 2 : 1)
     - sameDpp.filter((q) => isLengthyText(q.textHi)).length);
+  // Zaroorat wali figure thodi badhe (Batch C, point 19): pehle
+  // figure sirf 1.4% sawalo me aata tha. Ab jin chapter me sach me
+  // figure-chahiye wale sawal hain (graph, ghadi, chanda, aakriti
+  // me chhupa data) unhe halki pehle-pasand milegi — chhota lakshya
+  // (20 sawal me 2, 50 me 4, 100 me 6). Bina-zaroorat figure ka
+  // lakshya bilkul nahi hai: pasand sirf unhi template ko milegi
+  // jinki figure niyam par khari utarti hai, aur chapter me aisa
+  // sawal na ho to figure 0 hi rahega, zabardasti kabhi nahi.
+  const figureTarget = Math.max(0,
+    (count >= 80 ? 6 : count >= 40 ? 4 : count >= 20 ? 2 : count >= 10 ? 1 : 0)
+    - sameDpp.filter((q) => q.figure).length);
   let figureMade = 0, lengthyMade = 0;
   // 50 sawal wala rasta (Batch A, point 1): pool ke pattern se
   // zyada sawal maange jayein to level-band dheela — warna band
@@ -2117,7 +2128,7 @@ export function generateQuestions(args: {
       && (mcqSlots.has(slotIdx) || forceAllMcq);
     type SlotEntry = { dead: number; think: Template[];
       base: Template[]; mix: Template[]; sweep: Template[];
-      lengthy: Template[] };
+      lengthy: Template[]; figure: Template[] };
     const slotCache = new Map<string, SlotEntry>();
     let freshChaptersCache: { dead: number;
       list: typeof usableChapters } | null = null;
@@ -2228,7 +2239,8 @@ export function generateQuestions(args: {
         // lamba subjective template slot atkaye rakhta tha.
         const sweep = mcqFirst(sweepAll);
         entry = { dead: slotDead.size, think, base, mix, sweep,
-          lengthy: sweep.filter((t) => templateIsLengthy(t)) };
+          lengthy: sweep.filter((t) => templateIsLengthy(t)),
+          figure: sweep.filter((t) => templateNeedsFigure(t)) };
         slotCache.set(chapter.id, entry);
       }
       const freshThink = entry.think;
@@ -2252,6 +2264,10 @@ export function generateQuestions(args: {
         // to kram se saare fresh template ek-ek karke try karo —
         // slot atkega nahi, bacha pattern milega hi.
         tpl = sweepPool[(slotAttempts * 7) % sweepPool.length];
+      else if (figureMade < figureTarget && entry.figure.length
+        && slotAttempts < 40
+        && (slotsLeftNow <= (figureTarget - figureMade) * 3 + 3 || r() < 0.35))
+        tpl = pick(r, entry.figure);
       else if (needLengthy && mixLengthy.length
         && (slotsLeftNow <= (lengthyTarget - lengthyMade) * 2 + 4 || r() < 0.5))
         tpl = pick(r, mixLengthy);
@@ -2557,9 +2573,18 @@ function shuffle<T>(r: R, arr: T[]): T[] {
 export { scale as _scale };
 
 const templateFigureCache = new Map<Template, boolean>();
-function templateHasFigure(tpl: Template): boolean {
+/** Template ka sawal sach me figure maangta hai ya figure sirf
+ *  sajawat hai (point 19)? Probe wahi roop dekhe jo generator
+ *  banata hai (stripFaltu ke baad), aur figure niyam se jaanche —
+ *  sajawat wali figure ko pehle-pasand kabhi nahi milegi. */
+function templateNeedsFigure(tpl: Template): boolean {
   let hit = templateFigureCache.get(tpl);
-  if (hit === undefined) { hit = Boolean(tpl(rng(999), 3).figure); templateFigureCache.set(tpl, hit); }
+  if (hit === undefined) {
+    const d = tpl(rng(999), 3);
+    hit = Boolean(d.figure) && figureNeeded(
+      { textHi: stripFaltu(d.textHi), textEn: d.textEn, figure: d.figure });
+    templateFigureCache.set(tpl, hit);
+  }
   return hit;
 }
 const templateLengthyCache = new Map<Template, boolean>();

@@ -31,7 +31,10 @@ import { baseClassOfCustomName } from "@/lib/customClasses";
 import { mathPlain } from "@/lib/mathText";
 import { aiReasonText } from "@/lib/aiGuard";
 import { runChunks } from "@/lib/translateChunks";
-import { renameInPhotoRecords, renameInState } from "@/lib/renameChapter";
+import { recordRename, renameInPhotoRecords, renameInState,
+  resolveRenamedChapter, resolveRenamedSub } from "@/lib/renameChapter";
+import { isTodayStamp, localDayKey } from "@/lib/dayCommand";
+import { APP_VERSION_LABEL } from "@/lib/version";
 import { filterHistory } from "@/lib/historySearch";
 import dynamic from "next/dynamic";
 import type { TeacherSession } from "@/lib/db";
@@ -304,11 +307,16 @@ export default function Home() {
     const loadedCustom = loadCustomClasses();
     setCustomClasses(loadedCustom);
     try {
-      const sp = sessionStorage.getItem("dpp-session-paper-type-v1");
-      if (sp === "dpp" || sp === "test") setPaperType(sp);
-      const sc = Number(sessionStorage.getItem("dpp-session-count-v1"));
-      if (Number.isFinite(sc) && sc > 0)
-        setTeacherCount(Math.min(100, Math.max(5, Math.round(sc))));
+      // Ginti/paper-prakar bhi aaj ka command hai (point 15): wahi
+      // tab kal se khula ho to purani ginti nahi lagegi, box khaali.
+      const sessionDay = sessionStorage.getItem("dpp-session-command-day-v1");
+      if (isTodayStamp(sessionDay)) {
+        const sp = sessionStorage.getItem("dpp-session-paper-type-v1");
+        if (sp === "dpp" || sp === "test") setPaperType(sp);
+        const sc = Number(sessionStorage.getItem("dpp-session-count-v1"));
+        if (Number.isFinite(sc) && sc > 0)
+          setTeacherCount(Math.min(100, Math.max(5, Math.round(sc))));
+      }
     } catch { /* session record na mile to khaali/DPP hi khulega */ }
     try {
       const savedUiLang = localStorage.getItem("dpp-ui-lang-v1");
@@ -334,6 +342,7 @@ export default function Home() {
     // Load se pehle default value save karke purani settings mat mitao.
     if (!settingsLoaded) return;
     try {
+      sessionStorage.setItem("dpp-session-command-day-v1", localDayKey());
       sessionStorage.setItem("dpp-session-paper-type-v1", paperType);
       if (homeCount > 0) sessionStorage.setItem("dpp-session-count-v1", String(homeCount));
       else sessionStorage.removeItem("dpp-session-count-v1");
@@ -344,6 +353,25 @@ export default function Home() {
       "Settings could not be saved on this device (storage may be full). They will work now, but may not stay after refresh. Download data backup from the top and free some space.",
       "Settings is device par save nahi ho payi (jagah bhari ho sakti hai). Abhi chalegi, par refresh ke baad nahi bachegi. Upar se Data download karke backup rakho aur kuch jagah khaali karo."));
   }, [settingsLoaded, qLang, lang, paperType, logoDataUrl, watermark, instituteName, customTopics, sessionStart, sessionEnd, homeCount, builderClass]);
+  // Din badalte hi Home ka command bhi khaali (point 15): tab
+  // raat bhar khula rahe to subah purani ginti/paper-prakar nahi
+  // bachega. Get ke %/date ka watcher Get section me hai.
+  const commandDayRef = useRef(localDayKey());
+  useEffect(() => {
+    const checkDay = () => {
+      const today = localDayKey();
+      if (today === commandDayRef.current) return;
+      commandDayRef.current = today;
+      setTeacherCount(0); setPaperType("dpp");
+    };
+    const timer = setInterval(checkDay, 20000);
+    window.addEventListener("focus", checkDay);
+    document.addEventListener("visibilitychange", checkDay);
+    return () => { clearInterval(timer);
+      window.removeEventListener("focus", checkDay);
+      document.removeEventListener("visibilitychange", checkDay); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const paperOptions = { language: qLang, paperType,
     sessionName: sessionInfo.name.trim() || undefined,
     testMarks: testMarks ?? undefined, testMinutes: testMinutes ?? undefined,
@@ -442,6 +470,9 @@ export default function Home() {
   const renameChapter = (p: { oldChapter: string; newChapter: string;
       subOld?: string; subNew?: string }) => {
     const cls = progressClass;
+    // Beech me chalta photo/PDF kaam bhi naye naam ke sahi bank me
+    // jaye (point 16) — badlav pehle yaad rakho.
+    recordRename(cls, p.oldChapter, p.newChapter, p.subOld, p.subNew);
     update((st) => {
       const r = renameInState(st.bank, st.dpps, cls,
         p.oldChapter, p.newChapter, p.subOld, p.subNew);
@@ -982,7 +1013,22 @@ export default function Home() {
           "Ye file bahut badi hai — ye hamari data backup file nahi hai. study-point-dpp-backup wali file chuno."));
         return;
       }
-      const backup = parseBackup(await file.text());
+      // Badi file tukdo me padho (point 17): poori file ek saath
+      // padhne par phone atak jata tha. Har tukde ke baad screen ko
+      // saans lene do aur progress dikhao — teacher ko pata chale
+      // kaam chal raha hai, ruka nahi hai.
+      const chunks: string[] = [];
+      const decoder = new TextDecoder();
+      const CHUNK = 1024 * 1024;
+      for (let at = 0; at < file.size; at += CHUNK) {
+        const buf = await file.slice(at, at + CHUNK).arrayBuffer();
+        chunks.push(decoder.decode(buf, { stream: at + CHUNK < file.size }));
+        if (file.size > 4 * 1024 * 1024)
+          setMsg(L(`Reading backup file… ${Math.min(100, Math.round(((at + CHUNK) / file.size) * 100))}% — please wait, do not close the page.`,
+            `Backup file padh raha hoon… ${Math.min(100, Math.round(((at + CHUNK) / file.size) * 100))}% — thoda intezaar karo, page band mat karo.`));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      const backup = parseBackup(chunks.join(""));
       if (!backup) {
         setMsg(L("This is not a correct data backup file, so nothing was changed. Choose the study-point-dpp-backup file downloaded from here.",
           "Ye sahi data backup file nahi hai, isliye kuch nahi badla. Yahan se download ki hui study-point-dpp-backup file chuno."));
@@ -1335,8 +1381,14 @@ export default function Home() {
       layer: (topic?.layer === "enrichment" ? "enrichment" : "bihar_board") as Question["layer"],
     };
   };
-  const addHybridDrafts = (drafts: AiDraft[], meta: ReturnType<typeof hybridMetaFor>,
-    cls: number, chapterName: string, subTopicName: string, extraPool: Question[] = []) => {
+  const addHybridDrafts = (drafts: AiDraft[], rawMeta: ReturnType<typeof hybridMetaFor>,
+    cls: number, rawChapterName: string, rawSubTopicName: string, extraPool: Question[] = []) => {
+    // Photo kaam chalte samay naam sudhra ho to sawal naye naam ke
+    // sahi bank me jayein, purane naam me atke nahi (point 16).
+    const chapterName = resolveRenamedChapter(cls, rawChapterName);
+    const subTopicName = resolveRenamedSub(cls, chapterName, rawSubTopicName);
+    const meta = chapterName === rawChapterName && subTopicName === rawSubTopicName
+      ? rawMeta : hybridMetaFor(cls, chapterName, subTopicName);
     const pool = [...state.bank, ...extraPool].map((q) => ({ textHi: q.textHi, topicId: q.topicId,
       fingerprint: q.fingerprint, structuralKey: q.structuralKey }));
     const fresh: Question[] = [];
@@ -3633,9 +3685,32 @@ export default function Home() {
               <label className="font-semibold">{L("Logo photo","Logo ki photo")}
                 <input type="file" accept="image/*" className="input mt-1"
                   onChange={(e) => { const f = e.target.files?.[0]; if (!f) return;
-                    const rd = new FileReader();
-                    rd.onload = () => setLogoDataUrl(String(rd.result ?? ""));
-                    rd.readAsDataURL(f); }} />
+                    // Logo chhota karke rakho (point 17): phone ki
+                    // badi photo jaisi hai waisi save ho jati thi,
+                    // backup file MBs me phool jati thi aur wapas
+                    // laane par rukti thi. Paper par logo chhota hi
+                    // chhapta hai — 512px kaafi hai.
+                    const url = URL.createObjectURL(f);
+                    const img = new Image();
+                    img.onload = () => {
+                      try {
+                        const scale = Math.min(1, 512 / Math.max(img.width, img.height, 1));
+                        const canvas = document.createElement("canvas");
+                        canvas.width = Math.max(1, Math.round(img.width * scale));
+                        canvas.height = Math.max(1, Math.round(img.height * scale));
+                        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        setLogoDataUrl(canvas.toDataURL("image/png"));
+                      } catch {
+                        const rd = new FileReader();
+                        rd.onload = () => setLogoDataUrl(String(rd.result ?? ""));
+                        rd.readAsDataURL(f);
+                      } finally { URL.revokeObjectURL(url); }
+                    };
+                    img.onerror = () => { URL.revokeObjectURL(url);
+                      const rd = new FileReader();
+                      rd.onload = () => setLogoDataUrl(String(rd.result ?? ""));
+                      rd.readAsDataURL(f); };
+                    img.src = url; }} />
                 <span className="text-sm font-normal text-slate-500">{L("Saved on this device only","Sirf is phone/computer me save hoga")}</span></label>
               {logoDataUrl && <div className="flex items-end gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -3646,8 +3721,8 @@ export default function Home() {
           </details>
           <p className="text-sm text-slate-600">{L("Suggested time: about 45-60 minutes for 30 questions (not printed on the paper). Questions go easy to hard; Mixed is shuffled. Answer key has solution + common mistake for every question.","Salah: 30 sawal ke liye lagbhag 45-60 minute (paper par nahi chhapta). Sawal aasan se mushkil jaate hain; Mixed mile-jule hote hain. Answer key me har sawal ka hal + aam galti hai.")}</p>
           <p className="text-sm text-slate-600">{L(
-            "Questions are made by us at NCERT / RS Aggarwal-level pattern, never copied from any book. Every question passes syllabus, answer, solution and duplicate checks. Old questions never repeat in the year — if questions run short you get a clear message, never a silent repeat.",
-            "Sawal hum khud banate hain, NCERT / RS Aggarwal level ke pattern par, kisi kitab se copy nahi. Har sawal syllabus, jawab, hal aur duplicate check pass karta hai. Purana sawal saal bhar repeat nahi hota — sawal kam padein to saaf message milega, chupke se repeat nahi hoga.")}</p>
+            "Questions are made by us at NCERT / RD Sharma-level pattern, never copied from any book. Every question passes syllabus, answer, solution and duplicate checks. Old questions never repeat in the year — if questions run short you get a clear message, never a silent repeat.",
+            "Sawal hum khud banate hain, NCERT / RD Sharma level ke pattern par, kisi kitab se copy nahi. Har sawal syllabus, jawab, hal aur duplicate check pass karta hai. Purana sawal saal bhar repeat nahi hota — sawal kam padein to saaf message milega, chupke se repeat nahi hoga.")}</p>
         </section>
       )}
 
@@ -3828,7 +3903,7 @@ export default function Home() {
         </section>
       )}
       <footer className="mt-6 text-center text-sm text-slate-500">
-        {L("Study Point, Akbarnagar · Version 20 Dec · Questions are original, not copied from any book · Students never get the answer key with the DPP","Study Point, Akbarnagar · Version 20 Dec · Sawal original hain, kisi kitab se copy nahi · Answer key students ko DPP ke saath nahi milti")}
+        {L(`Study Point, Akbarnagar · Version ${APP_VERSION_LABEL} · Questions are original, not copied from any book · Students never get the answer key with the DPP`,`Study Point, Akbarnagar · Version ${APP_VERSION_LABEL} · Sawal original hain, kisi kitab se copy nahi · Answer key students ko DPP ke saath nahi milti`)}
       </footer>
       </main>
       {/* Desktop sidebar */}

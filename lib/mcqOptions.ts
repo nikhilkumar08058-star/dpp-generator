@@ -177,6 +177,19 @@ export function mcqTrickyProblem(options: string[], answer: string): string | nu
     if (dNums.every((d) => d.length === 1
       && Math.abs(d[0] - ansNums[0]) <= 2))
       return "vikalp sirf ±1/±2 hain, tricky nahi hain";
+    // Galat vikalp jawab ke bahut paas na hon (Error list Batch C,
+    // point 20): do ya zyada vikalp ±1 par hon to bachcha andaze
+    // se kaat deta hai — aisa set nahi chalega. Ek kareebi aam-galti
+    // wala vikalp chalega, baaki sochne par majboor karein.
+    const within1 = dNums.filter((d) => d.length === 1
+      && Math.abs(d[0] - ansNums[0]) <= 1).length;
+    if (within1 >= 2)
+      return "do vikalp jawab ke ±1 par hain, bahut paas hain";
+    // Bade jawab par teeno vikalp 5% ke andar chipke hon to bhi
+    // bahut paas hain — hisaab ki aam galti itni chhoti nahi hoti.
+    if (Math.abs(ansNums[0]) >= 50 && dNums.every((d) => d.length === 1
+      && Math.abs(d[0] - ansNums[0]) <= Math.abs(ansNums[0]) * 0.05))
+      return "teeno vikalp jawab ke 5% ke andar chipke hain";
   }
   // Do ya zyada number wala jawab: teeno galat vikalp me sirf
   // pehla number badla ho, baaki number jawab jaise hi hon —
@@ -281,9 +294,13 @@ export function makeAnswerDistractors(rawAns: string, seed = 0): string[] {
       !(v > 0 && dv <= 0) && !(v === 0 && dv < 0) && dv !== v;
     const candidatesAt = (idx: number) => {
       const v = Number(nums[idx][0]);
+      // Bahut paas wala vikalp nahi (point 20): bade number par
+      // ±1/±2 wala ummeedvaar hi nahi aayega.
+      const tooClose = (dv: number) => Math.abs(v) >= 15
+        && Math.abs(dv - v) <= (Math.abs(v) >= 100 ? Math.max(2, Math.abs(v) * 0.01) : 1);
       return [...makeNumericDistractors(v, seed + idx * 13).map(Number),
-        v + 3, v - 3, v + 2, v - 2]
-        .filter((dv) => okVal(v, dv));
+        v + 3, v - 3, ...(Math.abs(v) >= 15 ? [] : [v + 2, v - 2])]
+        .filter((dv) => okVal(v, dv) && !tooClose(dv));
     };
     // Jagah ka kram seed se ghumao — har sawal me wahi pehla
     // number pehle na badle.
@@ -338,10 +355,18 @@ export function makeNumericDistractors(rawN: number, seed = 0): string[] {
   // vikalp), warna gol karne par vikalp jawab se takra sakta hai.
   const n = Number(fmt(rawN));
   const out: string[] = [];
+  // Bahut paas wala galat vikalp nahi (point 20): jawab 15 ya usse
+  // bada ho to ±1 wala vikalp kabhi nahi, 100+ par 1% ke andar
+  // chipka vikalp bhi nahi. Chhote jawab (ginati wale) par ±1 aam
+  // galti hai, woh chalega. Vikalp aam galti se banein taaki
+  // andaze se kaatna mushkil ho, par jawab se chipke na hon.
+  const tooClose = (y: number) => Math.abs(n) >= 15
+    && Math.abs(y - n) <= (Math.abs(n) >= 100 ? Math.max(2, Math.abs(n) * 0.01) : 1);
   const push = (v: number) => {
     if (!Number.isFinite(v)) return;
     const y = Number(fmt(v));
     if (y === n) return;
+    if (tooClose(y)) return;
     if (n > 0 && y <= 0) return;
     if (n === 0 && y < 0) return;
     if (n > 0 && n < 1 && y > 1) return; // prayikta/ansh dayra
@@ -373,7 +398,7 @@ export function makeNumericDistractors(rawN: number, seed = 0): string[] {
   // baaki aam-galti wale. Chhote jawab par jo mumkin ho wahi.
   const valid = ordered.filter((v) => {
     const y = Number(fmt(v));
-    return Number.isFinite(y) && y !== n && !(n > 0 && y <= 0)
+    return Number.isFinite(y) && y !== n && !tooClose(y) && !(n > 0 && y <= 0)
       && !(n === 0 && y < 0) && !(n > 0 && n < 1 && y > 1)
       && !(n > 0 && n <= 180 && y >= 360)
       && !(Math.abs(n) >= 5 && (Math.abs(y) < Math.abs(n) / 5
