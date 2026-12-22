@@ -663,6 +663,28 @@ function skillTemplates(skill: string, topicId: string, cls: number,
   // Anjaan skill par jod-ghataav ke sawal chup-chaap nahi —
   // bandish tooti to sawal kam imaandari se, galat sawal nahi.
   const base = T[skill] ?? [];
+  // Topic-bandish (Manish 22 Dec raat): ghan/ghanabh chapter me
+  // seedhi, L-aakar, shanku-ardhgola jaise jude thos na ghusein —
+  // woh unke apne chapter/PDF se aayenge.
+  if (skill === "solid") {
+    const allowed = allowedSolids(chapterName, subName);
+    if (allowed) {
+      const bannedKinds = new Set(["stairs", "l-shaped-solid",
+        "cone-hemisphere", "combined-solid", "composite-solid",
+        "tent", "toy", "bucket", "frustum", "hemisphere",
+        "hollow-cylinder", "hollow-sphere", "net", "pyramid", "prism",
+        "sphere-in-cylinder", "hollow-hemisphere-bowl",
+        "cylinder-hemisphere", "geometry-figure", "hand-fan",
+        "cube-cylinder-cone"]);
+      const bannedWords = /बेलन|शंकु|गोल[ाेों]|अर्धगोला|सीढ़ी|तंबू|खिलौना|बाल्टी/;
+      return [...base, ...deepSkillTemplates(skill, topicId, cls)]
+        .filter((t) => {
+          const d = t(() => 0.42, 3);
+          return !((d as { figure?: { kind: string } }).figure && bannedKinds.has((d as { figure?: { kind: string } }).figure!.kind))
+            && !bannedWords.test(d.textHi);
+        });
+    }
+  }
   // Jagah-kahani aur generic hidayat chipkana band (Manish 21 Dec):
   // woh pattern change nahi hai, sawal bhatakta hai. Sawal saaf,
   // book jaisa — asli pattern/angle template ke andar hi hoga.

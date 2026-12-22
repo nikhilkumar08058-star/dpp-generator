@@ -19,7 +19,19 @@ export type FigureKind =
   | "hemisphere" | "frustum" | "pyramid" | "prism" | "net"
   | "combined-solid" | "hollow-cylinder" | "l-shaped-solid"
   | "stairs" | "tent" | "toy" | "bucket" | "hollow-sphere"
-  | "composite-solid" | "custom-outline";
+  | "composite-solid" | "custom-outline"
+  // Geometry/Trigonometry (Manish 22 Dec raat): maths teacher ko
+  // har figure ke liye bolna na pade — jeeva, sparsh rekha, vritt
+  // me kon, chaturbhuj prakar, samroop tribhuj, unchai-doori,
+  // nirdeshank doori, sammiti aakriti pehle se taiyaar.
+  | "isosceles-triangle" | "equilateral-triangle"
+  | "circle-chord" | "circle-tangent" | "circle-angle"
+  | "circle-sector" | "parallelogram" | "rhombus" | "kite"
+  | "similar-triangles" | "height-distance"
+  | "coordinate-distance" | "symmetry-shape" | "hand-fan"
+  | "cone-hemisphere" | "geometry-figure"
+  | "sphere-in-cylinder" | "hollow-hemisphere-bowl"
+  | "cylinder-hemisphere" | "cube-cylinder-cone";
 
 export const FIGURE_KINDS: FigureKind[] = [
   "circle", "triangle", "right-triangle", "rectangle", "square",
@@ -31,6 +43,14 @@ export const FIGURE_KINDS: FigureKind[] = [
   "combined-solid", "hollow-cylinder", "l-shaped-solid",
   "stairs", "tent", "toy", "bucket", "hollow-sphere",
   "composite-solid", "custom-outline",
+  "isosceles-triangle", "equilateral-triangle",
+  "circle-chord", "circle-tangent", "circle-angle",
+  "circle-sector", "parallelogram", "rhombus", "kite",
+  "similar-triangles", "height-distance",
+  "coordinate-distance", "symmetry-shape", "hand-fan",
+  "cone-hemisphere", "geometry-figure",
+  "sphere-in-cylinder", "hollow-hemisphere-bowl",
+  "cylinder-hemisphere", "cube-cylinder-cone",
 ];
 
 /** Source photo/PDF me figure ka type jaisa rahe, DPP me waisa hi
@@ -84,6 +104,71 @@ const FIGURE_ALIASES: Record<string, FigureKind> = {
   "composite": "composite-solid", "संयुक्त": "composite-solid",
   "custom": "custom-outline", "outline": "custom-outline",
   "right-triangle": "right-triangle", "samkon-tribhuj": "right-triangle",
+  // Geometry/Trigonometry alias (AI/book ke alag-alag naam).
+  "isosceles": "isosceles-triangle", "samdwibahu": "isosceles-triangle",
+  "समद्विबाहु": "isosceles-triangle", "समद्विबाहु-त्रिभुज": "isosceles-triangle",
+  "equilateral": "equilateral-triangle", "sambahu": "equilateral-triangle",
+  "समबाहु": "equilateral-triangle", "समबाहु-त्रिभुज": "equilateral-triangle",
+  "chord": "circle-chord", "jeeva": "circle-chord", "जीवा": "circle-chord",
+  "circle-with-chord": "circle-chord",
+  "tangent": "circle-tangent", "sparsh-rekha": "circle-tangent",
+  "स्पर्श-रेखा": "circle-tangent", "स्पर्शरेखा": "circle-tangent",
+  "tangents": "circle-tangent", "two-tangents": "circle-tangent",
+  "angle-in-circle": "circle-angle", "inscribed-angle": "circle-angle",
+  "वृत्त-में-कोण": "circle-angle", "cyclic-quadrilateral": "circle-angle",
+  "चक्रीय-चतुर्भुज": "circle-angle",
+  "sector": "circle-sector", "trijyakhand": "circle-sector",
+  "त्रिज्यखंड": "circle-sector", "segment": "circle-sector",
+  "वृत्तखंड": "circle-sector",
+  "samantar-chaturbhuj": "parallelogram",
+  "समांतर-चतुर्भुज": "parallelogram",
+  "samchaturbhuj": "rhombus", "समचतुर्भुज": "rhombus",
+  "kite-shape": "kite", "patang-aakar": "kite", "पतंग-आकार": "kite",
+  "similar": "similar-triangles", "samroop": "similar-triangles",
+  "समरूप": "similar-triangles", "समरूप-त्रिभुज": "similar-triangles",
+  "height-and-distance": "height-distance", "unchai-doori": "height-distance",
+  "ऊँचाई-दूरी": "height-distance", "tower": "height-distance",
+  "मीनार": "height-distance", "meenaar": "height-distance",
+  "tree-height": "height-distance", "पेड़": "height-distance",
+  "boat": "height-distance", "नाव": "height-distance",
+  "kite-flying": "height-distance", "angle-of-elevation": "height-distance",
+  "angle-of-depression": "height-distance", "उन्नयन-कोण": "height-distance",
+  "अवनमन-कोण": "height-distance",
+  "distance-formula": "coordinate-distance",
+  "coordinate-geometry": "coordinate-distance",
+  "two-points": "coordinate-distance", "दूरी-सूत्र": "coordinate-distance",
+  "symmetry": "symmetry-shape", "sammiti": "symmetry-shape",
+  "सममिति": "symmetry-shape", "line-of-symmetry": "symmetry-shape",
+  "सममिति-रेखा": "symmetry-shape", "reflection": "symmetry-shape",
+  // Haath pankha (Manish 22 Dec raat, chitra 12.28 type): do
+  // prakar ke kagaz ke barabar tribhujakar tukde sil kar bana.
+  "fan": "hand-fan", "pankha": "hand-fan", "पंखा": "hand-fan",
+  "हाथ-पंखा": "hand-fan", "hand fan": "hand-fan",
+  // Upar shanku + neeche ardhgola jude thos (Manish 22 Dec raat,
+  // chitra 21.19 type): kul unchai aur trijya figure par.
+  "cone-on-hemisphere": "cone-hemisphere",
+  "hemisphere-cone": "cone-hemisphere",
+  "शंकु-अर्धगोला": "cone-hemisphere", "ice-cream": "cone-hemisphere",
+  // Aam geometry figure (Manish 22 Dec raat): example-by-example
+  // nahi — bindu/rekha/vritt/kon/madhyabindu/badhai rekha jod
+  // kar koi bhi geometry aakriti geo varnan se banti hai.
+  "geometry": "geometry-figure", "midpoint-quadrilateral": "geometry-figure",
+  "मध्यबिंदु-चतुर्भुज": "geometry-figure", "reflex-angle": "geometry-figure",
+  "प्रतिवर्ती-कोण": "geometry-figure", "extended-line": "geometry-figure",
+  // Ek thos ke andar dusra / khokhla bartan / tank (Manish
+  // 22 Dec raat example page): hisso ke niyam se banein.
+  "sphere-inside-cylinder": "sphere-in-cylinder",
+  "बेलन-में-गोला": "sphere-in-cylinder",
+  "hemispherical-bowl": "hollow-hemisphere-bowl",
+  "खोखला-अर्धगोलीय-बर्तन": "hollow-hemisphere-bowl",
+  "कटोरा": "hollow-hemisphere-bowl", "bowl": "hollow-hemisphere-bowl",
+  "cylinder-on-hemisphere": "cylinder-hemisphere",
+  "tank": "cylinder-hemisphere", "टंकी": "cylinder-hemisphere",
+  "बेलन-अर्धगोला": "cylinder-hemisphere",
+  // Ek thos ke andar dusra, uske andar teesra (Manish 22 Dec
+  // raat chitra 20.11): ghan > belan > shanku.
+  "cube-cylinder-cone-nested": "cube-cylinder-cone",
+  "घन-बेलन-शंकु": "cube-cylinder-cone", "nested-solids": "cube-cylinder-cone",
   "समकोण-त्रिभुज": "right-triangle", "bar graph": "bar-graph",
   "number line": "number-line", "parallel lines": "parallel-lines",
 };
@@ -104,6 +189,12 @@ export interface FigureSpec {
   parts?: { kind: FigureKind; labels?: string[] }[];
   points?: number[]; // custom-outline: x1,y1,x2,y2,... (0-100)
   description?: string; // aakriti ka saaf varnan (text me bhi rahe)
+  // Aam geometry varnan (Manish 22 Dec raat): hisso ko jod kar
+  // koi bhi figure — "A(10,15) B(90,15) C(75,85) D(20,85);
+  // mid P A B; seg A-B; seg B-C dashed; arrow B-P;
+  // circle O r35; angle A O B 140°; reflex B O D 140°"
+  // Bindu nirdeshank 0-100, y upar ki ore.
+  geo?: string;
 }
 
 const esc = (s: string) =>
@@ -161,12 +252,15 @@ export function sanitizeFigure(raw: unknown): FigureSpec | undefined {
   if (kind === "custom-outline" && (!points || points.length < 6
     || points.length % 2 !== 0)) return undefined;
   if (kind === "composite-solid" && !parts?.length) return undefined;
+  const geo = typeof d.geo === "string" ? d.geo.trim().slice(0, 600) : "";
+  if (kind === "geometry-figure" && !parseGeo(geo)) return undefined;
   return { kind,
     ...(labels?.length ? { labels } : {}),
     ...(values?.length ? { values } : {}),
     ...(parts?.length ? { parts } : {}),
     ...(points?.length ? { points } : {}),
-    ...(description ? { description } : {}) };
+    ...(description ? { description } : {}),
+    ...(geo ? { geo } : {}) };
 }
 
 // English paper me figure par Hindi naap kabhi nahi (Batch 2,
@@ -218,6 +312,15 @@ const VISUAL_KINDS = new Set<FigureKind>([
   "protractor", "angle", "parallel-lines", "clock", "ruler",
   "set-square", "compass", "fraction-bar", "grid", "graph",
   "bar-graph", "number-line", "net", "combined-solid",
+  // Geometry/trig figure bina sawal bane hi na: jeeva/sparsh
+  // rekha/vritt-kon ki banawat, samroop jodi, unchai-doori ka
+  // drishya, nirdeshank bindu, sammiti rekha aakriti par.
+  "circle-chord", "circle-tangent", "circle-angle",
+  "similar-triangles", "height-distance",
+  "coordinate-distance", "symmetry-shape", "hand-fan",
+  "cone-hemisphere", "geometry-figure",
+  "sphere-in-cylinder", "hollow-hemisphere-bowl",
+  "cylinder-hemisphere", "cube-cylinder-cone",
 ]);
 const FIGURE_WORD = /आकृति|चित्र|ग्राफ़|ग्राफ|figure|diagram|graph|chart/i;
 // Aisi baat jo figure ke bina samajh hi na aaye: chhaya hua hissa,
@@ -322,6 +425,61 @@ const T = `font-size="12" fill="#111" font-family="'Noto Sans Devanagari','Nirma
 const txt = (x: number, y: number, s: string, anchor = "middle") =>
   s ? `<text x="${x}" y="${y}" text-anchor="${anchor}" ${T}>${esc(s)}</text>` : "";
 const dot = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="2.2" fill="#111"/>`;
+
+
+export interface GeoSpec {
+  pts: Map<string, [number, number]>;
+  segs: { a: string; b: string; dashed?: boolean; arrow?: boolean }[];
+  circles: { c: string; r: number }[];
+  angles: { a: string; v: string; b: string; label: string; reflex?: boolean }[];
+}
+/** Aam geometry varnan padho — galat ho to null, galat aakriti
+ *  kabhi nahi chhapegi, sawal varnan ke saath chalega. */
+export function parseGeo(geo: string | undefined): GeoSpec | null {
+  if (!geo) return null;
+  const pts = new Map<string, [number, number]>();
+  const segs: GeoSpec["segs"] = [], circles: GeoSpec["circles"] = [],
+    angles: GeoSpec["angles"] = [];
+  const mids: [string, string, string][] = [];
+  for (const rawPart of geo.split(";")) {
+    const part = rawPart.trim();
+    if (!part) continue;
+    let m: RegExpMatchArray | null;
+    if ((m = part.match(/^(?:seg|line)\s+([A-Za-z][A-Za-z0-9']?)-([A-Za-z][A-Za-z0-9']?)(\s+dashed)?$/i)))
+      segs.push({ a: m[1], b: m[2], dashed: !!m[3] });
+    else if ((m = part.match(/^arrow\s+([A-Za-z][A-Za-z0-9']?)-([A-Za-z][A-Za-z0-9']?)$/i)))
+      segs.push({ a: m[1], b: m[2], arrow: true });
+    else if ((m = part.match(/^circle\s+([A-Za-z][A-Za-z0-9']?)\s+r\s*(\d+(?:\.\d+)?)$/i)))
+      circles.push({ c: m[1], r: Number(m[2]) });
+    else if ((m = part.match(/^(reflex\s+)?angle\s+([A-Za-z][A-Za-z0-9']?)\s+([A-Za-z][A-Za-z0-9']?)\s+([A-Za-z][A-Za-z0-9']?)(?:\s+(.+))?$/i)))
+      angles.push({ reflex: !!m[1], a: m[2], v: m[3], b: m[4],
+        label: (m[5] ?? "").trim().slice(0, 12) });
+    else if ((m = part.match(/^mid\s+([A-Za-z][A-Za-z0-9']?)\s+([A-Za-z][A-Za-z0-9']?)\s+([A-Za-z][A-Za-z0-9']?)$/i)))
+      mids.push([m[1], m[2], m[3]]);
+    else {
+      // Bindu suchi: A(10,15) B(90,15) ...
+      const found = [...part.matchAll(/([A-Za-z][A-Za-z0-9']?)\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\)/g)];
+      if (!found.length) return null;
+      for (const f of found) {
+        const x = Number(f[2]), y = Number(f[3]);
+        if (x < 0 || x > 100 || y < 0 || y > 100) return null;
+        pts.set(f[1], [x, y]);
+      }
+    }
+  }
+  for (const [name, a, b] of mids) {
+    const pa = pts.get(a), pb = pts.get(b);
+    if (!pa || !pb) return null;
+    pts.set(name, [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2]);
+  }
+  if (pts.size < 2 || pts.size > 16) return null;
+  const ok = (n: string) => pts.has(n);
+  if (segs.some((sg) => !ok(sg.a) || !ok(sg.b))) return null;
+  if (circles.some((c) => !ok(c.c) || c.r <= 0 || c.r > 60)) return null;
+  if (angles.some((a) => !ok(a.a) || !ok(a.v) || !ok(a.b))) return null;
+  if (!segs.length && !circles.length) return null;
+  return { pts, segs, circles, angles };
+}
 
 /** Figure ka SVG (220x150 box). Ink kam, saaf rekha, naap label ke saath. */
 export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"): string {
@@ -740,6 +898,319 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
       body = `<polygon points="${pts.map((q) => q.map((n) => n.toFixed(1)).join(",")).join(" ")}" ${S}/>
         ${pts.map((q) => dot(q[0], q[1])).join("")}
         ${L.map((l, i) => txt(30 + (i % 3) * 80, i < 3 ? 146 : 10, l)).join("")}`;
+      break;
+    }
+
+    case "isosceles-triangle": case "equilateral-triangle": {
+      // labels: [A,B,C, AB naap, AC naap, BC naap] — barabar
+      // bhuja par chhota nishan, taaki prakar figure se dikhe.
+      const eq = fig.kind === "equilateral-triangle";
+      const tick = (x:number,y:number)=>`<line x1="${x-5}" y1="${y+4}" x2="${x+5}" y2="${y-4}" ${S}/>`;
+      body = `<polygon points="110,20 42,126 178,126" ${S}/>
+        ${tick(76,73)}${tick(144,73)}${eq ? tick(110,126) : ""}
+        ${txt(110,14,L[0] ?? "A")}${txt(32,140,L[1] ?? "B")}${txt(188,140,L[2] ?? "C")}
+        ${txt(56,74,L[3] ?? "")}${txt(166,74,L[4] ?? "")}${txt(110,142,L[5] ?? "")}`;
+      break;
+    }
+    case "circle-chord": {
+      // Jeeva AB, kendra O se lamb. labels [jeeva naap, trijya naap]
+      body = `<circle cx="110" cy="72" r="54" ${S}/>
+        <line x1="64" y1="42" x2="156" y2="42" ${S}/>
+        <line x1="110" y1="72" x2="110" y2="42" ${SD}/>
+        <polyline points="110,54 122,54 122,42" ${S}/>
+        <line x1="110" y1="72" x2="156" y2="42" ${S}/>
+        ${dot(110,72)}${dot(64,42)}${dot(156,42)}
+        ${txt(54,38,"A","end")}${txt(166,38,"B","start")}
+        ${txt(100,84,"O")}${txt(110,32,L[0] ?? "")}${txt(142,62,L[1] ?? "")}${txt(98,60,L[2] ?? "","end")}`;
+      break;
+    }
+    case "circle-tangent": {
+      // Bahari bindu P se do sparsh rekha PA, PB; OA ⟂ PA.
+      // labels [PA naap, trijya naap, kon APB]
+      body = `<circle cx="82" cy="72" r="50" ${S}/>
+        <line x1="196" y1="72" x2="112" y2="32" ${S}/>
+        <line x1="196" y1="72" x2="112" y2="112" ${S}/>
+        <line x1="82" y1="72" x2="112" y2="32" ${S}/>
+        <line x1="82" y1="72" x2="196" y2="72" ${SD}/>
+        ${dot(82,72)}${dot(196,72)}${dot(112,32)}${dot(112,112)}
+        ${txt(72,84,"O")}${txt(204,76,"P","start")}
+        ${txt(112,24,"A")}${txt(112,128,"B")}
+        ${txt(162,40,L[0] ?? "")}${txt(92,48,L[1] ?? "")}${txt(172,80,L[2] ?? "")}${txt(140,86,L[3] ?? "")}`;
+      break;
+    }
+    case "circle-angle": {
+      // Vritt me kon: kendra O, jeeva AB, paridhi par bindu C.
+      // labels [kendriya kon, paridhi kon]
+      body = `<circle cx="110" cy="74" r="54" ${S}/>
+        <line x1="62" y1="102" x2="158" y2="102" ${S}/>
+        <line x1="62" y1="102" x2="110" y2="20" ${S}/>
+        <line x1="158" y1="102" x2="110" y2="20" ${S}/>
+        <line x1="110" y1="74" x2="62" y2="102" ${SD}/>
+        <line x1="110" y1="74" x2="158" y2="102" ${SD}/>
+        ${dot(110,74)}${dot(62,102)}${dot(158,102)}${dot(110,20)}
+        ${txt(52,112,"A","end")}${txt(168,112,"B","start")}
+        ${txt(110,14,"C")}${txt(110,90,"O")}
+        ${txt(110,66,L[0] ?? "")}${txt(110,44,L[1] ?? "")}`;
+      break;
+    }
+    case "circle-sector": {
+      // Trijyakhand: labels [trijya naap, kon]
+      body = `<path d="M110 84 L164 84 A54 54 0 0 0 110 30 Z" ${S}/>
+        <path d="M134 84 A24 24 0 0 0 110 60" ${S}/>
+        ${dot(110,84)}${txt(100,96,"O")}
+        ${txt(140,98,L[0] ?? "")}${txt(126,70,L[1] ?? "")}`;
+      break;
+    }
+    case "parallelogram": case "rhombus": case "kite": {
+      // labels [A,B,C,D, aadhaar naap, bhuja/oonchai naap]
+      const pts = fig.kind === "parallelogram"
+        ? "62,34 176,34 148,118 34,118"
+        : fig.kind === "rhombus"
+        ? "110,18 182,74 110,130 38,74"
+        : "110,14 164,66 110,134 56,66";
+      const nm = fig.kind === "parallelogram"
+        ? [[54,28],[184,28],[156,134],[26,134]]
+        : [[110,12],[190,78],[110,146],[30,78]];
+      const tick=(x:number,y:number)=>`<line x1="${x-5}" y1="${y+4}" x2="${x+5}" y2="${y-4}" ${S}/>`;
+      body = `<polygon points="${pts}" ${S}/>
+        ${fig.kind === "parallelogram"
+          ? `<line x1="62" y1="34" x2="62" y2="118" ${SD}/>
+             <polyline points="62,104 76,104 76,118" ${S}/>`
+          : `<line x1="110" y1="${fig.kind === "rhombus" ? 18 : 14}" x2="110" y2="${fig.kind === "rhombus" ? 130 : 134}" ${SD}/>
+             <line x1="${fig.kind === "rhombus" ? 38 : 56}" y1="${fig.kind === "rhombus" ? 74 : 66}" x2="${fig.kind === "rhombus" ? 182 : 164}" y2="${fig.kind === "rhombus" ? 74 : 66}" ${SD}/>
+             ${tick(80,44)}${tick(140,44)}`}
+        ${txt(nm[0][0],nm[0][1],L[0] ?? "A")}${txt(nm[1][0],nm[1][1],L[1] ?? "B")}
+        ${txt(nm[2][0],nm[2][1],L[2] ?? "C")}${txt(nm[3][0],nm[3][1],L[3] ?? "D")}
+        ${txt(110,146,L[4] ?? "")}${txt(214,80,L[5] ?? "","end")}`;
+      break;
+    }
+    case "similar-triangles": {
+      // Do samroop tribhuj saath-saath. labels [chhoti bhuja,
+      // badi bhuja, chhota aadhaar, bada aadhaar]
+      body = `<polygon points="52,44 22,118 82,118" ${S}/>
+        <polygon points="152,20 104,118 200,118" ${S}/>
+        ${txt(52,36,"A")}${txt(14,132,"B")}${txt(88,132,"C")}
+        ${txt(152,14,"P")}${txt(96,132,"Q")}${txt(206,132,"R")}
+        ${txt(52,134,L[2] ?? "")}${txt(152,134,L[3] ?? "")}
+        ${txt(28,82,L[0] ?? "","end")}${txt(118,70,L[1] ?? "","end")}`;
+      break;
+    }
+    case "height-distance": {
+      // Unchai-doori drishya: meenaar/ped AB, dekhne wala C,
+      // unnat kon. labels [unchai naap, doori naap, kon,
+      // cheez ka naam (meenaar/ped/naav/patang)]
+      const deg = Math.min(80, Math.max(10,
+        V[0] ?? (parseFloat(L[2] ?? "") || 45)));
+      const rad = deg * Math.PI / 180;
+      body = `<line x1="16" y1="124" x2="208" y2="124" ${S}/>
+        <line x1="56" y1="124" x2="56" y2="28" ${S}/>
+        <line x1="44" y1="28" x2="68" y2="28" ${S}/>
+        <line x1="56" y1="28" x2="186" y2="124" ${S}/>
+        <line x1="56" y1="124" x2="186" y2="124" ${SD}/>
+        <polyline points="56,108 72,108 72,124" ${S}/>
+        <path d="M150 124 A36 36 0 0 1 ${(186 - 36 * Math.cos(rad)).toFixed(1)} ${(124 - 36 * Math.sin(rad)).toFixed(1)}" ${S}/>
+        ${dot(56,28)}${dot(186,124)}
+        ${txt(46,26,"A","end")}${txt(46,138,"B","end")}${txt(194,138,"C","start")}
+        ${txt(38,80,L[0] ?? "","end")}${txt(121,140,L[1] ?? "")}
+        ${txt(146,112,L[2] ?? `${deg}°`)}${txt(56,16,L[3] ?? "")}`;
+      break;
+    }
+    case "coordinate-distance": {
+      // Nirdeshank me do bindu aur unke beech doori.
+      // values [x1,y1,x2,y2], labels [A naam, B naam, doori naap]
+      const x1 = V[0] ?? 1, y1 = V[1] ?? 2, x2 = V[2] ?? 5, y2 = V[3] ?? 5;
+      const maxX = Math.max(6, x1, x2) + 1, maxY = Math.max(6, y1, y2) + 1;
+      const px = (x:number)=>34 + (x / maxX) * 164;
+      const py = (y:number)=>128 - (y / maxY) * 104;
+      body = `<line x1="34" y1="14" x2="34" y2="128" ${S}/>
+        <line x1="34" y1="128" x2="206" y2="128" ${S}/>
+        <line x1="${px(x1)}" y1="${py(y1)}" x2="${px(x2)}" y2="${py(y2)}" ${S}/>
+        <line x1="${px(x1)}" y1="${py(y1)}" x2="${px(x2)}" y2="${py(y1)}" ${SD}/>
+        <line x1="${px(x2)}" y1="${py(y1)}" x2="${px(x2)}" y2="${py(y2)}" ${SD}/>
+        ${dot(px(x1),py(y1))}${dot(px(x2),py(y2))}
+        ${txt(24,18,"y")}${txt(208,142,"x")}${txt(24,142,"O")}
+        ${txt(px(x1)+4,py(y1)+16,L[0] ?? `A(${x1},${y1})`,"start")}
+        ${txt(px(x2)+6,py(y2)-8,L[1] ?? `B(${x2},${y2})`,"start")}
+        ${txt((px(x1)+px(x2))/2,(py(y1)+py(y2))/2-8,L[2] ?? "")}`;
+      break;
+    }
+    case "symmetry-shape": {
+      // Sammiti rekha ke saath aakriti (values[0] = rekha ginti).
+      const n = Math.min(4, Math.max(1, Math.round(V[0] ?? 2)));
+      body = `<polygon points="110,20 168,62 148,124 72,124 52,62" ${S}/>
+        <line x1="110" y1="8" x2="110" y2="140" ${SD}/>
+        ${n >= 2 ? `<line x1="34" y1="86" x2="186" y2="86" ${SD}/>` : ""}
+        ${n >= 3 ? `<line x1="52" y1="24" x2="168" y2="140" ${SD}/>` : ""}
+        ${n >= 4 ? `<line x1="168" y1="24" x2="52" y2="140" ${SD}/>` : ""}
+        ${txt(110,148,L[0] ?? "")}`;
+      break;
+    }
+
+    case "hand-fan": {
+      // Haath pankha: ek bindu se phailte barabar tribhujakar
+      // tukde, do prakar ki shading baari-baari (bindu / jaali).
+      // values[0] = tukdo ki ginti, labels [bhuja naap, aadhaar naap]
+      const pieces = Math.min(14, Math.max(4, Math.round(V[0] ?? 10)));
+      const cx = 110, cy = 128, R = 104;
+      const pt = (i: number): [number, number] => {
+        const a = Math.PI * (1 - i / pieces);
+        return [cx + R * Math.cos(a), cy - R * Math.sin(a) * 0.92];
+      };
+      const tris: string[] = [];
+      for (let i = 0; i < pieces; i++) {
+        const [x1, y1] = pt(i), [x2, y2] = pt(i + 1);
+        tris.push(`<polygon points="${cx},${cy} ${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="url(#${i % 2 ? "fanCross" : "fanDots"})" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`);
+      }
+      body = `<defs>
+        <pattern id="fanDots" width="7" height="7" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1.1" fill="#111"/></pattern>
+        <pattern id="fanCross" width="7" height="7" patternUnits="userSpaceOnUse">
+          <path d="M0 7 L7 0 M0 0 L7 7" stroke="#111" stroke-width="0.7"/></pattern>
+        </defs>${tris.join("")}${dot(cx, cy)}
+        ${txt(38, 78, L[0] ?? "", "end")}${txt(110, 146, L[1] ?? "")}`;
+      break;
+    }
+
+    case "cone-hemisphere": {
+      // Upar shanku VAB, neeche ardhgola, kendra O.
+      // labels [trijya naap, kul unchai naap]
+      // Shanku unchai = kul unchai − trijya.
+      // Aayatan = ⅓πr²(shanku unchai) + ⅔πr³.
+      body = `<polygon points="110,12 56,82 164,82" ${S}/>
+        <path d="M56 82 A54 54 0 0 0 164 82" ${S}/>
+        <ellipse cx="110" cy="82" rx="54" ry="12" ${SD}/>
+        <line x1="56" y1="82" x2="164" y2="82" ${S}/>
+        <line x1="110" y1="12" x2="110" y2="136" ${SD}/>
+        <line x1="186" y1="12" x2="186" y2="136" ${S}/>
+        <polyline points="180,22 186,12 192,22" ${S}/>
+        <polyline points="180,126 186,136 192,126" ${S}/>
+        ${dot(110,82)}
+        ${txt(110,8,"V")}${txt(46,86,"A","end")}${txt(174,86,"B","start")}
+        ${txt(120,78,"O")}${txt(110,148,L[0] ?? "")}
+        ${txt(196,78,L[1] ?? "","start")}`;
+      break;
+    }
+
+    case "geometry-figure": {
+      // Aam niyam se bani geometry aakriti: bindu, rekha, vritt,
+      // kon, madhyabindu, badhai gayi rekha — jo varnan me hai
+      // wahi banta hai, example-by-example type nahi chahiye.
+      const g = parseGeo(fig.geo);
+      if (!g) { body = ""; break; }
+      const px = (x: number) => 14 + x * 1.92;
+      const py = (y: number) => 140 - y * 1.28;
+      const P = (n: string): [number, number] => {
+        const q = g.pts.get(n)!; return [px(q[0]), py(q[1])];
+      };
+      const parts: string[] = [];
+      for (const c of g.circles) {
+        const [cx, cy] = P(c.c);
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="${(c.r * 1.6).toFixed(1)}" ${S}/>`);
+      }
+      for (const sg of g.segs) {
+        const [x1, y1] = P(sg.a), [x2, y2] = P(sg.b);
+        parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${sg.dashed ? SD : S}/>`);
+        if (sg.arrow) {
+          const ang = Math.atan2(y2 - y1, x2 - x1);
+          const ah = (da: number) =>
+            `${(x2 - 9 * Math.cos(ang + da)).toFixed(1)},${(y2 - 9 * Math.sin(ang + da)).toFixed(1)}`;
+          parts.push(`<polyline points="${ah(0.42)} ${x2},${y2} ${ah(-0.42)}" ${S}/>`);
+        }
+      }
+      for (const a of g.angles) {
+        const [vx, vy] = P(a.v), [ax, ay] = P(a.a), [bx, by] = P(a.b);
+        const a1 = Math.atan2(ay - vy, ax - vx), a2 = Math.atan2(by - vy, bx - vx);
+        let diff = a2 - a1;
+        while (diff > Math.PI) diff -= 2 * Math.PI;
+        while (diff < -Math.PI) diff += 2 * Math.PI;
+        if (a.reflex) diff = diff > 0 ? diff - 2 * Math.PI : diff + 2 * Math.PI;
+        const R = 20, steps = Math.max(4, Math.round(Math.abs(diff) / 0.25));
+        const arc = Array.from({ length: steps + 1 }, (_, i) => {
+          const t = a1 + diff * i / steps;
+          return `${(vx + R * Math.cos(t)).toFixed(1)},${(vy + R * Math.sin(t)).toFixed(1)}`;
+        }).join(" ");
+        const mid = a1 + diff / 2;
+        parts.push(`<polyline points="${arc}" ${S}/>`);
+        if (a.label) parts.push(txt(vx + 32 * Math.cos(mid),
+          vy + 32 * Math.sin(mid) + 4, a.label));
+      }
+      for (const [name, q] of g.pts) {
+        const [x, y] = [px(q[0]), py(q[1])];
+        parts.push(dot(x, y));
+        const dx = q[0] < 50 ? -8 : 8, dy = q[1] > 55 ? -8 : 14;
+        parts.push(txt(x + dx, y + dy, name));
+      }
+      body = parts.join("") + (L[0] ? txt(110, 148, L[0]) : "");
+      break;
+    }
+
+    case "sphere-in-cylinder": {
+      // Belan ke andar theek samahit gola: gola belan ki deewar,
+      // upar-neeche teeno ko chhoota hai, beech shading.
+      // labels [trijya naap]
+      body = `<defs><pattern id="sicDots" width="7" height="7" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1.1" fill="#111"/></pattern></defs>
+        <ellipse cx="110" cy="26" rx="54" ry="13" ${S}/>
+        <line x1="56" y1="26" x2="56" y2="126" ${S}/>
+        <line x1="164" y1="26" x2="164" y2="126" ${S}/>
+        <path d="M56 126 A54 13 0 0 0 164 126" ${S}/>
+        <circle cx="110" cy="76" r="50" fill="url(#sicDots)" stroke="#111" stroke-width="1.6"/>
+        <line x1="110" y1="76" x2="146" y2="42" ${S}/>${dot(110,76)}
+        ${txt(100,88,"O")}${txt(142,52,L[0] ?? "")}${txt(110,146,L[1] ?? "")}`;
+      break;
+    }
+    case "hollow-hemisphere-bowl": {
+      // Khokhla ardhgoliya bartan/katora: andar trijya r, bahar
+      // R, upar kinare ka ghera (do satah dikhti hain).
+      // labels [andar trijya, bahar trijya]
+      body = `<ellipse cx="110" cy="44" rx="72" ry="16" ${S}/>
+        <ellipse cx="110" cy="44" rx="56" ry="12" ${S}/>
+        <path d="M38 44 A72 72 0 0 0 182 44" ${S}/>
+        <path d="M54 44 A56 56 0 0 0 166 44" ${S}/>
+        <line x1="110" y1="44" x2="166" y2="44" ${SD}/>
+        <line x1="110" y1="44" x2="182" y2="44" ${S}/>
+        ${dot(110,44)}${txt(102,36,"O")}
+        ${txt(138,32,L[0] ?? "")}${txt(196,70,L[1] ?? "","end")}
+        ${txt(110,146,L[2] ?? "")}`;
+      break;
+    }
+    case "cylinder-hemisphere": {
+      // Tank/bartan: upar belan, neeche ardhgola juda hua.
+      // Naap ki bindu-rekha aur teer: labels [trijya, unchai h]
+      body = `<ellipse cx="104" cy="24" rx="54" ry="12" ${S}/>
+        <line x1="50" y1="24" x2="50" y2="82" ${S}/>
+        <line x1="158" y1="24" x2="158" y2="82" ${S}/>
+        <path d="M50 82 A54 54 0 0 0 158 82" ${S}/>
+        <ellipse cx="104" cy="82" rx="54" ry="12" ${SD}/>
+        <line x1="104" y1="24" x2="104" y2="136" ${SD}/>
+        <line x1="104" y1="82" x2="158" y2="82" ${SD}/>
+        <line x1="188" y1="24" x2="188" y2="82" ${SD}/>
+        <polyline points="182,34 188,24 194,34" ${S}/>
+        <polyline points="182,72 188,82 194,72" ${S}/>
+        ${dot(104,82)}${txt(94,74,"O")}
+        ${txt(132,74,L[0] ?? "")}${txt(214,56,L[1] ?? "","end")}
+        ${txt(104,148,L[2] ?? "")}`;
+      break;
+    }
+
+    case "cube-cylinder-cone": {
+      // Ghan ke andar belan, belan ke andar shanku (chitra
+      // 20.11): teeno ki unchai barabar, kor a, trijya a/2.
+      // labels [kor naap, trijya naap]
+      body = `<polygon points="46,36 146,36 174,18 74,18" fill="none" stroke="#111" stroke-width="1.4"/>
+        <polygon points="46,36 146,36 146,130 46,130" fill="none" stroke="#111" stroke-width="1.6"/>
+        <line x1="146" y1="36" x2="174" y2="18" ${S}/>
+        <line x1="174" y1="18" x2="174" y2="112" ${S}/>
+        <line x1="146" y1="130" x2="174" y2="112" ${S}/>
+        <ellipse cx="96" cy="36" rx="50" ry="11" ${S}/>
+        <line x1="46" y1="36" x2="46" y2="130" ${S}/>
+        <line x1="146" y1="36" x2="146" y2="130" ${S}/>
+        <path d="M46 130 A50 11 0 0 0 146 130" ${S}/>
+        <polygon points="96,36 46,130 146,130" fill="rgba(0,0,0,0.07)" stroke="#111" stroke-width="1.6"/>
+        <line x1="96" y1="36" x2="96" y2="130" ${SD}/>
+        <line x1="96" y1="130" x2="146" y2="130" ${SD}/>
+        ${txt(30,86,L[0] ?? "")}${txt(122,122,L[1] ?? "")}
+        ${txt(110,148,L[2] ?? "")}`;
       break;
     }
     case "grid": {

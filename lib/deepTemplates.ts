@@ -884,6 +884,38 @@ export function deepSkillTemplates(
           solutionHi: `मान = ${n} × ${per} = ${per * n}।` }; },
     ],
     angle: [
+      (r, d) => { const a = pick(r, [100, 110, 120, 130, 140]);
+        return { topicId, answer: String(180 - a),
+          textHi: `आकृति में O वृत्त का केंद्र है तथा चाप BCD द्वारा केंद्र पर अंतरित कोण का मान आकृति में दिया गया है। BC को बिंदु P तक बढ़ाया गया है। ∠DCP का मान ज्ञात कीजिए।`,
+          textEn: `In the figure, O is the centre and the angle subtended by arc BCD at the centre is marked. BC is produced to P. Find angle DCP.`,
+          solutionHi: `प्रतिवर्ती कोण ${a}° है, इसलिए ∠BAD = ${a / 2}° और ∠BCD = 180° − ${a / 2}° = ${180 - a / 2}°। ∠DCP = 180° − ${180 - a / 2}° = ${180 - a}°।`,
+          figure: { kind: "geometry-figure",
+            geo: "O(50,54) A(50,92) B(17,62) C(38,18) D(83,62) P(88,4); circle O r34; seg A-B; seg A-D; seg B-O; seg D-O; seg B-C; seg C-D; arrow C-P; reflex angle B O D " + a + "°" } }; },
+      (r, d) => {
+        return { topicId, answer: "PQRS समांतर चतुर्भुज है",
+          textHi: `आकृति में ABCD एक चतुर्भुज है जिसमें P, Q, R और S क्रमशः भुजाओं AB, BC, CD तथा DA के मध्यबिंदु हैं। सिद्ध कीजिए कि PQRS एक समांतर चतुर्भुज है।`,
+          textEn: `In the figure, P, Q, R and S are the midpoints of sides AB, BC, CD and DA of quadrilateral ABCD. Prove that PQRS is a parallelogram.`,
+          solutionHi: `मध्यबिंदु प्रमेय से PQ ∥ AC और PQ = ½AC; इसी तरह SR ∥ AC और SR = ½AC। इसलिए PQ ∥ SR और PQ = SR, अतः PQRS समांतर चतुर्भुज है।`,
+          figure: { kind: "geometry-figure",
+            geo: "A(14,14) B(88,14) C(72,86) D(16,86); mid P A B; mid Q B C; mid R C D; mid S D A; seg A-B; seg B-C; seg C-D; seg D-A; seg P-Q; seg Q-R; seg R-S; seg S-P" } }; },
+      (r, d) => { const a = pick(r, [50, 60, 70, 80, 100, 110, 120]);
+        return { topicId, answer: String(180 - a),
+          textHi: `आकृति में समांतर चतुर्भुज ABCD का एक कोण आकृति में दिया गया है। उसके आसन्न कोण का मान ज्ञात कीजिए।`,
+          textEn: `In the figure, one angle of parallelogram ABCD is marked. Find the adjacent angle.`,
+          solutionHi: `समांतर चतुर्भुज के आसन्न कोण संपूरक होते हैं: 180° − ${a}° = ${180 - a}°।`,
+          figure: { kind: "parallelogram", labels: ["A", "B", "C", "D", "", `${a}°`] } }; },
+      (r, d) => { const p = pick(r, [6, 8, 10, 12]), q = pick(r, [8, 12, 16]);
+        return { topicId, answer: String(p * q / 2),
+          textHi: `आकृति में समचतुर्भुज के दोनों विकर्णों के नाप आकृति में दिए गए हैं। समचतुर्भुज का क्षेत्रफल ज्ञात कीजिए।`,
+          textEn: `In the figure, both diagonals of the rhombus are marked. Find its area.`,
+          solutionHi: `क्षेत्रफल = ½ × विकर्णों का गुणनफल = ½ × ${p} × ${q} = ${p * q / 2} वर्ग सेमी।`,
+          figure: { kind: "rhombus", labels: ["A", "B", "C", "D", `${p} सेमी`, `${q} सेमी`] } }; },
+      (r, d) => { const p = pick(r, [6, 10, 12]), q = pick(r, [8, 14, 16]);
+        return { topicId, answer: String(p * q / 2),
+          textHi: `आकृति में पतंग-आकार चतुर्भुज के विकर्णों के नाप आकृति में दिए गए हैं। उसका क्षेत्रफल ज्ञात कीजिए।`,
+          textEn: `In the figure, the diagonals of the kite are marked. Find its area.`,
+          solutionHi: `क्षेत्रफल = ½ × ${p} × ${q} = ${p * q / 2} वर्ग सेमी।`,
+          figure: { kind: "kite", labels: ["A", "B", "C", "D", `${p} सेमी`, `${q} सेमी`] } }; },
       (r, d) => { const a = pick(r, [30, 40, 50, 60, 70, 80]);
         return { topicId, ...two(d,
           `${a}° के पूरक कोण का मान कितना है?`,
@@ -957,6 +989,13 @@ export function deepSkillTemplates(
           solutionHi: `${a} ÷ 90 = ${a / 90} समकोण।` }; },
     ],
     area: [
+      (r, d) => { const t = pick(r, [[13, 10, 60], [17, 16, 120], [25, 14, 168], [10, 12, 48], [20, 24, 192]]);
+        const pieces = pick(r, [8, 10, 12]);
+        return { topicId, answer: String(pieces / 2 * t[2]),
+          textHi: `आकृति में दो प्रकार के कागज़ों के ${pieces} बराबर त्रिभुजाकार टुकड़ों को सिलकर एक हाथ पंखा बनाया गया है। प्रत्येक टुकड़े की भुजाओं के नाप आकृति में दिए गए हैं। हाथ पंखे में प्रयुक्त प्रत्येक प्रकार के टुकड़ों का कुल क्षेत्रफल ज्ञात कीजिए।`,
+          textEn: `In the figure, a hand fan is made by stitching ${pieces} equal triangular pieces of two types of paper. The sides of each piece are marked. Find the total area of each type of piece used.`,
+          solutionHi: `एक त्रिभुज का क्षेत्रफल हीरोन सूत्र से ${t[2]} वर्ग सेमी है। हर प्रकार के ${pieces / 2} टुकड़े हैं, इसलिए प्रत्येक प्रकार का क्षेत्रफल = ${pieces / 2} × ${t[2]} = ${pieces / 2 * t[2]} वर्ग सेमी।`,
+          figure: { kind: "hand-fan", values: [pieces], labels: [`${t[0]} सेमी`, `${t[1]} सेमी`] } }; },
       (r, d) => { const l = ri(r, 8, 35 * m), w = ri(r, 5, l - 2);
         return { topicId, ...two(d,
           `${l} सेमी लंबाई और ${w} सेमी चौड़ाई वाले आयत का क्षेत्रफल निकालिए।`,
@@ -1501,6 +1540,30 @@ export function deepSkillTemplates(
           solutionHi: `ब्याज मूलधन के बराबर चाहिए: समय = 100/${rate} = ${100 / rate} वर्ष।` }; },
     ],
     triangle: [
+      (r, d) => { const a = ri(r, 5, 14 * m), b = ri(r, 4, 2 * a - 2);
+        return { topicId, answer: String(2 * a + b),
+          textHi: `आकृति में समद्विबाहु त्रिभुज ABC की बराबर भुजाओं और आधार के नाप आकृति में दिए गए हैं। त्रिभुज का परिमाप ज्ञात कीजिए।`,
+          textEn: `In the figure, the equal sides and base of isosceles triangle ABC are marked. Find its perimeter.`,
+          solutionHi: `परिमाप = ${a} + ${a} + ${b} = ${2 * a + b} सेमी।`,
+          figure: { kind: "isosceles-triangle", labels: ["A", "B", "C", `${a} सेमी`, `${a} सेमी`, `${b} सेमी`] } }; },
+      (r, d) => { const s = ri(r, 4, 16 * m);
+        return { topicId, answer: String(3 * s),
+          textHi: `आकृति में समबाहु त्रिभुज की भुजा का नाप आकृति में दिया गया है। उसका परिमाप ज्ञात कीजिए।`,
+          textEn: `In the figure, the side of the equilateral triangle is marked. Find its perimeter.`,
+          solutionHi: `परिमाप = 3 × ${s} = ${3 * s} सेमी।`,
+          figure: { kind: "equilateral-triangle", labels: ["A", "B", "C", `${s} सेमी`, `${s} सेमी`, `${s} सेमी`] } }; },
+      (r, d) => { const k = ri(r, 2, 4), a = ri(r, 3, 8), b = a * k, c = ri(r, 4, 9);
+        return { topicId, answer: String(c * k),
+          textHi: `आकृति में दो समरूप त्रिभुज ABC और PQR दिखाए गए हैं। आकृति में दिए नापों से QR की लंबाई ज्ञात कीजिए।`,
+          textEn: `In the figure, two similar triangles ABC and PQR are shown. Using the marked lengths, find QR.`,
+          solutionHi: `समरूप त्रिभुजों में भुजाएँ समान अनुपात में होती हैं: ${b} ÷ ${a} = ${k} गुना, इसलिए QR = ${c} × ${k} = ${c * k} सेमी।`,
+          figure: { kind: "similar-triangles", labels: [`${a} सेमी`, `${b} सेमी`, `${c} सेमी`, "?"] } }; },
+      (r, d) => { const h = pick(r, [10, 15, 20, 25, 30]);
+        return { topicId, answer: String(h),
+          textHi: `आकृति में मीनार AB के पाद B से बिंदु C तक की दूरी और उन्नयन कोण आकृति में दिए गए हैं। मीनार की ऊँचाई ज्ञात कीजिए।`,
+          textEn: `In the figure, the distance from the foot B of tower AB to point C and the angle of elevation are marked. Find the height of the tower.`,
+          solutionHi: `tan 45° = ऊँचाई ÷ दूरी = 1, इसलिए ऊँचाई = दूरी = ${h} मीटर।`,
+          figure: { kind: "height-distance", values: [45], labels: ["?", `${h} मीटर`, "45°", "मीनार"] } }; },
       (r, d) => { const a = ri(r, 25, 85), b = ri(r, 25, 150 - a);
         return { topicId, ...two(d,
           `त्रिभुज के दो कोण ${a}° और ${b}° हैं। तीसरा कोण कितना है?`,
@@ -1572,6 +1635,38 @@ export function deepSkillTemplates(
           solutionHi: `शीर्ष कोण = 180 − 2×${a} = ${180 - 2 * a}°।` }; },
     ],
     circle: [
+      (r, d) => { const a = pick(r, [110, 120, 130, 140]);
+        return { topicId, answer: String((180 - a) / 2),
+          textHi: `आकृति में ABCD एक चक्रीय चतुर्भुज है, जिसमें भुजा AB उस वृत्त का व्यास है जो बिंदुओं A, B, C तथा D से होकर जाता है। ∠ADC का मान आकृति में दिया गया है। ∠BAC का मान ज्ञात कीजिए।`,
+          textEn: `In the figure, ABCD is a cyclic quadrilateral and AB is the diameter. Angle ADC is marked. Find angle BAC.`,
+          solutionHi: `∠ABC = 180° − ${a}° = ${180 - a}°। व्यास पर बना कोण समकोण है, ∠ACB = 90°, इसलिए ∠BAC = 90° − ${180 - a}° = ${(180 - a) / 2}°।`,
+          figure: { kind: "geometry-figure",
+            geo: "O(50,46) A(14,46) B(86,46) C(68,80) D(28,76); circle O r36; seg A-B; seg A-D; seg D-C; seg C-B; seg A-C; angle A D C " + a + "°" } }; },
+      (r, d) => { const t = pick(r, [[5, 3, 4], [10, 6, 8], [13, 5, 12], [17, 8, 15]]);
+        return { topicId, answer: String(2 * t[2]),
+          textHi: `आकृति में वृत्त की जीवा AB और त्रिज्या के नाप आकृति में दिए गए हैं। केंद्र O से जीवा पर लंब की लंबाई से जीवा AB की लंबाई ज्ञात कीजिए।`,
+          textEn: `In the figure, chord AB and the radius are marked. Find the length of chord AB.`,
+          solutionHi: `केंद्र से जीवा पर लंब जीवा को समद्विभाजित करता है। आधा भाग = √(${t[0]}² − ${t[1]}²) = ${t[2]} सेमी, जीवा = 2 × ${t[2]} = ${2 * t[2]} सेमी।`,
+          figure: { kind: "circle-chord", labels: ["?", `${t[0]} सेमी`, `${t[1]} सेमी`] } }; },
+      (r, d) => { const t = pick(r, [[5, 12, 13], [6, 8, 10], [9, 12, 15], [7, 24, 25]]);
+        return { topicId, answer: String(t[1]),
+          textHi: `आकृति में बाहरी बिंदु P से वृत्त पर स्पर्श रेखा PA खींची गई है। त्रिज्या और OP के नाप आकृति में दिए गए हैं। PA की लंबाई ज्ञात कीजिए।`,
+          textEn: `In the figure, PA is a tangent from external point P. The radius and OP are marked. Find PA.`,
+          solutionHi: `स्पर्श बिंदु पर त्रिज्या स्पर्श रेखा पर लंब होती है। PA = √(${t[2]}² − ${t[0]}²) = ${t[1]} सेमी।`,
+          figure: { kind: "circle-tangent", labels: ["?", `${t[0]} सेमी`, "", `${t[2]} सेमी`] } }; },
+      (r, d) => { const a = pick(r, [40, 50, 60, 70, 80, 100, 120]);
+        return { topicId, answer: String(a / 2),
+          textHi: `आकृति में वृत्त के केंद्र O पर बना कोण और परिधि पर बिंदु C दिखाए गए हैं। केंद्रीय कोण का नाप आकृति में दिया गया है। ∠ACB ज्ञात कीजिए।`,
+          textEn: `In the figure, the central angle at O is marked and C is on the circle. Find angle ACB.`,
+          solutionHi: `परिधि पर बना कोण केंद्रीय कोण का आधा होता है: ${a}° ÷ 2 = ${a / 2}°।`,
+          figure: { kind: "circle-angle", labels: [`${a}°`, "?"] } }; },
+      (r, d) => { const rad = pick(r, [7, 14, 21]), a = pick(r, [90, 60, 45]);
+        const area = (a / 360) * (22 / 7) * rad * rad;
+        return { topicId, answer: String(Math.round(area * 100) / 100),
+          textHi: `आकृति में त्रिज्यखंड की त्रिज्या और कोण के नाप आकृति में दिए गए हैं। त्रिज्यखंड का क्षेत्रफल ज्ञात कीजिए (π = 22/7)।`,
+          textEn: `In the figure, the radius and angle of the sector are marked. Find its area (π = 22/7).`,
+          solutionHi: `क्षेत्रफल = (${a}°/360°) × π × ${rad}² = ${Math.round(area * 100) / 100} वर्ग सेमी।`,
+          figure: { kind: "circle-sector", labels: [`${rad} सेमी`, `${a}°`] } }; },
       (r, d) => { const rad = pick(r, [7, 14, 21, 28]);
         return { topicId, ...two(d,
           `त्रिज्या ${rad} सेमी वाले वृत्त का व्यास कितना है?`,
@@ -1648,6 +1743,42 @@ export function deepSkillTemplates(
           figure: { kind: "semicircle", labels: ["O", `${rad} सेमी`] } }; },
     ],
     solid: [
+      (r, d) => { const a = pick(r, [7, 14, 21]);
+        const ratio = "3 : 1";
+        return { topicId, answer: ratio,
+          textHi: `आकृति में घन के अंदर एक बेलन और बेलन के अंदर एक शंकु रखा है। घन की कोर का नाप आकृति में दिया गया है। बेलन और शंकु के आयतनों का अनुपात ज्ञात कीजिए।`,
+          textEn: `In the figure, a cylinder is inside a cube and a cone is inside the cylinder. The edge of the cube is marked. Find the ratio of the volumes of the cylinder and the cone.`,
+          solutionHi: `कोर ${a} सेमी है, इसलिए त्रिज्या ${a / 2} सेमी और तीनों की ऊँचाई ${a} सेमी है। बेलन का आयतन : शंकु का आयतन = πr²h : ⅓πr²h = 3 : 1।`,
+          figure: { kind: "cube-cylinder-cone", labels: [`${a} सेमी`, `${a / 2} सेमी`] } }; },
+      (r, d) => { const rad = pick(r, [3.5, 7, 10.5, 14]);
+        const vol = Math.round((22 / 7) * rad * rad * 2 * rad * 100) / 100;
+        return { topicId, answer: String(vol),
+          textHi: `आकृति में एक बेलन के अंदर एक गोला ठीक समाहित है। गोले की त्रिज्या का नाप आकृति में दिया गया है। बेलन का आयतन ज्ञात कीजिए (π = 22/7)।`,
+          textEn: `In the figure, a sphere fits exactly inside a cylinder. The radius is marked. Find the volume of the cylinder (π = 22/7).`,
+          solutionHi: `बेलन की त्रिज्या ${rad} सेमी और ऊँचाई 2 × ${rad} = ${2 * rad} सेमी है। आयतन = πr²h = ${vol} घन सेमी।`,
+          figure: { kind: "sphere-in-cylinder", labels: [`${rad} सेमी`] } }; },
+      (r, d) => { const t = pick(r, [[3.5, 4.2], [7, 8.4], [10.5, 12.6]]);
+        const vol = Math.round((2 / 3) * (22 / 7) * (t[1] ** 3 - t[0] ** 3) * 100) / 100;
+        return { topicId, answer: String(vol),
+          textHi: `आकृति में एक खोखला अर्धगोलीय बर्तन दिखाया गया है। अंदर और बाहर की त्रिज्याओं के नाप आकृति में दिए गए हैं। बर्तन की धातु का आयतन ज्ञात कीजिए (π = 22/7)।`,
+          textEn: `In the figure, a hollow hemispherical bowl is shown. The inner and outer radii are marked. Find the volume of metal (π = 22/7).`,
+          solutionHi: `धातु का आयतन = ⅔π(R³ − r³) = ⅔ × 22/7 × (${t[1]}³ − ${t[0]}³) = ${vol} घन सेमी।`,
+          figure: { kind: "hollow-hemisphere-bowl", labels: [`${t[0]} सेमी`, `${t[1]} सेमी`] } }; },
+      (r, d) => { const t = pick(r, [[3.5, 7], [7, 10], [4.2, 6], [10.5, 14]]);
+        const vol = Math.round((22 / 7) * t[0] * t[0] * (t[1] + 2 * t[0] / 3) * 100) / 100;
+        return { topicId, answer: String(vol),
+          textHi: `आकृति में एक टंकी ऊपर बेलन और नीचे अर्धगोले से मिलकर बनी है। त्रिज्या और बेलन की ऊँचाई के नाप आकृति में दिए गए हैं। टंकी का कुल आयतन ज्ञात कीजिए (π = 22/7)।`,
+          textEn: `In the figure, a tank is made of a cylinder on top of a hemisphere. The radius and cylinder height are marked. Find the total volume (π = 22/7).`,
+          solutionHi: `कुल आयतन = πr²h + ⅔πr³ = ${vol} घन सेमी।`,
+          figure: { kind: "cylinder-hemisphere", labels: [`${t[0]} सेमी`, `${t[1]} सेमी`] } }; },
+      (r, d) => { const t = pick(r, [[3.5, 8.5], [4.2, 10.2], [7, 16], [3, 9], [6, 15]]);
+        const rad = t[0], total = t[1], h = Math.round((total - rad) * 10) / 10;
+        const vol = Math.round((1 / 3) * (22 / 7) * rad * rad * (h + 2 * rad) * 100) / 100;
+        return { topicId, answer: String(vol),
+          textHi: `आकृति में एक ठोस ऊपर शंकु और नीचे अर्धगोले से मिलकर बना है। त्रिज्या और कुल ऊँचाई के नाप आकृति में दिए गए हैं। ठोस का आयतन ज्ञात कीजिए (π = 22/7)।`,
+          textEn: `In the figure, a solid is made of a cone on top of a hemisphere. The radius and total height are marked. Find its volume (π = 22/7).`,
+          solutionHi: `शंकु की ऊँचाई = ${total} − ${rad} = ${h} सेमी। आयतन = ⅓πr²(${h} + 2×${rad}) = ${vol} घन सेमी।`,
+          figure: { kind: "cone-hemisphere", labels: [`${rad} सेमी`, `${total} सेमी`] } }; },
       (r, d) => { const s = ri(r, 3, 20 * m);
         return { topicId, ...two(d,
           `${s} सेमी भुजा वाले घन का आयतन निकालिए।`,
@@ -1736,6 +1867,12 @@ export function deepSkillTemplates(
           solutionHi: `भुजा ${s} सेमी, कुल पृष्ठ 6 × ${s}² = ${6 * s * s} वर्ग सेमी।` }; },
     ],
     symmetry: [
+      (r, d) => { const n = pick(r, [1, 2, 3, 4]);
+        return { topicId, answer: String(n),
+          textHi: `आकृति में दिखाई गई आकृति पर सममिति रेखाएँ खींची गई हैं। आकृति में कितनी सममिति रेखाएँ दिखाई गई हैं?`,
+          textEn: `Lines of symmetry are drawn on the shape in the figure. How many are shown?`,
+          solutionHi: `आकृति में ${n} सममिति रेखा${n > 1 ? "एँ" : ""} खींची गई है।`,
+          figure: { kind: "symmetry-shape", values: [n] } }; },
       (r, d) => { const n = pick(r, [3, 4, 5, 6, 8]);
         const names: Record<number, string> = { 3: "समबाहु त्रिभुज", 4: "वर्ग", 5: "नियमित पंचभुज", 6: "नियमित षट्भुज", 8: "नियमित अष्टभुज" };
         return { topicId, answer: String(n),
@@ -1804,6 +1941,13 @@ export function deepSkillTemplates(
           solutionHi: `अक्षर ${letter} बीच से मोड़ने पर मिलता है: 1 ऊर्ध्वाधर रेखा।` }; },
     ],
     coord: [
+      (r, d) => { const t = pick(r, [[3, 4, 5], [6, 8, 10], [5, 12, 13]]);
+        const x1 = ri(r, 1, 4), y1 = ri(r, 1, 4);
+        return { topicId, answer: String(t[2]),
+          textHi: `आकृति में निर्देशांक तल पर बिंदु A और B दिखाए गए हैं। दोनों बिंदुओं के बीच की दूरी ज्ञात कीजिए।`,
+          textEn: `In the figure, points A and B are shown on the coordinate plane. Find the distance between them.`,
+          solutionHi: `दूरी = √(${t[0]}² + ${t[1]}²) = ${t[2]} इकाई।`,
+          figure: { kind: "coordinate-distance", values: [x1, y1, x1 + t[0], y1 + t[1]], labels: [`A(${x1},${y1})`, `B(${x1 + t[0]},${y1 + t[1]})`, "?"] } }; },
       (r, d) => { const x = ri(r, 2, 9), y = ri(r, 2, 9);
         return { topicId, answer: `x=${x}, y=${y}`,
           textHi: `बिंदु (${x}, ${y}) में x-निर्देशांक और y-निर्देशांक कौन से हैं?`,
