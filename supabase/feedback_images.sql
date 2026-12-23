@@ -31,4 +31,11 @@ create policy "teacher reads feedback image" on storage.objects
   for select to authenticated
   using (bucket_id = 'feedback-images' and is_teacher());
 
--- Update/delete koi policy nahi: photo record jaisa bheja, waisa rehta hai.
+-- Manish niyam (23 Dec 2026): Teaching PDF/photo file save nahi
+-- hogi, sirf shabd-figure bank me rahenge. Purani rakhi file tabhi
+-- hatayi jayegi jab sawal-figure pakka nikal chuka ho aur backup
+-- le liya gaya ho. Iske liye teacher ko delete ki ijazat:
+drop policy if exists "teacher deletes feedback image" on storage.objects;
+create policy "teacher deletes feedback image" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'feedback-images' and is_teacher());

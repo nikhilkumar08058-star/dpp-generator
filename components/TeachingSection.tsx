@@ -14,9 +14,11 @@ import { safeSetItem } from "@/lib/store";
 // Not Started rehta hai jab tak teacher khud na chune. Naam bache
 // rehte hain, purana data nahi toot-ta ("not_started" pehle se tha).
 // Sub-topic status: Not Started / Ongoing / Completed (3).
-// Roz ki class ki photo yahi se bheji jayegi — photo Talk Me wale raste se
-// Supabase bucket `feedback-images` + feedback table row bankar team tak
-// pahunchegi. Record is device ke browser (localStorage) me, class-wise alag.
+// Roz ki class ki photo/PDF yahi se bheji jayegi — Manish niyam
+// (23 Dec 2026): file server par save nahi hogi. AI usi samay
+// shabd aur figure nikal kar bank me rakhega, file khatm. Sirf
+// chhoti khabar feedback table me jayegi, photo/PDF ka path nahi.
+// Record is device ke browser (localStorage) me, class-wise alag.
 
 type TopicStatus = "not_started" | "ongoing" | "completed"; // chapter ke teen option
 type SubStatus = "not_started" | "ongoing" | "completed";
@@ -142,7 +144,6 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
     chapterSelectRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     setTimeout(() => chapterSelectRef.current?.focus(), 350);
   };
-  const uploadedPathRef = useRef(""); // upload ho gaya, summary baki ho to dobara upload nahi
   // PDF (poora chapter ek baar me)
   const pdfRef = useRef<HTMLInputElement | null>(null);
   const [pdf, setPdf] = useState<{ name: string; pageCount: number;
@@ -236,7 +237,7 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
   // warna woh galti se dusri class ke bank me jud sakti hai.
   useEffect(() => {
     setPhotoFor(""); setPhoto(null); setPdf(null); setPhotoNote("");
-    setPhotoMsg(null); uploadedPathRef.current = "";
+    setPhotoMsg(null);
   }, [cls]);
 
   const mine = byClass[String(cls)] ?? [];
@@ -387,7 +388,6 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
     const chosen = Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
     if (!chosen.length) return;
     setPhotoMsg(null);
-    uploadedPathRef.current = "";
     // Pehle se chuni photo (single ya batch) — append me ye bachegi.
     const existing: PhotoItem[] = append
       ? photo ? [photo]
@@ -442,8 +442,8 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
     setPhotoMsg(null);
     try {
       const fb = await import("@/lib/feedback");
-      if (!uploadedPathRef.current)
-        uploadedPathRef.current = await fb.uploadFeedbackImage(photo.blob);
+      // File save nahi hogi (Manish 23 Dec): photo sirf isi samay
+      // AI ko jayegi, shabd-figure bank me rahenge, file khatm.
       const today = new Date().toLocaleDateString("en-IN",
         { day: "numeric", month: "short", year: "numeric" });
       await fb.submitFeedback({
@@ -454,20 +454,19 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
           photoFor ? `Topic/Sub-topic: ${photoFor}` : "Topic/Sub-topic: (chuna nahi)",
           `Date: ${today}`,
           photoNote.trim() ? `Note: ${photoNote.trim()}` : null,
-          `Photo path: feedback-images/${uploadedPathRef.current}`,
+          "Photo file save nahi ki gayi — sirf shabd aur figure bank me jayenge",
         ].filter(Boolean).join(" | "),
         page: "Teaching",
         chapter: photoFor || clsLabel,
         level: "photo",
       });
       const sentDataUrl = photo.dataUrl;
-      const sentPath = uploadedPathRef.current;
+      const sentPath = "";
       const sentFor = photoFor;
       const sentNote = photoNote.trim();
       setPhoto(null);
       setPhotoNote("");
-      uploadedPathRef.current = "";
-      setPhotoMsg({ ok: true, text: L("✓ Photo received. Questions from this photo are being added to the bank…",
+        setPhotoMsg({ ok: true, text: L("✓ Photo received. Questions from this photo are being added to the bank…",
         "✓ Photo mil gayi. Is photo se sawal bank me jud rahe hain…") });
       // Hybrid peeche chale — DPP banana is par kabhi atke nahi.
       if (onPhotoHybrid) {
@@ -536,12 +535,9 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
     setPhotoMsg(null);
     try {
       const fb = await import("@/lib/feedback");
-      // Page photo team tak bhi jayein — AI fail ho to team wahi dekh
-      // kar sawal jodegi. Ek-aadh upload fail ho to bhi kaam chalega.
+      // File save nahi hogi (Manish 23 Dec): PDF/photo ke page sirf
+      // isi samay AI ko jayenge, shabd-figure bank me rahenge.
       const paths: string[] = [];
-      for (const blob of pdf.blobs) {
-        try { paths.push(await fb.uploadFeedbackImage(blob)); } catch { /* aage badho */ }
-      }
       const today = new Date().toLocaleDateString("en-IN",
         { day: "numeric", month: "short", year: "numeric" });
       const isPhotos = pdf.kind === "photos";
@@ -554,7 +550,7 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
           isPhotos ? `Photos: ${pdf.pageCount} ek saath` : `PDF: ${pdf.name} (${pdf.pageCount} page${pdf.truncated ? ", pehle 20 padhe" : ""})`,
           `Date: ${today}`,
           photoNote.trim() ? `Note: ${photoNote.trim()}` : null,
-          paths.length ? `Page photo path: ${paths.map((x) => `feedback-images/${x}`).join(", ")}` : "Page photo upload nahi hua",
+          "PDF/photo file save nahi ki gayi — sirf shabd aur figure bank me jayenge",
           isPhotos ? "Note: Ek saath bheji gayi photos — inke questions ko hybrid pool me use karna hai." : null,
         ].filter(Boolean).join(" | "),
         page: "Teaching",
@@ -735,7 +731,7 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
                   : photo || pdf?.kind === "photos" ? L("Send photos", "Photo bhejo") : L("Send PDF", "PDF bhejo")}
               </button>
               <button type="button" className="btn-ghost py-4" disabled={photoBusy}
-                onClick={() => { setPhoto(null); setPdf(null); uploadedPathRef.current = ""; }}>
+                onClick={() => { setPhoto(null); setPdf(null); }}>
                 {photo || pdf?.kind === "photos" ? L("Remove photos", "Photo hatao") : L("Remove PDF", "PDF hatao")}
               </button>
             </div>

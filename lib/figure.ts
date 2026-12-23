@@ -1302,7 +1302,10 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
       break;
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150" width="220" height="150" role="img" aria-label="${lang === "en" ? "Figure" : "आकृति"}" style="display:block;margin:4px auto 2px;max-width:220px;height:auto;">${body}</svg>`;
+  // Manish pakka niyam (23 Dec 2026): har figure ke peeche bilkul
+  // safed, sirf figure aur uski naap dikhe — kitab ka background
+  // kabhi nahi, bhavishya ke sab figure ke liye.
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150" width="220" height="150" role="img" aria-label="${lang === "en" ? "Figure" : "आकृति"}" style="display:block;margin:4px auto 2px;max-width:220px;height:auto;background:#ffffff;"><rect x="0" y="0" width="220" height="150" fill="#ffffff"/>${body}</svg>`;
 }
 
 /** PDF ke liye figure image ke roop me (Manish 21 Dec photo):

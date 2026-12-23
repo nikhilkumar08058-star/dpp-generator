@@ -68,6 +68,22 @@ export async function uploadFeedbackImage(blob: Blob): Promise<string> {
   return path;
 }
 
+/**
+ * Purani rakhi photo/PDF file hatao — sirf tab jab sawal-figure
+ * pakka nikal chuka ho aur backup le liya gaya ho (Manish 23 Dec
+ * 2026). Teacher login chahiye; policy supabase/feedback_images.sql
+ * me hai. Nayi Teaching photo/PDF ab upload hi nahi hoti.
+ */
+export async function deleteFeedbackImages(paths: string[]): Promise<number> {
+  const clean = paths.map((p) => p.replace(/^feedback-images\//, "").trim()).filter(Boolean);
+  if (!clean.length) return 0;
+  const sb = db();
+  if (!sb) throw new Error("Supabase configured nahi hai");
+  const { data, error } = await sb.storage.from("feedback-images").remove(clean);
+  if (error) throw new Error(error.message);
+  return data?.length ?? 0;
+}
+
 /** Teacher only — RLS returns rows only when is_teacher(). */
 export async function listFeedback(): Promise<FeedbackRow[]> {
   const sb = db();
