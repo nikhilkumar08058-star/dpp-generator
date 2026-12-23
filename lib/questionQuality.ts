@@ -69,9 +69,132 @@ export function hasAsk(text: string): boolean {
   if (/(कितना|कितनी|कितने|क्या|कौन|कब|कहाँ|कैसे|क्यों|किस|किन|निकालिए|निकालो|निकालें|ज्ञात|बताइए|बताओ|लिखिए|लिखो|भरिए|चुनिए|सिद्ध|समझाइए|दिखाइए|हल कीजिए|हल करो|सरल कीजिए|परिवर्तित|बदलिए|जाँचिए|जाँच कीजिए|तुलना|क्रम में|आरोही|अवरोही|सही कथन|गलत कथन|रिक्त स्थान|मान निकाल|मान क्या|होगा या|है या नहीं|बराबर है या)/.test(t))
     return true;
   // English / Roman Hindi poochhne wale shabd.
-  if (/\b(find|what|how|which|when|where|why|calculate|compute|determine|evaluate|simplify|solve|prove|show|explain|write|fill|choose|select|state|give|name|draw|construct|verify|check|compare|arrange|convert|express|round|estimate|share|divide|multiply|add|subtract|nikaal|batao|bataiye|likho|likhiye|kitna|kitni|kitne|kya|kaun)\b/i.test(t))
+  if (/\b(find|what|how|which|when|where|why|calculate|compute|determine|evaluate|simplify|solve|prove|show|explain|write|fill|choose|select|state|give|name|draw|construct|verify|check|compare|arrange|convert|express|round|estimate|share|divide|multiply|add|subtract|factorise|factorize|expand|list|tick|mark|shade|colour|color|measure|count|classify|identify|distinguish|differentiate|complete|match|represent|plot|rotate|reflect|translate|enlarge|reduce|increase|decrease|nikaal|batao|bataiye|likho|likhiye|kitna|kitni|kitne|kya|kaun)\b/i.test(t))
+    return true;
+  // Vaakya ki shuruaat me aadesh wala shabd ("Make a pattern…",
+  // "Use the scale…") bhi poochhna hai; beech me wahi shabd
+  // data ho sakta hai ("double denominator", "simplest form").
+  const first = t.trim().match(/^[A-Za-z]+/)?.[0].toLowerCase() ?? "";
+  if (["make", "build", "use", "take", "put", "place", "keep",
+    "cut", "fold", "open", "close", "turn", "read", "note",
+    "copy", "repeat", "continue", "extend", "form", "join",
+    "separate", "order", "double", "halve", "observe"].includes(first))
     return true;
   return false;
+}
+
+// --- English fragment sawal (Batch B, point 12) -------------------
+// Kuch English sawal fragment the: "Volume of cube side 10 cm."
+// — data hai, poochha kuch nahi. Aisa sawal paper me nahi
+// jayega; jahan matlab saaf hai wahan use poora sawal banao
+// ("Find the volume of a cube with side 10 cm."), jahan data
+// hi gayab/toota hai wahan quality gate use rokega.
+const EN_FINITE = /\b(is|are|was|were|has|have|had|will|would|can|could|should|must|joined|made|placed|kept|given|shown|drawn|cut|folded|sold|bought|shared|divided|increased|decreased|doubled|halved|changed|becomes|become|remains|remain|lies|lie|sits|stands|contains|contain|costs|cost|weighs|measures)\b/i;
+const EN_SHAPE = "square|cube|rectangle|circle|triangle|cylinder|cone|sphere|cuboid|hemisphere|parallelogram|rhombus|trapezium|pentagon|hexagon|octagon";
+
+function completeEnglishSentence(raw: string): string {
+  const s = raw.trim().replace(/[.\s]+$/, "");
+  if (!s) return raw;
+  // "Volume?" jaisa ek-shabd fragment bhi poora sawal bane.
+  if (s.endsWith("?") && s.split(/\s+/).length <= 3
+    && !/\b(what|how|which|when|where|why|who)\b/i.test(s)) {
+    const body = s.replace(/\?+$/, "").trim();
+    return `Find the ${body.charAt(0).toLowerCase()}${body.slice(1)}.`;
+  }
+  if (hasAsk(s) || s.includes("?")) return `${s}${/[?]$/.test(raw.trim()) ? "" : "."}`;
+  // "Bar graph values 3, 6, 6, 12" — data wala hissa, sawal nahi.
+  const graphData = s.match(/^(bar graph|graph|table|pictograph)\s+values?\s+(.+)$/i);
+  if (graphData)
+    return `The ${graphData[1].toLowerCase()} shows the values ${graphData[2]}.`;
+  // "Rs 465 shared equally among 15 friends" — data + chhupa sawal.
+  const shared = s.match(/^(.+?)\s+(?:shared|divided) equally among\s+(.+)$/i);
+  if (shared)
+    return `${shared[1]} is shared equally among ${shared[2]}. `
+      + "How much does each one get?";
+  // "Square side 12 cm" — aakriti + naap wala data vaakya.
+  const shapeData = s.match(new RegExp(
+    `^(?:a\\s+|an\\s+|the\\s+)?(${EN_SHAPE})\\s+`
+    + "(side|radius|diameter|length|breadth|height|base|perimeter|area)\\s+(.+)$", "i"));
+  if (shapeData) {
+    const shape = shapeData[1].toLowerCase();
+    const article = /^[aeiou]/.test(shape) ? "An" : "A";
+    return `${article} ${shape} has ${shapeData[2].toLowerCase()} ${shapeData[3]}.`;
+  }
+  // Poora vaakya (finite kriya hai) par poochha kuch nahi —
+  // use yahin chhodo, quality gate faisla karega; andaza
+  // laga kar sawal banana galat hoga.
+  if (EN_FINITE.test(s)) return `${s}.`;
+  // "Ratio 14:56 in simplest form" / "1/4+3/4 simplest form"
+  const simplest = s.match(/^(.+?)\s+(?:in\s+)?simplest form$/i);
+  if (simplest) {
+    const body = simplest[1].trim();
+    return /^ratio\b/i.test(body)
+      ? `Write the ${body.charAt(0).toLowerCase()}${body.slice(1)} in simplest form.`
+      : `Simplify ${body} and write it in simplest form.`;
+  }
+  // "Equivalent fraction of 3/4 with double denominator"
+  if (/^equivalent fraction\b/i.test(s))
+    return `Write an ${s.charAt(0).toLowerCase()}${s.slice(1)}.`;
+  // Sirf hisaab/equation: "12 + 5", "x + 3 = 7" ("Value of
+  // 2x+8 at x=6" ye nahi hai — woh neeche noun-phrase hai).
+  if (/^[-+0-9a-zA-Z\s×÷*/().=]+$/.test(s) && /\d/.test(s)
+    && /[+\-×÷*/=]/.test(s)
+    && !/\b[a-zA-Z]{2,}\b/.test(s))
+    return s.includes("=") && /[a-zA-Z]/.test(s)
+      ? `Solve ${s}.` : `Find the value of ${s}.`;
+  // Aam noun-phrase fragment: "Volume of cube side 10 cm",
+  // "Mean of 15, 7, 23", "Complementary angle to 61°",
+  // "Lines of symmetry and perimeter" — "Find the ..." jodo,
+  // aakriti se pehle a/an aur naap se pehle with lagao.
+  let body = s
+    .replace(new RegExp(`\\bof\\s+(${EN_SHAPE})\\b`, "i"),
+      (_m, shape: string) =>
+        `of ${/^[aeiou]/i.test(shape) ? "an" : "a"} ${shape.toLowerCase()}`)
+    .replace(new RegExp(
+      `\\b(${EN_SHAPE})\\s+(side|radius|diameter|length|breadth|height)\\s+`,
+      "gi"), "$1 with $2 ")
+    .replace(/\s+/g, " ").trim();
+  body = body.charAt(0).toLowerCase() + body.slice(1);
+  return `Find the ${body}.`;
+}
+
+/** English sawal ko poora vaakya banao — fragment paper par
+ *  kabhi nahi chhapega. Hindi text par koi asar nahi. */
+export function completeEnglishQuestion(text: string): string {
+  const t = (text ?? "").trim();
+  if (!t || /[\u0900-\u097f]/.test(t)) return text;
+  // Vaakya-vaakya karke: data wala hissa bhi poora, poochhne
+  // wala hissa bhi poora ("Square side 12 cm. Lines of
+  // symmetry and perimeter." dono sudhrenge).
+  const parts = t.split(/(?<=[.?])\s+/).filter(Boolean);
+  if (!parts.length) return text;
+  const out = parts.map(completeEnglishSentence).join(" ");
+  return out.replace(/\s+/g, " ").trim();
+}
+
+/** English sawal fragment/toota hai kya — jo sudhar sakta hai
+ *  woh completeEnglishQuestion se poora banta hai, jo data
+ *  gayab/toota hai woh yahan rukega. */
+export function englishFragmentProblem(textEn?: string): string | null {
+  const t = (textEn ?? "").trim();
+  if (!t) return null;
+  if (/[\u0900-\u097f]/.test(t)) return null; // Hindi alag jaanch
+  // Vaakya beech me kata: aakhir me jodne wala shabd.
+  if (/\b(of|to|with|and|or|the|a|an|in|on|by|for|from|at|is|are)\s*[.]?\s*$/i.test(t)
+    && !hasAsk(t))
+    return "English sawal ka vaakya beech me kata hai";
+  // Naap se pehle number gayab: "radius cm", "side cm is".
+  if (/\b(radius|diameter|side|length|breadth|height|perimeter|area|volume)\s+(cm|mm|km|kg|m|metres?|centimetres?)\b/i.test(t)
+    && !/\d\s*(cm|mm|km|kg|m|metres?|centimetres?)\b/i.test(t))
+    return "English sawal me naap ka number gayab hai";
+  if (hasAsk(t)) return null;
+  const completed = completeEnglishQuestion(t);
+  // Sudhar ke baad bhi poochha kuch nahi (sirf data wala poora
+  // vaakya, jaise "The cube is kept on the table.") — adhoora
+  // sawal paper me nahi jayega.
+  if (!hasAsk(completed))
+    return "English sawal me kya nikaalna hai poochha hi nahi hai";
+  return null;
 }
 
 /**
@@ -542,13 +665,12 @@ export function questionQualityProblem(q: QualityInput): string | null {
     ?? impossibleProblem(text, q.answer ?? "")
     // English roop me ajeeb bada number ho to bhi ruke (sab classes).
     ?? (q.textEn ? absurdNumberProblem(q.textEn) : null)
-    // English me poora vaakya ho par poochha kuch na ho to adhoora
-    // sawal hai (chhota fragment "Area of circle radius 7 cm." nahi
-    // rukega — woh nikaalne ki baat saaf kehta hai).
-    ?? (q.textEn && q.textEn.trim().split(/\s+/).length >= 8
-      && /\b(is|are|was|were|joined|made|placed|kept)\b/i.test(q.textEn)
-      && !hasAsk(q.textEn)
-      ? "English sawal me kya nikaalna hai poochha hi nahi hai" : null)
+    // English fragment (Batch B, point 12): "Volume of cube side
+    // 10 cm." jaisa fragment completeEnglishQuestion se poora
+    // sawal ban kar chhapega, isliye woh yahan nahi rukega. Par
+    // data gayab/toota fragment aur sirf-data wala vaakya
+    // (poochha kuch nahi) paper me kabhi nahi jayega.
+    ?? englishFragmentProblem(q.textEn)
     // Galat hisaab (12+5=18) sawal/hal/jawab kahin bhi ho to ruke,
     // aur level-bandish (Class 3 rinatmak/dashamlav) pakki — DPP
     // aur Test Paper dono me, sab classes me (Batch A).

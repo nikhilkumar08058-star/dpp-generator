@@ -8,9 +8,11 @@ import {
   levelShortfall, releaseAiSlot, shortfallTotal, type AiReason,
 } from "@/lib/aiGuard";
 import type { LevelKey } from "@/lib/getPlan";
-import { figureQuotaOf, questionOutOfScope, scopeHasFigureConcept,
-  scopeWithFamilies, sourceScopeOf } from "@/lib/sourceScope";
+import { figureQuotaOf, filterByScope, questionOutOfScope,
+  resolveScope, scopeHasFigureConcept, scopeWithFamilies,
+  specificConceptsIn } from "@/lib/sourceScope";
 import { figureNeeded } from "@/lib/figure";
+import { chapterNeedsFigure } from "@/lib/figureTemplates";
 
 // AI banana + check + 503 par dobara try — 2 minute se zyada lag sakta hai.
 export const maxDuration = 300;
@@ -198,10 +200,10 @@ ${reference ? `\nPDF/bank pattern reference — अध्यापक के द
 1. किताब/photo के सवाल COPY बिल्कुल नहीं। Concept वही, सवाल तुम्हारा अपना नया।
 2. सिर्फ digit/number/नाम बदल कर वही सवाल दोबारा नहीं — ये रटा है, मना है। हर सवाल का ANGLE अलग हो।
 3. Angle सिर्फ इनमें से चुनो, लगातार दो सवाल एक angle के न हों: ${ANGLE_LIST}।
-4. भाषा: textHi सिर्फ देवनागरी अक्षर में आसान बोली वाली हिंदी — Roman Hindi बिल्कुल मना है, ऐसा सवाल reject हो जाएगा। किताबी शब्द नहीं (जैसे पुस्तक/उपग्रह नहीं)। textEn आसान English में वही सवाल — textEn खाली या Hindi में बिल्कुल नहीं, English paper में वही छपेगा। MCQ हो तो options के साथ optionsEn भी दो: वही चार विकल्प आसान English में, उसी क्रम में। answer के साथ answerEn भी दो: वही जवाब आसान English में (English Answer Key में वही छपेगा, Hindi जवाब वहाँ कभी नहीं जाएगा)। textEn में सवाल के सारे हिस्से हों — दूसरा हिस्सा (क्यों/दूसरा मान) English में गायब बिल्कुल नहीं, और टूटा वाक्य ("यह भी ?" जैसा) कभी नहीं।
+4. भाषा: textHi सिर्फ देवनागरी अक्षर में आसान बोली वाली हिंदी — Roman Hindi बिल्कुल मना है, ऐसा सवाल reject हो जाएगा। किताबी शब्द नहीं (जैसे पुस्तक/उपग्रह नहीं)। textEn आसान English में वही सवाल — textEn खाली या Hindi में बिल्कुल नहीं, English paper में वही छपेगा। MCQ हो तो options के साथ optionsEn भी दो: वही चार विकल्प आसान English में, उसी क्रम में। answer के साथ answerEn भी दो: वही जवाब आसान English में (English Answer Key में वही छपेगा, Hindi जवाब वहाँ कभी नहीं जाएगा)। textEn में सवाल के सारे हिस्से हों — दूसरा हिस्सा (क्यों/दूसरा मान) English में गायब बिल्कुल नहीं, और टूटा वाक्य ("यह भी ?" जैसा) कभी नहीं। textEn पूरा सवाल हो, fragment बिल्कुल नहीं — "Volume of cube side 10 cm." जैसा अधूरा रूप कभी नहीं, "Find the volume of a cube with side 10 cm." जैसा पूरा वाक्य लिखो। answerEn भी पूरा सही English हो — "√2 irrational is" जैसा आधा-English टूटा जवाब कभी नहीं, "√2 is irrational" लिखो।
 5. साफ format: कोई underline, bold निशान, LaTeX, $ या अजीब चिह्न नहीं। ये Maths का DPP है — सारे गणित के निशान बच्चों वाले रूप में लिखो: घात ऊपर छोटी (2⁵, x²), वर्गमूल √139, गुणा ×, भाग ÷, भिन्न सही रूप में (⁷⁄₈ जैसा)। Computer language बिल्कुल नहीं — 2^5, sqrt(), * गुणा, / वाला भिन्न कभी मत लिखो।
 6. हर सवाल का एक ही पक्का जवाब हो। MCQ के 4 विकल्प अलग-अलग, जवाब उनमें से एक (answer में विकल्प का पूरा रूप लिखो, अक्षर नहीं)। विकल्प समझदारी वाले और मुमकिन हों — digit बदल-बदल कर अजीब विकल्प बिल्कुल नहीं। "12 और 12 के बीच", "22 और 12 के बीच" (उल्टा क्रम), HCF/LCM 0, ऋणात्मक लंबाई जैसा नामुमकिन विकल्प कभी नहीं। हर गलत विकल्प भी ऐसा हो जो बच्चा सच में सोच सकता है (पास की संख्या, आम गलती), भरने वाला विकल्प ("इनमें से कोई नहीं" आदि) नहीं।
-7. solutionHi में छोटा साफ हल (2-4 line), जवाब तक का रास्ता, देवनागरी में।
+7. solutionHi में छोटा साफ हल (2-4 line), जवाब तक का रास्ता, देवनागरी में। साथ में solutionEn भी दो: वही हल आसान English में (English Answer Key में वही छपेगा)।
 8. सवाल किताब (RD Sharma) की तरह साफ और सीधा हो — जैसे किताब में होता है। Concept वही रहे, हर सवाल का angle अलग हो, और हर सवाल में एक छोटी सी trick छिपी रहे ताकि बच्चे की सोच धीरे-धीरे बने। Angle बदलना मतलब अजीबोगरीब तरीके से पूछना नहीं है।
 9. बच्चा उसी class का है — सवाल उसके दिमाग के हिसाब से हो, student-friendly रहे। सवाल देखकर बच्चा डरे नहीं। भाषा आसान, एक सवाल में एक ही काम। लंबाई का balance रखो (नियम 14): सारे सवाल लंबे नहीं — कुछ लंबे, कुछ छोटे; Moderate में example जितना लंबा सवाल उतना ही लंबा रहेगा। घुमावदार या अजीब सवाल बिल्कुल नहीं।
 10. कठिनाई धीरे-धीरे बढ़े — पहले आसान, फिर एक कदम कठिन, बच्चे को पता भी न चले कब high level आ गया। Paper ऐसा बिल्कुल न लगे जैसे ऊपर की class (जैसे Class 12) का paper दे दिया हो; level कितना भी ऊँचा हो, concept और भाषा उसी class की रहे।
@@ -223,7 +225,7 @@ ${avoid ? `\nये सवाल bank में पहले से हैं �
 
 ${extraNote}
 जवाब सिर्फ इस JSON में दो, बाहर कुछ नहीं:
-{"pattern":"page का concept दायरा (सिर्फ page में पढ़ाए concept के नाम, comma से) + figure type list (page में figure हो तो kind के नाम, न हो तो figure: none) — एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"optionsEn":["...","...","...","..."],"answer":"...","answerEn":"...","solutionHi":"देवनागरी हल","subTopic":"sub-topic का नाम या खाली","figure":{"kind":"circle","labels":["O","7 सेमी"]}}]}
+{"pattern":"page का concept दायरा (सिर्फ page में पढ़ाए concept के नाम, comma से) + figure type list (page में figure हो तो kind के नाम, न हो तो figure: none) — एक line में","questions":[{"level":"basic|moderate|advance|olympiad","type":"mcq|solve","angle":"angle key","textHi":"देवनागरी सवाल","textEn":"...","options":["...","...","...","..."],"optionsEn":["...","...","...","..."],"answer":"...","answerEn":"...","solutionHi":"देवनागरी हल","solutionEn":"English solution","subTopic":"sub-topic का नाम या खाली","figure":{"kind":"circle","labels":["O","7 सेमी"]}}]}
 Subjective में options मत दो। Figure based सवाल में ही "figure" खाना दो, बाकी सवालों में figure मत दो।`;
 }
 
@@ -403,19 +405,38 @@ async function handleHybrid(body: HybridBody) {
     return NextResponse.json({ ok: false, reason: "nothing_wanted" });
 
   const classLabel = classLabelOf(body);
-  // Dayra: client record me save seema pehle; na ho to chapter/
-  // sub-topic/note se. Photo/PDF me page padhne ke baad pattern
-  // se seema aur pakki hogi (neeche), checker ko wahi milegi.
-  let scopeConcepts = body.scopeConcepts?.length
-    ? scopeWithFamilies(body.scopeConcepts)
-    : sourceScopeOf([chapterName, body.subTopicName, body.note,
-        ...(body.subTopicNames ?? [])]);
+  // Dayra har raste par pakka (Batch B, point 4/9): kami
+  // bharne (deficit/last-resort) wala rasta PDF-backed na ho
+  // to pehle scopeConcepts bhejta hi nahi tha, aur sirf
+  // "Geometry" naam par dayra khaali reh jata tha — AI refill
+  // sawal bina dayra-check paper me aa jata tha. Ab kram:
+  // save kiya source dayra, phir chapter/sub-topic ka khaas
+  // concept, phir reference/bank pattern ka concept, phir aam
+  // chapter naam ka chauda dayra. Photo/PDF me page padhne ke
+  // baad pattern se seema aur tang hogi (neeche).
+  let scopeConcepts = resolveScope({
+    saved: body.scopeConcepts,
+    names: [chapterName, body.subTopicName, body.note,
+      ...(body.subTopicNames ?? [])],
+    referenceTexts: body.referenceTexts,
+  });
+  // Figure quota bina PDF/bank bhi (Batch A point 2): naya
+  // chapter/class ho aur chapter khud figure wala ho
+  // (mensuration, triangle, construction, solid...) to quota
+  // chapter ke naam se hi lagega — pehle PDF/bank na hone par
+  // quota 0 reh jata tha aur figure aata hi nahi tha.
+  const figureTopic = chapterNeedsFigure(chapterName,
+    String(body.subTopicName ?? ""))
+    || (body.subTopicNames ?? []).some((n) =>
+      chapterNeedsFigure(chapterName, n));
   let sourceHasFigure = Boolean(body.sourceHasFigure
     || body.figureKinds?.length
     // Symmetry/kon/scale jaisa dayra khud figure wala hai.
-    || scopeHasFigureConcept(scopeConcepts));
+    || scopeHasFigureConcept(scopeConcepts)
+    || figureTopic);
   let figureQuota = body.figureNeed
-    ?? (sourceHasFigure ? figureQuotaOf(totalWant) : 0);
+    ? body.figureNeed
+    : (sourceHasFigure ? figureQuotaOf(totalWant) : 0);
   const checkCtx: CheckContext = { classLabel, chapterName,
     subTopicName: String(body.subTopicName ?? ""),
     testMarksPlan: body.testMarksPlan,
@@ -501,7 +522,7 @@ async function handleHybrid(body: HybridBody) {
       makePrompt(askBody, askWant, extra),
       body.mode === "pdf" ? images : image,
       Math.min(14000, 1500 + totalWant * 500), (p) => Array.isArray((p as { questions?: unknown[] })?.questions)
-        && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q, body.baseClassNo ?? (body.classNo && body.classNo <= 10 ? body.classNo : undefined))),
+        && (p as { questions: unknown[] }).questions.some((q) => cleanDraft(q, body.baseClassNo ?? (body.classNo && body.classNo <= 10 ? body.classNo : undefined), scopeConcepts)),
       Math.max(20_000, deadline - Date.now() - 35_000));
     const made = madeRes.value as
       { pattern?: string; questions?: unknown[] } | null;
@@ -513,16 +534,22 @@ async function handleHybrid(body: HybridBody) {
       continue;
     }
     pattern = String(made.pattern ?? "").slice(0, 500) || pattern;
-    const drafts = made.questions.map((q) => cleanDraft(q, body.baseClassNo ?? (body.classNo && body.classNo <= 10 ? body.classNo : undefined))).filter(Boolean) as AiDraft[];
+    const drafts = made.questions.map((q) => cleanDraft(q, body.baseClassNo ?? (body.classNo && body.classNo <= 10 ? body.classNo : undefined), scopeConcepts)).filter(Boolean) as AiDraft[];
     // Page padhne ke baad dayra aur pakka: pattern me AI ne
     // concept seema + figure type likha hai — wahi seema ab
     // checker ko milegi aur jawab ke saath client record me
     // save hogi, refill me bhi wahi chalegi (CL03).
     if (body.mode === "photo" || body.mode === "pdf") {
-      const fromPattern = sourceScopeOf([pattern, chapterName,
+      // Pattern ka khaas concept hi asal tang dayra hai — aam
+      // chapter naam (Geometry) ka chauda dayra use kholega
+      // nahi, warna PDF ke bahar ka sawal phir ghus jayega.
+      const fromPattern = specificConceptsIn([pattern,
         body.subTopicName, ...(body.subTopicNames ?? [])]);
       if (fromPattern.length)
-        scopeConcepts = scopeWithFamilies([...scopeConcepts, ...fromPattern]);
+        scopeConcepts = scopeWithFamilies([
+          ...specificConceptsIn([body.subTopicName,
+            ...(body.subTopicNames ?? [])]),
+          ...fromPattern]);
       checkCtx.scopeConcepts = scopeConcepts;
       const patternFigure = /figure|आकृति|चित्र|graph|scale|स्केल|ruler|protractor|चाँदा|geometry-figure/i
         .test(pattern) && !/figure:\s*none/i.test(pattern);
@@ -582,14 +609,20 @@ async function handleHybrid(body: HybridBody) {
     }
     console.error(`[hybrid] attempt ${attempt + 1}: verified ${verified.length}/${totalWant}`);
   }
+  // Aakhiri gate har raste par: dayre se bahar ka sawal jawab
+  // me jayega hi nahi, chahe woh kisi bhi top-up/deficit raste
+  // se aaya ho (Batch B, point 4). Ginti/shortfall bhi isi
+  // aakhiri list par gine jayenge, purani ginti par nahi.
+  const finalQuestions = filterByScope(
+    gateMj05Figures(verified, body.className,
+      body.mode === "photo" || body.mode === "pdf"),
+    scopeConcepts);
   const gotPerLevel: Partial<Record<LevelKey, number>> = {};
-  for (const d of verified) gotPerLevel[d.level] = (gotPerLevel[d.level] ?? 0) + 1;
+  for (const d of finalQuestions) gotPerLevel[d.level] = (gotPerLevel[d.level] ?? 0) + 1;
   const shortfall = levelShortfall(want, gotPerLevel);
-  if (!verified.length)
+  if (!finalQuestions.length)
     return failJson(madeCount ? "check_failed" : lastReason,
       { made: madeCount, want: totalWant, pattern });
-  const finalQuestions = gateMj05Figures(verified, body.className,
-    body.mode === "photo" || body.mode === "pdf");
   return NextResponse.json({ ok: true, pattern, made: madeCount,
     scopeConcepts,
     figureKinds: [...new Set(finalQuestions
@@ -597,7 +630,7 @@ async function handleHybrid(body: HybridBody) {
     sourceHasFigure,
     figureCount: finalQuestions.filter((q) => q.figure && figureNeeded(q)).length,
     figureQuota,
-    want: totalWant, verified: verified.length, perLevel: gotPerLevel,
+    want: totalWant, verified: finalQuestions.length, perLevel: gotPerLevel,
     shortfall, shortfallTotal: shortfallTotal(shortfall),
     ...(shortfallTotal(shortfall)
       ? { reason: lastReason, message: aiReasonText(lastReason, "wa"),

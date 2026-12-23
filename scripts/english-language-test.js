@@ -16,7 +16,8 @@ const DEVA = /[\u0900-\u097f]/;
 
 // Option anuvaad
 assert.strictEqual(M.englishOptionText('32 मिनट बाद; 5 बार'), '32 minutes later; 5 times');
-assert.strictEqual(M.englishOptionText('√19 अपरिमेय है'), '√19 irrational is');
+// Batch B point 7: aadha-English toota jawab nahi, poora English.
+assert.strictEqual(M.englishOptionText('√19 अपरिमेय है'), '√19 is irrational');
 assert.strictEqual(M.englishOptionText('27 और 28 के बीच, 28 के पास'),
   'between 27 and 28, closer to 28');
 assert.strictEqual(M.englishOptionText('5 टोकरियाँ'), '5 baskets');

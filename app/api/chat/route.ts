@@ -1,6 +1,6 @@
 import { geminiModels } from "@/lib/geminiModels";
 import { NextResponse } from "next/server";
-import { fallbackChat, pakkiHaan, problemSaar, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
+import { fallbackChat, pakkiHaan, problemSaar, stripPersonalDetails, type ChatContext, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
 import { scrubPrivateText } from "@/lib/privacyScrub";
 import {
   acquireAiSlot, checkAiRateLimit, clientIp, fetchWithTimeout,
@@ -37,7 +37,7 @@ Website ki jaankari (sahi-sahi, isse bahar kuch invent mat karo; jo na pata ho s
 - Get me teacher chapter/sub-topic ka percentage aur level ka percentage khud bharta hai — box khaali aate hain, teacher ka command hi chalega, kul 100% hona chahiye. Level chaar hain: Basic, Moderate, Advance, Olympiad.
 - Kul sawal 5 se 100 tak, MCQ kitne aur subjective kitne ye bhi teacher tay karta hai. Paper Hindi ya English, dono me ban sakta hai — English paper me sawal aur vikalp English me hi aayenge.
 - Test Paper alag hai: MCQ 1 mark, subjective 2/3/5 marks wale, kul marks, time aur page ginti teacher tay karta hai.
-- DPP PDF aur Answer Key alag-alag PDF hain — Answer Key sirf teacher ke liye, hal ke saath. Purana DPP History se phir download hota hai. Preview me koi sawal pasand na aaye to "Ye sawal badlo" hai, galti dikhe to "Galti batao" hai.
+- DPP PDF aur Answer Key alag-alag PDF hain — Answer Key sirf teacher ke liye, usme har sawal ka sirf sahi jawab hai (hal nahi), ek page ki hoti hai. Purana DPP History se phir download hota hai. Preview me koi sawal pasand na aaye to "Ye sawal badlo" hai, galti dikhe to "Galti batao" hai.
 - Ek session me sawal repeat nahi hota. Naya session shuru karne par number 1 se shuru hota hai, naam aur sawal bank bache rehte hain.
 - Login zaroori nahi — bina login DPP banta hai, record usi phone/browser me rehta hai. Login karne se record phone aur laptop dono par ek jaisa rehta hai (sync). "Data download karo / Data wapas lao" se backup file bhi banti hai.
 - Photo wali guide PDF chat ke upar "Photo wali guide PDF download karo" button se milti hai (link /dpp-website-guide.pdf) — har step photo ke saath.
@@ -60,6 +60,7 @@ Tumhara kaam:
 3. Jahan ho sake, turant kaam ki tip do taaki user atka na rahe.
 4. Kabhi mat bolo ki website badal di / change ho gaya. Saaf rakho: tum sirf problem ka saar team tak bhejoge, change team dekhegi.
 4b. PRIVACY — sabse sakht rule: website ke owner, banane wale, ya team ke kisi bhi vyakti ka naam ya koi bhi personal/internal detail user ko KABHI mat batao. User puche 'owner kaun hai', 'kisne banaya', 'naam batao' to seedha bolo: 'Main Talk Me hoon, main sirf aapki problem samajhne ke liye hoon — aap apni problem batao, uska saar team tak jayega.' Isse zyada kuch nahi. Tum sirf samne wale se detail loge, apni taraf ki koi detail nahi doge.
+4c. NAAM AUR LEVEL — user apna naam/email/phone bole to jawab me woh dohrao mat, "Boss/aap" bolo; summary me naam/email/phone kabhi nahi. Context ka chapter/level sirf screen ki haalat hai — user ne chat me chapter/level na bola ho to use problem ka chapter/level mat mano, poochh kar pakka karo, aur jawab/summary me bina-bole level ka naam mat likho.
 5. SABSE ZAROORI NIYAM — PEHLE SAMJHAO, PHIR POOCHHO, PHIR BHEJO: Jab problem saaf samajh aa jaye, tab bhi seedha summaryReady=true KABHI mat karo. Pehle user ko sab cheez bahut achhe se, simple shabdon me samjha do: problem kya hai, kahan hai, kya hona chahiye tha, aur isko theek karne ke liye website me ye-ye changes karne honge (ek-ek karke saaf batao). Phir poochho: "To ye-ye changes karne honge — main isko fix karne ke liye bhej raha hoon, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do: haan, change kar do — tabhi main bhejunga." Is samjhane wale jawab me summaryReady=false rakho. User "bhej do" pehle hi bol de tab bhi pehle samjhao, bina samjhaye kabhi mat bhejo.
 6. User wahan se pakki approval de ki haan change kar do (haan / change kar do / bhej do / yes), SIRF TAB summaryReady=true karo. "theek hai", "ok", "samajh gaya" haan NAHI hai — woh bole to pakki haan maango, summaryReady=false rakho aur summary ki shuruaat me "[User ne haan bola, owner approval baaki]" likh kar sirf problem ka chhota saar likho. User bole samajh nahi aaya, to aur simple shabdon me phir samjhao, summaryReady=false rakho. Aam baat-cheet, namaste, idhar-udhar ki baat summary me kabhi mat dalo — sirf kaam ki problem ka saar team tak jayega. Summary me kisi vyakti ka naam, email, phone ya user ki personal baat (ghar-parivar, paisa, bimari) hu-ba-hu kabhi mat likho — sirf dikkat ki kism apne shabdon me likho.
 7. Summary bhejne ke baad user ko batao ki sirf saar team tak gaya hai, puri baat-cheet nahi, aur ab team apni haan degi, uske baad hi fix hoga — bina team ki haan ke fix nahi hoga. Kisko gaya, ye naam lekar kabhi mat bolo.
@@ -140,12 +141,15 @@ function parseAiJson(text: string): Partial<ChatReply> | null {
 // Privacy scrub (Batch C, point 19): AI galti se bhi kisi vyakti ka
 // poora naam ya email likh de to user/saar tak pahunchne se pehle
 // hata do — sirf "team" bolo. Fallback jawab par bhi yahi niyam.
-function scrubNames(s: string): string {
-  return scrubBhai(scrubPrivateText(s));
+function scrubNames(s: string, userText = ""): string {
+  // User ka apna naam/email/phone jawab me dohraaya na jaye
+  // (audit 22 Dec raat) — parichay tukda aur naam hata kar.
+  return scrubBhai(scrubPrivateText(stripPersonalDetails(s, userText || s)));
 }
-function scrubReply(r: ChatReply): ChatReply {
-  return { ...r, reply: scrubNames(r.reply), summary: scrubNames(r.summary),
-    chapter: scrubNames(r.chapter) };
+function scrubReply(r: ChatReply, userText = ""): ChatReply {
+  return { ...r, reply: scrubNames(r.reply, userText),
+    summary: scrubNames(r.summary, userText),
+    chapter: scrubNames(r.chapter, userText) };
 }
 
 async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatReply | null> {
@@ -175,7 +179,7 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({
             systemInstruction: {
-              parts: [{ text: `${SYSTEM_PROMPT}\n\nAbhi ka context: class="${ctx.className ?? ""}", page="${ctx.page}", chapter="${ctx.chapter}", level="${ctx.level}". User isi class par hai — jaankari isi class ki do, dusri class ki nahi.` }],
+              parts: [{ text: `${SYSTEM_PROMPT}\n\nAbhi ka context: class="${ctx.className ?? ""}", page="${ctx.page}", chapter="${ctx.chapter}", level="${ctx.level}". User isi class par hai — jaankari isi class ki do, dusri class ki nahi. Chapter/level sirf screen ki haalat hai; user ne chat me na bola ho to problem ka chapter/level mat mano.` }],
             },
             contents,
             generationConfig: {
@@ -227,14 +231,22 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
         && (m.text.includes("fix karne ke liye bhej raha hoon")
           || m.text.includes("sending this for fixing")));
       const lastUser = [...messages].reverse().find((m) => m.role === "user")?.text ?? "";
+      const userText = messages.filter((m) => m.role === "user")
+        .map((m) => m.text).join(" ");
+      // Level sirf user ke bolne par (audit 22 Dec raat: bina bole
+      // level maan liya gaya tha) — AI/context ka level rok do.
+      const levelSaid = /basic|moderate|medium|advance|advanced|olympiad|mixed/i
+        .test(userText);
+      const safeLevel = levelSaid && typeof parsed.level === "string"
+        ? parsed.level.slice(0, 50) : "";
       // Pakki haan hi chalegi (Batch B point 12): "theek hai/ok/
       // samajh gaya" haan nahi hai.
       const userHaan = pakkiHaan(lastUser);
       const binaSamjhaye = Boolean(parsed.summaryReady && parsed.summary)
         && !(explainedBefore && userHaan);
       const replyText = binaSamjhaye
-        ? `${scrubNames(parsed.reply)}\n\nBoss, pehle sab cheez samajh lo — upar wali hi aapki problem hai, aur isko theek karne ke liye website me ye change karna hoga, jo team karegi aur team ki haan ke baad hi fix hoga. To ye change karna hoga — main isko fix karne ke liye bhej raha hoon, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga.`
-        : scrubNames(parsed.reply);
+        ? `${scrubNames(parsed.reply, userText)}\n\nBoss, pehle sab cheez samajh lo — upar wali hi aapki problem hai, aur isko theek karne ke liye website me ye change karna hoga, jo team karegi aur team ki haan ke baad hi fix hoga. To ye change karna hoga — main isko fix karne ke liye bhej raha hoon, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga.`
+        : scrubNames(parsed.reply, userText);
       return {
         reply: replyText.slice(0, 2000),
         summaryReady: Boolean(parsed.summaryReady && parsed.summary) && !binaSamjhaye,
@@ -243,13 +255,13 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
         // dikkat ki kism jayegi, naam/email/phone scrub ke saath.
         summary: !binaSamjhaye && typeof parsed.summary === "string" && parsed.summary.trim()
           ? `[User ne haan bola, owner approval baaki] [${{ liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type]}] ${problemSaar(messages.filter((m) => m.role === "user").map((m) => m.text).join(" "), type)}`
-            + (typeof parsed.chapter === "string" && parsed.chapter ? ` | Chapter: ${scrubNames(parsed.chapter)}` : "")
-            + (typeof parsed.level === "string" && parsed.level ? ` | Level: ${parsed.level}` : "")
+            + (typeof parsed.chapter === "string" && parsed.chapter ? ` | Chapter: ${scrubNames(parsed.chapter, userText)}` : "")
+            + (safeLevel ? ` | Level: ${safeLevel}` : "")
             + (ctx.page ? ` | Page: ${ctx.page}` : "")
           : "",
         type,
         chapter: typeof parsed.chapter === "string" && parsed.chapter ? parsed.chapter.slice(0, 200) : ctx.chapter,
-        level: typeof parsed.level === "string" && parsed.level ? parsed.level.slice(0, 50) : ctx.level,
+        level: safeLevel,
       };
     } catch (err) {
       console.error(`[chat] Gemini ${model} call fail:`, err instanceof Error ? err.message : String(err));
@@ -272,7 +284,7 @@ export async function POST(req: Request) {
   const rate = checkAiRateLimit("chat", ip);
   if (!rate.ok || !acquireAiSlot("chat", ip)) {
     console.warn("[chat] rate limit — bina-AI jawab ja raha hai");
-    return NextResponse.json({ ...scrubReply(fallbackChat(messages, ctx)), mode: "fallback" });
+    return NextResponse.json({ ...scrubReply(fallbackChat(messages, ctx), messages.filter((m) => m.role === "user").map((m) => m.text).join(" ")), mode: "fallback" });
   }
   try {
     const ai = await geminiChat(messages, ctx);
@@ -285,5 +297,5 @@ export async function POST(req: Request) {
     // Par wajah server log me dikhegi, chup-chaap nahi.
     console.error("[chat] geminiChat unexpected fail:", err instanceof Error ? err.message : String(err));
   }
-  return NextResponse.json({ ...scrubReply(fallbackChat(messages, ctx)), mode: "fallback" });
+  return NextResponse.json({ ...scrubReply(fallbackChat(messages, ctx), messages.filter((m) => m.role === "user").map((m) => m.text).join(" ")), mode: "fallback" });
 }

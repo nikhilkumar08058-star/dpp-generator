@@ -3,6 +3,7 @@ import { skillMixTemplates, allowedSolids, type MixTemplate } from "./mixTemplat
 import { deepSkillTemplates, patternSkillTemplates } from "./deepTemplates";
 import { basicGeometryFigureDrafts } from "./basicGeometryFigure";
 import { symmetryFigureDrafts } from "./symmetryFigure";
+import { figureTemplatesFor, templateLeaksChapter } from "./figureTemplates";
 import type { FigureSpec } from "./figure";
 // Class 3-9 NCERT Maths: real main chapters, computed-answer templates.
 export interface ClassDraft { topicId: string; textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string; figure?: FigureSpec; options?: string[]; optionsEn?: string[]; answerEn?: string }
@@ -217,7 +218,7 @@ function solidExtra4Templates(kind: string, topicId: string): ClassTemplate[] {
   ];
 }
 
-function skillTemplates(skill: string, topicId: string, cls: number,
+function skillTemplatesBase(skill: string, topicId: string, cls: number,
   chapterName = "", subName = ""): ClassTemplate[] {
   // Sub-topic bandish (Batch B point 13): sub-topic ke naam se
   // pakka skill — Patterns wale sub-topic me sirf pattern sawal,
@@ -717,6 +718,26 @@ function skillTemplates(skill: string, topicId: string, cls: number,
         figure: d.figure }))
     : [];
   return [...figureTpls, ...base, ...deepSkillTemplates(skill, topicId, cls)];
+}
+
+// Figure template + cross-chapter leak bandish (Batch A figure
+// fix): mensuration/geometry chapter me naap-figure-par wale
+// taiyaar sawal har pool me rahenge, aur dusre chapter ka
+// template (ghadi/time Volume me, paise mensuration me) pool
+// se bahar rahega. Bandish chapter+sub-topic naam se hai.
+function skillTemplates(skill: string, topicId: string, cls: number,
+  chapterName = "", subName = ""): ClassTemplate[] {
+  let effSkill = skill;
+  if (/pattern/i.test(subName)) effSkill = "pattern";
+  else if (/symmetr|reflection/i.test(subName)) effSkill = "symmetry";
+  const fig = figureTemplatesFor(effSkill, topicId, cls, chapterName, subName);
+  const base = skillTemplatesBase(skill, topicId, cls, chapterName, subName)
+    .filter((t) => {
+      try {
+        return !templateLeaksChapter(t(() => 0.42, 3), chapterName, subName);
+      } catch { return true; }
+    });
+  return [...fig, ...base] as ClassTemplate[];
 }
 
 const RAW: Record<number, [string,string,string][]> = {"3": [["Numbers up to 1000", "1000 tak ki sankhyayen", "place"], ["Addition and Subtraction", "Jod aur Ghataav", "addsub"], ["Multiplication", "Guna", "mul"], ["Division", "Bhaag", "div"], ["Fractions — Half and Quarter", "Bhinn — Aadha aur Chauthai", "frac"], ["Measurement — Length, Weight, Capacity", "Naap — Lambai, Wazan, Dhaaran", "measure"], ["Shapes and Patterns", "Aakritiyan aur Pattern", "shape"], ["Data Handling", "Aankde Sambhalna", "data"], ["Money", "Paisa", "addsub"], ["Basic Geometry", "Mool Jyamiti", "shape"]], "4": [["Large Numbers", "Badi Sankhyayen", "place"], ["Addition and Subtraction", "Jod aur Ghataav", "addsub"], ["Multiplication and Division", "Guna aur Bhaag", "muldiv"], ["Factors and Multiples", "Gunankhand aur Apvartya", "factor"], ["Fractions", "Bhinn", "frac"], ["Decimals", "Dashamlav", "decimal"], ["Geometry — Lines and Angles", "Jyamiti — Rekha aur Kon", "angle"], ["Measurement and Data", "Naap aur Aankde", "measure"], ["Money and Unitary Method", "Paisa aur Ekik Niyam", "ratio"], ["Basic Geometrical Concepts", "Mool Jyamiti", "shape"], ["Symmetry and Patterns", "Sammiti aur Pattern", "symmetry"]], "5": [["Numbers and Operations", "Sankhyayen aur Sankriyaen", "addsub"], ["Factors, Multiples and HCF-LCM", "Gunankhand, Apvartya, HCF-LCM", "factor"], ["Fractions", "Bhinn", "frac"], ["Decimals", "Dashamlav", "decimal"], ["Area and Perimeter", "Kshetraphal aur Parimaap", "area"], ["Volume and Measurement", "Aayatan aur Naap", "measure"], ["Shapes and Angles", "Aakritiyan aur Kon", "angle"], ["Data Handling", "Aankde Sambhalna", "data"], ["Money and Unitary Method", "Paisa aur Ekik Niyam", "ratio"], ["Basic Geometrical Concepts", "Mool Jyamiti", "shape"], ["Symmetry and Patterns", "Sammiti aur Pattern", "symmetry"]]};

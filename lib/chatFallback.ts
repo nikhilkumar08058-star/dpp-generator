@@ -67,9 +67,10 @@ function detectChapter(text: string, fallback: string): string {
 function detectLevel(text: string, fallback: string): string {
   const t = text.toLowerCase();
   if (/basic/.test(t)) return "basic";
-  if (/moderate/.test(t)) return "moderate";
+  if (/moderate|medium/.test(t)) return "moderate";
   if (/olympiad/.test(t)) return "olympiad";
   if (/advance|advanced/.test(t)) return "advance";
+  if (/mixed/.test(t)) return "mixed";
   return fallback || "";
 }
 
@@ -105,17 +106,54 @@ function tipFor(text: string, hi: boolean): string {
     ? "Tareeka ye hai: pehle apni class chuno, Teaching me chapter/sub-topic rakho, phir Get me kul sawal, MCQ/subjective ginti aur chapter/level ka % bhar kar Generate dabao. Preview ke baad Download DPP PDF milega."
     : "The flow is: choose your class, keep chapter/sub-topic in Teaching, then in Get fill total questions, MCQ/subjective count and chapter/level percentages, and tap Generate. Download DPP PDF comes after preview.";
   if (/answer key|jawab|solution|hal/.test(t)) return hi
-    ? "Answer Key alag PDF me milti hai, teacher ke liye — usme hal ke saath aam galti wali line bhi hai."
-    : "The Answer Key is a separate PDF for the teacher, with solutions and a common-mistake line.";
+    ? "Answer Key alag PDF me milti hai, sirf teacher ke liye — usme har sawal ka sirf sahi jawab hai, hal nahi hai. Ek page ki hoti hai."
+    : "The Answer Key is a separate PDF for the teacher only — it has only the correct answer for every question, no solution. It is one page.";
   return "";
 }
 
 // Privacy absolute: summary/reply me kisi vyakti ka naam kabhi nahi,
 // user khud likh de tab bhi "team" ho jayega.
 const PRIVATE_NAMES = ["Man" + "ish", "R" + "en"];
+
+// User apna naam/email/phone bol de to jawab me woh dohraaya na
+// jaye (audit 22 Dec raat: jawab me "Mera naam ... hai, email
+// team hai, phone team" hu-ba-hu dohra diya gaya tha). Parichay
+// wala tukda poora hata do, aur naam kahin aur aaye to woh bhi.
+// "phone par download nahi ho raha" jaisi kaam ki baat nahi
+// kategi — sirf number ke saath wala phone/email tukda katega.
+export function stripPersonalDetails(text: string, sourceText = text): string {
+  const src = String(sourceText ?? "");
+  const names = new Set<string>();
+  const grab = (re: RegExp) => {
+    const m = src.match(re);
+    if (m?.[1]) names.add(m[1].trim());
+  };
+  grab(/(?:mera naam|my name is)\s+([A-Za-z]+(?:\s+[A-Za-z]+){0,2}?)(?=\s+(?:hai|is)\b|[,.!?]|$)/i);
+  grab(/\bmain\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\s+(?:hoon|hun|hu)\b/);
+  grab(/\bi am\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/);
+  let out = String(text ?? "")
+    .replace(/\b(?:mera naam|my name is)\s+[^,.!?]+[,.]?\s*/gi, "")
+    .replace(/\bmain\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\s+(?:hoon|hun|hu)\b[,.]?\s*/g, "")
+    .replace(/\bi am\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\b[,.]?\s*/g, "")
+    .replace(/\b(?:email|e-mail)\s*(?:hai|:)?\s*[^\s,]+@[^\s,]+(?:\s+hai)?[,.]?\s*/gi, "")
+    .replace(/\b(?:phone|mobile|number)\s*(?:hai|:)?\s*(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b(?:\s+hai)?[,.]?\s*/gi, "");
+  for (const name of names) {
+    if (name.length < 3) continue;
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`\\b${esc}\\b`, "gi"), "");
+  }
+  return out
+    .replace(/\b(?:email|e-mail|phone|mobile)\s+team(?:\s+hai)?\b[,.]?\s*/gi, "")
+    .replace(/\s+([,.!?])/g, "$1")
+    .replace(/([,.])\s*([,.])/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/^\s*[,.]\s*/, "")
+    .trim();
+}
+
 const scrubNames = (t: string) => PRIVATE_NAMES.reduce(
   (acc, n) => acc.replace(new RegExp(`\\b${n}(\\s+sir)?\\b`, "gi"), "team"),
-  scrubBhai(scrubPrivateText(t)));
+  scrubBhai(scrubPrivateText(stripPersonalDetails(t))));
 
 const isGreetingOnly = (t: string) =>
   /^((hi|hello|hey|namaste|namaskar|bhai|boss|kaise ho|kya haal|good (morning|evening|afternoon))[\s!.]*){1,3}$/i.test(t.trim());
@@ -155,7 +193,7 @@ function roadmapReply(hi: boolean, className?: string): string {
        "3. Get me jao — kul sawal 5 se 100, MCQ kitne aur subjective kitne, chapter/sub-topic ka % aur level ka % khud bharo. Box khaali aate hain, aapka command hi chalega, kul 100% rakho.",
        "4. Level chaar hain — Basic, Moderate, Advance, Olympiad. Hindi ya English paper chuno, phir Generate dabao.",
        "5. Preview dekho — sawal pasand na aaye to 'Ye sawal badlo', galti dikhe to 'Galti batao'. Phir Download DPP PDF dabao.",
-       "6. Answer Key alag PDF hai — sirf teacher ke liye, hal ke saath. Bachchon ko mat dena.",
+       "6. Answer Key alag PDF hai — sirf teacher ke liye, usme sirf sahi jawab hai (hal nahi), ek page. Bachchon ko mat dena.",
        "7. Test Paper chahiye to Get me Test Paper chuno — 2/3/5 marks wale sawal, kul marks, time aur page ginti aap tay karte ho.",
        "8. Purana DPP History se phir download hota hai. Login zaroori nahi — bina login DPP banta hai; login se record phone-laptop dono par ek rehta hai.",
        "9. Kahin atko to yahi chat me 📎 se screenshot bhej do, main dekh kar bata dunga.",
@@ -167,7 +205,7 @@ function roadmapReply(hi: boolean, className?: string): string {
        "3. Go to Get — total questions 5 to 100, how many MCQ and subjective, chapter/sub-topic percentage and level percentage, all filled by you. Boxes come empty, your command runs, keep total 100%.",
        "4. Four levels — Basic, Moderate, Advance, Olympiad. Choose Hindi or English paper, then tap Generate.",
        "5. See the preview — if a question is not liked tap 'Change this question', if there is a mistake tap 'Tell the mistake'. Then tap Download DPP PDF.",
-       "6. Answer Key is a separate PDF — teacher only, with solutions. Do not give it to students.",
+       "6. Answer Key is a separate PDF — teacher only, correct answers only (no solution), one page. Do not give it to students.",
        "7. For a Test Paper, choose Test Paper in Get — 2/3/5 marks questions, total marks, time and pages are set by you.",
        "8. Old DPPs download again from History. Login is not needed — DPP works without it; login keeps the record same on phone and laptop.",
        "9. Stuck anywhere? Send a screenshot here with 📎 and I will look and tell you.",
@@ -221,8 +259,12 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   const last = userMsgs[userMsgs.length - 1]?.text ?? "";
   const allUserText = userMsgs.map((m) => m.text).join(" ");
   const hi = isRomanHindi(allUserText) || ctx.lang === "wa";
-  const chapter = detectChapter(allUserText, ctx.chapter);
-  const level = detectLevel(allUserText, ctx.level);
+  const chapterSaid = detectChapter(allUserText, "");
+  const chapter = chapterSaid || ctx.chapter;
+  // Level sirf tab jab user khud bole (audit 22 Dec raat: bina bole
+  // "level: medium" maan liya gaya tha — screen ka default context
+  // me aa raha tha). ctx.level ab jaan-boojh kar nahi liya jata.
+  const level = detectLevel(allUserText, "");
   const type = detectType(allUserText);
   const base = { summary: "", summaryReady: false, type, chapter, level };
 
@@ -258,8 +300,8 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
     const followUp = type === "liked"
       ? (hi ? "Sun kar achha laga! Ek baat aur batao — sabse zyada kya kaam aaya, aur koi ek cheez jo aur behtar ho sakti hai?"
             : "Glad to hear it! Tell me one more thing — what helped you most, and one thing that could still be better?")
-      : (hi ? `Samajh raha hoon boss, aaram se batao, koi jaldi nahi. Matlab dikkat ye hai na — ${scrubNames(last.trim().slice(0,120))}? Thoda aur khul ke batao taaki main sahi pakad sakun — ye kis chapter/level par hua${chapter ? ` (abhi tum ${chapter}${level ? `, ${level}` : ""} par ho, wahi hai kya)` : ""}, aur exactly kya hua ya kya hona chahiye tha? Main sun raha hoon.`
-            : `I am getting it. Tell me a little more so I catch it exactly — which chapter/level was it${chapter ? ` (you are on ${chapter}${level ? `, ${level}` : ""} — is that the one)` : ""}, and what exactly happened or what should have happened?`);
+      : (hi ? `Samajh raha hoon boss, aaram se batao, koi jaldi nahi. Matlab dikkat ye hai na — ${scrubNames(last.trim().slice(0,120))}? Thoda aur khul ke batao taaki main sahi pakad sakun — ye kis chapter/level par hua${chapterSaid ? ` (${chapterSaid}${level ? `, ${level}` : ""} wala hi hai na)` : chapter ? ` (screen par abhi ${chapter} chuna dikh raha hai — wahi chapter hai kya, aur level kaun sa tha)` : ""}, aur exactly kya hua ya kya hona chahiye tha? Main sun raha hoon.`
+            : `I am getting it. Tell me a little more so I catch it exactly — which chapter/level was it${chapterSaid ? ` (${chapterSaid}${level ? `, ${level}` : ""} — is that the one)` : chapter ? ` (the screen shows ${chapter} selected — is that the chapter, and which level was it)` : ""}, and what exactly happened or what should have happened?`);
     return { ...base, reply: [tip, followUp].filter(Boolean).join("\n\n") };
   }
 
@@ -280,8 +322,8 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   if (!explainedBefore || userNahiSamjha(last) || !userSamajhGaya(last)) {
     const tip = tipFor(allUserText, hi);
     const explain = hi
-      ? `Boss, aapki poori baat sun li, dhanyavaad. Pehle main aapko sab cheez aaram se, achhe se samjha deta hoon, phir aap faisla karna. Aapki problem ye hai: ${scrubNames(problemText)}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga. Kuch galat samjha hoon to woh bhi bata do.`
-      : `Boss, first let me explain everything clearly. Your problem is: ${scrubNames(problemText)}${chapter ? ` (chapter: ${chapter}${level ? `, level: ${level}` : ""})` : ""}. To fix this, this change will have to be made on the website: the thing going wrong will be corrected so you get what you want. I cannot change the website myself; the team will make this change, and the fix will happen only after the team's approval. So these changes will have to be made — I am sending this for fixing, shall I send it? Only a short summary will go, not our full chat. If you have understood, say "yes, make the change", only then will I send it. If I understood anything wrong, tell me.`;
+      ? `Boss, aapki poori baat sun li, dhanyavaad. Pehle main aapko sab cheez aaram se, achhe se samjha deta hoon, phir aap faisla karna. Aapki problem ye hai: ${scrubNames(problemText)}${chapterSaid || level ? ` (${[chapterSaid ? `chapter: ${chapterSaid}` : "", level ? `level: ${level}` : ""].filter(Boolean).join(", ")})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga. Kuch galat samjha hoon to woh bhi bata do.`
+      : `Boss, first let me explain everything clearly. Your problem is: ${scrubNames(problemText)}${chapterSaid || level ? ` (${[chapterSaid ? `chapter: ${chapterSaid}` : "", level ? `level: ${level}` : ""].filter(Boolean).join(", ")})` : ""}. To fix this, this change will have to be made on the website: the thing going wrong will be corrected so you get what you want. I cannot change the website myself; the team will make this change, and the fix will happen only after the team's approval. So these changes will have to be made — I am sending this for fixing, shall I send it? Only a short summary will go, not our full chat. If you have understood, say "yes, make the change", only then will I send it. If I understood anything wrong, tell me.`;
     return { ...base, reply: [tip, explain].filter(Boolean).join("\n\n") };
   }
 
@@ -290,7 +332,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
   const summary = `[User ne haan bola, owner approval baaki] [${typeLabel}] ${clean}`
     + (photoBheji ? ` | ${userMsgs.reduce((n,m)=>n+(m.images?.length||m.imageCount||(m.image||m.hasImage?1:0)),0)} photo/screenshot bheji thi` : "")
-    + (chapter ? ` | Chapter: ${chapter}` : "")
+    + (chapterSaid ? ` | Chapter: ${chapterSaid}` : "")
     + (level ? ` | Level: ${level}` : "")
     + (ctx.page ? ` | Page: ${ctx.page}` : "");
   return {

@@ -8,12 +8,12 @@ import { fingerprint, hasNearDuplicate, patternKey, semanticSimilarity, structur
 import { DIRECTIONS, type Direction } from "./direction";
 import type { Difficulty, Question } from "./types";
 import type { LevelKey } from "./getPlan";
-import { englishOptionText, isSubjectiveOnlyQuestion, mcqOptionsProblem } from "./mcqOptions";
+import { englishOptionText, isSubjectiveOnlyQuestion, mcqOptionsProblem, repairEnglishAnswer } from "./mcqOptions";
 import { cleanDecimalNumbers } from "./mathText";
 import { applyFigureRule, sanitizeFigure, type FigureSpec } from "./figure";
-import { englishMissingPartProblem, figureAnswerLabel, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
+import { completeEnglishQuestion, englishMissingPartProblem, figureAnswerLabel, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { refillFailPatch, refillSuccessPatch } from "./refillRetry";
-import { namesMatch, subNamesMatch } from "./sourceScope";
+import { namesMatch, questionOutOfScope, subNamesMatch } from "./sourceScope";
 export { refillBackoffMs, refillDue, REFILL_BACKOFF_HOURS } from "./refillRetry";
 
 export const HYBRID_LEVELS: LevelKey[] = ["basic", "moderate", "advance", "olympiad"];
@@ -45,6 +45,7 @@ export interface AiDraft {
   answer: string;
   answerEn?: string; // English Answer Key ke liye pakka jawab
   solutionHi: string;
+  solutionEn?: string; // English Answer Key ke liye hal (Batch B)
   subTopic?: string; // poora chapter PDF: AI ne pehchana sub-topic
   figure?: FigureSpec; // figure based sawal: asli figure paper par
 }
@@ -116,11 +117,28 @@ export const stripLevelTag = (t: string) => t
 function answerEnOf(d: Record<string, unknown>, answer: string): string | undefined {
   const raw = typeof d.answerEn === "string"
     ? cleanDecimalNumbers(d.answerEn.trim().slice(0, 300)) : "";
-  if (raw && !/[\u0900-\u097f]/.test(raw)) return raw;
+  // Aadha-English/toota jawab ("√2 irrational is") bank me save
+  // nahi hoga — sudhre to wahi, na sudhre to Hindi jawab ka
+  // saaf anuvaad (Batch B, point 7).
+  if (raw && !/[\u0900-\u097f]/.test(raw)) {
+    const repaired = repairEnglishAnswer(raw);
+    if (repaired) return repaired;
+  }
   return englishOptionText(answer) ?? undefined;
 }
 
-export function cleanDraft(raw: unknown, classNo?: number): AiDraft | null {
+/** AI ka diya English hal saaf ho to wahi; na ho to khaali —
+ *  English key me Hindi hal kabhi nahi jayega, data taiyaar
+ *  hone par hi chhapega (Batch B, point 7). */
+function solutionEnOf(d: Record<string, unknown>): string | undefined {
+  const raw = typeof d.solutionEn === "string"
+    ? cleanDecimalNumbers(d.solutionEn.trim().slice(0, 2000)) : "";
+  return raw && raw.length >= 8 && !/[\u0900-\u097f]/.test(raw)
+    ? raw : undefined;
+}
+
+export function cleanDraft(raw: unknown, classNo?: number,
+  scope?: string[] | null): AiDraft | null {
   if (!raw || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
   const s = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
@@ -131,10 +149,18 @@ export function cleanDraft(raw: unknown, classNo?: number): AiDraft | null {
   // saaf hon, Answer Key aur vikalp ka maan alag na dikhe
   // (Manish 22 Dec 2026). Bhinn 22/7 waisa hi rahega.
   const textHi = cleanDecimalNumbers(stripLevelTag(s(d.textHi, 2000))); // lengthy example-type sawal bhi aaye
-  const textEn = cleanDecimalNumbers(stripLevelTag(s(d.textEn, 2000)));
+  // English fragment bank me jaane se pehle poora sawal bane
+  // (Batch B, point 12) — record me bhi fragment nahi rahega.
+  const textEn = completeEnglishQuestion(
+    cleanDecimalNumbers(stripLevelTag(s(d.textEn, 2000))));
   let answer = cleanDecimalNumbers(s(d.answer, 300));
   const solutionHi = cleanDecimalNumbers(s(d.solutionHi, 2000));
   if (!level || !type || textHi.length < 25 || !answer || solutionHi.length < 20) return null;
+  // Dayra gate draft saaf hote hi (Batch B, point 4): dayra
+  // diya ho to bahar ka AI sawal yahin rukega, checker/paper
+  // tak jayega hi nahi — har refill rasta isi se guzarta hai.
+  if (scope?.length && questionOutOfScope({ textHi, textEn }, scope))
+    return null;
   if (BAD_FORMAT.test(textHi) || BAD_FORMAT.test(answer) || BAD_FORMAT.test(solutionHi)) return null;
   // Quality bandish (Batch 2): adhoora sawal, na-mumkin ganit
   // (na-mumkin tribhuj jaisi shart), do-hissa sawal me ek hisse ka
@@ -190,9 +216,12 @@ export function cleanDraft(raw: unknown, classNo?: number): AiDraft | null {
     // English vikalp AI de to saaf 4 hon, warna chhod do — English
     // paper me aisa sawal anuvaad/ready-check se hi jayega (22 Dec).
     if (Array.isArray(d.optionsEn)) {
-      const oe = d.optionsEn.map((o) => cleanDecimalNumbers(s(o, 200))).filter(Boolean);
-      if (oe.length === 4 && new Set(oe).size === 4
-        && oe.every((o) => !/[\u0900-\u097f]/.test(o))) optionsEn = oe;
+      const oeRaw = d.optionsEn.map((o) => cleanDecimalNumbers(s(o, 200))).filter(Boolean);
+      const oe = oeRaw.map((o) => repairEnglishAnswer(o));
+      if (oe.length === 4 && oe.every((o) => o !== null)
+        && new Set(oe).size === 4
+        && (oe as string[]).every((o) => !/[\u0900-\u097f]/.test(o)))
+        optionsEn = oe as string[];
     }
     if (!Array.isArray(d.options)) return null;
     options = d.options.map((o) => cleanDecimalNumbers(s(o, 200))).filter(Boolean);
@@ -212,14 +241,16 @@ export function cleanDraft(raw: unknown, classNo?: number): AiDraft | null {
       if (mcqOptionsProblem(options, options[idx])) return null;
       return { level, type: effType, angle: s(d.angle, 40), textHi, textEn,
         options, optionsEn, answer: options[idx],
-        answerEn: answerEnOf(d, options[idx]), solutionHi, subTopic: s(d.subTopic, 200) || undefined, figure: stripFigureAnswer({ textHi, answer: options[idx], figure: sanitizeFigure(d.figure) }).figure };
+        answerEn: answerEnOf(d, options[idx]), solutionHi,
+        solutionEn: solutionEnOf(d), subTopic: s(d.subTopic, 200) || undefined, figure: stripFigureAnswer({ textHi, answer: options[idx], figure: sanitizeFigure(d.figure) }).figure };
     }
   }
   // Na-mumkin vikalp wala AI sawal bank me nahi (sawal 37 wali galti).
   // Gol karne ke baad dohraaya vikalp bhi yahi rukega.
   if (effType === "mcq" && mcqOptionsProblem(options, answer)) return null;
   return { level, type: effType, angle: s(d.angle, 40), textHi, textEn,
-    options, optionsEn, answer, answerEn: answerEnOf(d, answer), solutionHi, subTopic: s(d.subTopic, 200) || undefined,
+    options, optionsEn, answer, answerEn: answerEnOf(d, answer), solutionHi,
+    solutionEn: solutionEnOf(d), subTopic: s(d.subTopic, 200) || undefined,
     figure: stripFigureAnswer({ textHi, answer, figure: sanitizeFigure(d.figure) }).figure };
 }
 
@@ -273,9 +304,12 @@ export function draftToQuestion(d: AiDraft, meta: HybridMeta, n: number): Questi
     direction: draftDirection(d),
     textHi: d.textHi, textEn: d.textEn, options: d.options, optionsEn: d.optionsEn,
     answer: d.answer,
-    answerEn: (d.answerEn && !/[\u0900-\u097f]/.test(d.answerEn)
-      ? d.answerEn : englishOptionText(d.answer)) ?? undefined,
+    answerEn: ((d.answerEn && !/[\u0900-\u097f]/.test(d.answerEn)
+      ? repairEnglishAnswer(d.answerEn) : null)
+      ?? englishOptionText(d.answer)) ?? undefined,
     solutionHi: d.solutionHi,
+    solutionEn: d.solutionEn && !/[\u0900-\u097f]/.test(d.solutionEn)
+      ? d.solutionEn : undefined,
     status: "approved", source: "gemini",
     fingerprint: fingerprint(d.textHi),
     structuralKey: structuralKey(d.textHi, meta.topicId),

@@ -347,13 +347,18 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
   };
   const renameForm = (label: string) => renameAsk && (
     <div className="mt-2 flex w-full flex-wrap items-center gap-2 rounded-2xl border-2 border-amber-500 bg-amber-50 p-3">
-      <input className="input min-w-0 flex-1" value={renameAsk.draft}
+      {/* Naam box phone par poori chaudaai (audit 22 Dec raat: box
+          59px tang tha, "Geometry" ka sirf "ry" dikhta tha — Save/
+          Cancel button usi kataar me box ko daba rahe the). Ab box
+          pehli kataar me poora, button dusri kataar me; badi screen
+          par teeno ek kataar me. */}
+      <input className="input w-full min-w-0 flex-[1_1_100%] sm:w-auto sm:flex-1" value={renameAsk.draft}
         aria-label={label} autoFocus
         onChange={(e) => setRenameAsk({ ...renameAsk, draft: e.target.value })}
         onKeyDown={(e) => { if (e.key === "Enter") confirmRename(); }} />
-      <button type="button" className="btn-primary min-h-[48px] px-4 font-black"
+      <button type="button" className="btn-primary min-h-[48px] flex-1 px-4 font-black sm:flex-none"
         onClick={confirmRename}>{L("Save name", "Naam save karo")}</button>
-      <button type="button" className="btn-ghost min-h-[48px] px-4 font-black"
+      <button type="button" className="btn-ghost min-h-[48px] flex-1 px-4 font-black sm:flex-none"
         onClick={() => setRenameAsk(null)}>{L("Cancel", "Rehne do")}</button>
       <span className="w-full text-sm font-semibold text-amber-900">{L(
         "Only the name will change — bank questions, old papers and numbering will stay safe.",

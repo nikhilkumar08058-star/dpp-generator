@@ -11,8 +11,9 @@ import { DEFAULT_LOGO_DATA_URL } from "./defaultLogo";
 import { cleanDecimalNumbers, mathHtml } from "./mathText";
 import { stripFaltu } from "./duplicates";
 import { applyFigureRule, figureImg } from "./figure";
-import { stripFigureAnswer } from "./questionQuality";
-import { englishOptions, englishOptionText, hasUsableEnglishText, isSubjectiveOnlyQuestion, optionsStacked } from "./mcqOptions";
+import { completeEnglishQuestion, stripFigureAnswer } from "./questionQuality";
+import { commonMistakeFor } from "./mistake";
+import { englishOptions, englishOptionText, hasUsableEnglishText, isSubjectiveOnlyQuestion, optionsStacked, repairEnglishAnswer } from "./mcqOptions";
 export { cleanDecimalNumbers, mathHtml, mathPlain, mathSegments, type MathSegment } from "./mathText";
 
 const esc = (s: string) =>
@@ -32,7 +33,10 @@ export const cleanQuestionText = (s: string): string => {
   // Jagah/label/faltu hidayat paper par nahi (Manish 21 Dec sawal 20) —
   // purane bank sawal bhi saaf book jaise dikhenge.
   // Lambe dashamlav bhi paper par gol chhapein (Manish 22 Dec 2026).
-  return cleanDecimalNumbers(stripFaltu(out));
+  // English fragment ("Volume of cube side 10 cm.") preview aur
+  // PDF dono me poora sawal ban kar chhapega (Batch B, point 12);
+  // Hindi text par iska asar nahi.
+  return completeEnglishQuestion(cleanDecimalNumbers(stripFaltu(out)));
 };
 // MCQ option ka saaf roop: letter hamesha (a) (b) (c) (d) alag se
 // lagega. Option ke andar pehle se "(a)", "a)" ya akela "(" chipka ho
@@ -169,9 +173,29 @@ const HINDI_WORDS: Record<string, string> = {
   batao: "बताओ", bataiye: "बताइए", samjhao: "समझाओ",
   jaanch: "जाँच", janch: "जाँच", hal: "हल", sawal: "सवाल",
   jawab: "जवाब", bhi: "भी", uttar: "उत्तर", vidyarthi: "विद्यार्थी",
+  // Hindi Answer Key ka jawab Hindi me hi (Batch B, point 7):
+  // purane bank ka aadha-English jawab ("√2 irrational is")
+  // Hindi paper par Hindi ban kar chhapega.
+  irrational: "अपरिमेय", rational: "परिमेय", positive: "धनात्मक",
+  negative: "ऋणात्मक", equal: "बराबर", is: "है", are: "हैं",
+  the: "", of: "का", to: "को", and: "और", or: "या", in: "में",
+  on: "पर", with: "के साथ", lines: "रेखाएँ", symmetry: "सममिति",
+  mean: "माध्य", median: "माध्यक", mode: "बहुलक",
+  maximum: "अधिकतम", minimum: "न्यूनतम", value: "मान",
+  simplest: "सरलतम", form: "रूप", ratio: "अनुपात",
+  fraction: "भिन्न", equivalent: "तुल्य", denominator: "हर",
+  numerator: "अंश", number: "संख्या",
+  numbers: "संख्याएँ", real: "वास्तविक", integer: "पूर्णांक",
+  integers: "पूर्णांक", prime: "अभाज्य", factor: "गुणनखंड",
+  factors: "गुणनखंड", multiple: "गुणज", percent: "प्रतिशत",
+  profit: "लाभ", loss: "हानि", interest: "ब्याज",
+  equation: "समीकरण", mistake: "गलती",
+  common: "आम", decimal: "दशमलव", terminating: "समाप्त होने वाला",
+  repeating: "आवर्ती",
 };
 export const hindiPaperText = (s: string): string =>
-  (s ?? "").replace(/[A-Za-z]+/g, (w) => HINDI_WORDS[w.toLowerCase()] ?? w);
+  (s ?? "").replace(/[A-Za-z]+/g, (w) => HINDI_WORDS[w.toLowerCase()] ?? w)
+    .replace(/[ \t]{2,}/g, " ").replace(/^\s+/, "");
 
 export interface PaperOptions {
   language?: "hi" | "en"; paperType?: "dpp" | "test";
@@ -188,6 +212,12 @@ export interface PaperOptions {
   // Numbering: DPP No. + ongoing chapter number / Test No. (sirf session).
   paperNumber?: number; chapterName?: string; chapterNumber?: number;
   sessionName?: string; // teacher ka set session naam; khaali = nahi chhapega
+  // Answer Key me hal + aam galti (Batch B, point 7): data
+  // taiyaar hai (answerKeyEntries), par default plain key hi
+  // rahegi (Manish 20 Dec pakki shart: ek page, sirf jawab).
+  // Screen wala hissa chahe to ye on karke detail key banaye;
+  // ek page ki seema tab bhi pakki rahegi (font/scale adjust).
+  answerKeyDetail?: boolean;
   questionGap?: number; // andar ka layout hisaab (page fit ke liye)
   headerScale?: number; // andar ka layout hisaab: page ginti set ho to
   // header bhi apna space kam kare (Manish 20 Dec, bahut zaroori) —
@@ -322,30 +352,96 @@ export const answerText = (q: Question, en = false): string => {
   const idx = q.type === "mcq" && q.options && !subjectiveOnly
     ? q.options.findIndex((o) => norm(o) === norm(q.answer)) : -1;
   if (q.type === "mcq" && idx >= 0) return `(${"abcd"[idx]})`;
-  if (en) return cleanDecimalNumbers((q.answerEn && !/[\u0900-\u097f]/.test(q.answerEn))
-    ? q.answerEn : (englishOptionText(q.answer) ?? "Answer is being translated…"));
-  return cleanDecimalNumbers(q.answer);
+  if (en) {
+    // English key ka jawab poora English (Batch B, point 7):
+    // save kiya aadha-English jawab ("√2 irrational is") pehle
+    // sudhrega, na sudhre to Hindi jawab ka saaf anuvaad, woh
+    // bhi na bane to imaandaar "anuvaad ban raha hai" — toota
+    // jawab kabhi nahi chhapega.
+    const stored = q.answerEn && !/[\u0900-\u097f]/.test(q.answerEn)
+      ? repairEnglishAnswer(q.answerEn) : null;
+    return cleanDecimalNumbers(stored
+      ?? englishOptionText(q.answer)
+      ?? "Answer is being translated…");
+  }
+  // Hindi key ka jawab Hindi me hi — purane bank ka aadha-
+  // English jawab Hindi ban kar chhapega, naam/ikayi (HCF, x)
+  // waisi hi rahegi.
+  return hindiPaperText(cleanDecimalNumbers(q.answer));
 };
+
+// Answer Key ka poora data (Batch B, point 7): screen par
+// "hal + aam galti" ka vaada hai. Har sawal ke liye jawab,
+// hal aur aam galti — teeno paper ki bhasha me — yahan taiyaar
+// hai. Default key plain (ek page, sirf jawab — Manish 20 Dec
+// pakki shart) rahegi; detail key chahiye to answerKeyDetail
+// on karo, ek page ki seema tab bhi pakki (neeche hisaab).
+export interface AnswerKeyEntry {
+  n: number;
+  answer: string;
+  solution: string; // khaali = us bhasha ka hal taiyaar nahi
+  mistake: string;
+  marks?: number;
+}
+export function answerKeyEntries(
+  questions: Question[], en = false, isTest = false,
+): AnswerKeyEntry[] {
+  return questions.map((q, i) => {
+    let solution = "";
+    if (en) {
+      const stored = q.solutionEn && !/[\u0900-\u097f]/.test(q.solutionEn)
+        ? q.solutionEn.trim() : "";
+      solution = stored
+        || (englishOptionText(q.solutionHi ?? "") ?? "");
+    } else {
+      solution = hindiPaperText(cleanDecimalNumbers(q.solutionHi ?? ""));
+    }
+    return {
+      n: i + 1,
+      answer: answerText(q, en),
+      solution: cleanDecimalNumbers(solution),
+      mistake: commonMistakeFor(q, en ? "en" : "hi"),
+      ...(isTest && q.marks ? { marks: q.marks } : {}),
+    };
+  });
+}
 const AK_CONTENT_W = PAGE_W - PAD * 2; // 690px
 const AK_AVAILABLE_H = PAGE_CONTENT_LIMIT - 52; // footer + pehchan line ke baad
-function estimateAnswerKeyHeight(questions: Question[], layout: AnswerKeyLayout, en = false, isTest = false): number {
+function estimateAnswerKeyHeight(questions: Question[], layout: AnswerKeyLayout, en = false, isTest = false, detail = false): number {
   const colGap = 20;
   const colW = (AK_CONTENT_W - colGap * (layout.columns - 1)) / layout.columns;
   const charsPerLine = Math.max(5, Math.floor(colW / (layout.font * 0.55)));
   const rows = Math.ceil(questions.length / layout.columns);
+  const entries = detail ? answerKeyEntries(questions, en, isTest) : null;
   let maxH = 0;
   for (let c = 0; c < layout.columns; c++) {
     let h = 0;
     for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
       if (i >= questions.length) break;
-      const len = `${i + 1}. ${answerText(questions[i], en)}${isTest && questions[i].marks ? ` [${questions[i].marks} marks]` : ""}`.length;
+      const e = entries?.[i];
+      const len = e
+        ? `${e.n}. ${e.answer}${e.marks ? ` [${e.marks} marks]` : ""} ${e.solution} ${e.mistake}`.length
+        : `${i + 1}. ${answerText(questions[i], en)}${isTest && questions[i].marks ? ` [${questions[i].marks} marks]` : ""}`.length;
       const lines = Math.max(1, Math.ceil(len / charsPerLine));
       h += lines * layout.font * 1.35 + layout.gap;
     }
     maxH = Math.max(maxH, h);
   }
   return maxH;
+}
+
+/** Detail key (hal + aam galti) ek page me padhne layak
+ *  font par fit hogi kya — screen wala hissa vaada isi hisaab
+ *  se kare, andaze se nahi. Fit na ho to plain key hi sahi hai,
+ *  dusra page kabhi nahi banega. */
+export function answerKeyDetailFits(
+  questions: Question[], en = false, isTest = false,
+): boolean {
+  if (!questions.length) return true;
+  return answerKeyCandidates().some((c) => c.font >= 9
+    && estimateAnswerKeyHeight(questions, c, en, isTest, true)
+      <= AK_AVAILABLE_H);
 }
 // Preference: bada font pehle, par bahut zyada column (tang jagah)
 // par halki penalty — lambe jawab ke liye chauda column behtar hai.
@@ -358,14 +454,15 @@ export function answerKeyCandidates(): AnswerKeyLayout[] {
     (b.font - Math.max(0, b.columns - 4) * 0.7) - (a.font - Math.max(0, a.columns - 4) * 0.7)
     || a.columns - b.columns);
 }
-export function answerKeyLayout(questions: Question[], en = false, isTest = false): AnswerKeyLayout {
+export function answerKeyLayout(questions: Question[], en = false, isTest = false, detail = false): AnswerKeyLayout {
   if (!questions.length) return { columns: 1, font: 17, gap: 8 };
   for (const c of answerKeyCandidates())
-    if (estimateAnswerKeyHeight(questions, c, en, isTest) <= AK_AVAILABLE_H) return c;
+    if (estimateAnswerKeyHeight(questions, c, en, isTest, detail) <= AK_AVAILABLE_H) return c;
   return { columns: 6, font: 8, gap: 4 };
 }
-export function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout, en = false, isTest = false): string {
+export function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout, en = false, isTest = false, detail = false): string {
   const rows = Math.ceil(questions.length / layout.columns);
+  const entries = detail ? answerKeyEntries(questions, en, isTest) : null;
   const cols: string[] = [];
   for (let c = 0; c < layout.columns; c++) {
     const items: string[] = [];
@@ -376,7 +473,15 @@ export function answerKeyGridHtml(questions: Question[], layout: AnswerKeyLayout
       // pakka chhapein; DPP ki key me marks kabhi nahi.
       const mk = isTest && questions[i].marks
         ? ` <span style="white-space:nowrap;font-weight:700;">[${questions[i].marks} ${questions[i].marks === 1 ? "mark" : "marks"}]</span>` : "";
-      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${mathHtml(answerText(questions[i], en))}${mk}</div>`);
+      const e = entries?.[i];
+      // Detail key: jawab ke neeche hal, phir aam galti — teeno
+      // paper ki bhasha me. Hal taiyaar na ho to woh line nahi
+      // chhapegi, galti wali line har sawal par hai.
+      const detailHtml = e
+        ? `${e.solution ? `<div style="margin:1px 0 0 14px;">${mathHtml(e.solution)}</div>` : ""}`
+          + `<div style="margin:1px 0 0 14px;color:#444;">${mathHtml(e.mistake)}</div>`
+        : "";
+      items.push(`<div style="margin-bottom:${layout.gap}px;overflow-wrap:break-word;"><strong>${i + 1}.</strong> ${mathHtml(answerText(questions[i], en))}${mk}${detailHtml}</div>`);
     }
     cols.push(`<div style="flex:1;min-width:0;">${items.join("")}</div>`);
   }
@@ -625,7 +730,7 @@ async function buildOnce(args: {
       let picked: AnswerKeyLayout | null = null;
       let smallest: { layout: AnswerKeyLayout; h: number } | null = null;
       for (const cand of answerKeyCandidates()) {
-        measure.innerHTML = answerKeyGridHtml(questions, cand, args.language === "en", args.paperType === "test");
+        measure.innerHTML = answerKeyGridHtml(questions, cand, args.language === "en", args.paperType === "test", Boolean(args.answerKeyDetail));
         const h = measure.offsetHeight;
         if (!smallest || h < smallest.h) smallest = { layout: cand, h };
         if (h <= avail) { picked = cand; break; }
@@ -707,8 +812,8 @@ async function buildOnce(args: {
       page.style.position = "relative";
       const akBody = answerKey && akLayout
         ? (akScale < 1
-          ? `<div style="transform:scale(${akScale});transform-origin:top left;width:${100 / akScale}%;">${answerKeyGridHtml(questions, akLayout, args.language === "en", args.paperType === "test")}</div>`
-          : answerKeyGridHtml(questions, akLayout, args.language === "en", args.paperType === "test"))
+          ? `<div style="transform:scale(${akScale});transform-origin:top left;width:${100 / akScale}%;">${answerKeyGridHtml(questions, akLayout, args.language === "en", args.paperType === "test", Boolean(args.answerKeyDetail))}</div>`
+          : answerKeyGridHtml(questions, akLayout, args.language === "en", args.paperType === "test", Boolean(args.answerKeyDetail)))
         : pages[p].map((qi) => questionHtml(questions[qi], qi, answerKey, args)).join("");
       page.innerHTML = wm +
         (p === 0 ? headerHtml(title, answerKey, args) : "") +

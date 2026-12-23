@@ -6,6 +6,9 @@ import { fingerprint, hasNearDuplicate, structuralKey } from "@/lib/duplicates";
 import { chapterById, topicById } from "@/lib/syllabus";
 import { DEFAULT_CONFIG, type Question } from "@/lib/types";
 import { checkAiRateLimit, clientIp } from "@/lib/aiGuard";
+import { questionOutOfScope, resolveScope } from "@/lib/sourceScope";
+import { completeEnglishQuestion } from "@/lib/questionQuality";
+import { englishOptionText } from "@/lib/mcqOptions";
 
 // POST /api/generate — template generator always; Gemini only if GEMINI_API_KEY set.
 // Body: { chapterIds, topicIds?, config?, bank?, useGemini?, allowNonCommonCore? }
@@ -52,18 +55,39 @@ export async function POST(req: NextRequest) {
     try {
       const chapter = chapterById((body.chapterIds ?? [])[0]);
       const topic = body.topicIds?.[0] ? topicById(body.topicIds[0])?.topic : chapter?.topics[0];
+      // AI sawal par bhi dayra gate (Batch B, point 4): chapter/
+      // sub-topic naam se dayra bane, bahar ka AI sawal approved
+      // nahi hoga — template rasta chapter-gated hai, AI rasta
+      // bhi ab dayra-gated hai.
+      const aiScope = chapter ? resolveScope({
+        names: [chapter.nameEn, chapter.nameHi,
+          topic?.nameEn, topic?.nameHi],
+      }) : [];
       if (chapter && topic) {
         const drafts = await generateWithGemini(geminiPrompt(chapter.nameHi, topic.nameHi, 5, 3, chapter.classNo));
         for (const d of drafts ?? []) {
           const base: Omit<Question, "validation" | "status"> = {
             id: `Q-gemini-${Date.now().toString(36)}-${extra.length}`,
             chapterId: chapter.id, topicId: topic.id, layer: config.layer, type: "solve", difficulty: 3,
-            textHi: d.textHi, textEn: d.textEn ?? "", answer: d.answer, solutionHi: d.solutionHi,
+            textHi: d.textHi,
+            textEn: completeEnglishQuestion(d.textEn ?? ""),
+            answer: d.answer,
+            answerEn: englishOptionText(d.answer) ?? undefined,
+            solutionHi: d.solutionHi,
+            solutionEn: d.solutionEn
+              && !/[\u0900-\u097f]/.test(d.solutionEn)
+              ? d.solutionEn : undefined,
             source: "gemini", fingerprint: fingerprint(d.textHi),
             structuralKey: structuralKey(d.textHi, topic.id),
             createdAt: new Date().toISOString(), usedInDppIds: [],
           };
           const validation = validateQuestion(base, [...bank, ...result.questions, ...extra]);
+          if (validation.passed && questionOutOfScope(base, aiScope)) {
+            validation.passed = false;
+            validation.checks.push({ name: "source_scope",
+              passed: false,
+              detail: "Chapter/sub-topic dayre se bahar ka AI sawal — quarantine" });
+          }
           // AI sawal bhi isi DPP ke sawalo ka copy-paste na ho.
           if (validation.passed && hasNearDuplicate(base.textHi,
             [...sameDppQuestions, ...result.questions.filter((q) => q.status === "approved"), ...extra])) {

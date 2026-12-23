@@ -56,7 +56,10 @@ checkChapter('Circular Cylinder', ['शंकु', 'गोला', 'घनाभ
   ['cylinder'], 'Class9 Cylinder');
 checkChapter('Circular Cone', ['बेलन', 'गोला', 'घनाभ'],
   ['cone'], 'Class9 Cone');
+// Sphere chapter ke sub-topic me Hemisphere bhi hai — poora
+// chapter chune par hemisphere figure usi sub-topic se aayega,
+// ye bandish ke andar hai. Belan/shanku/ghanabh ab bhi band.
 checkChapter('Sphere', ['बेलन', 'शंकु', 'घनाभ'],
-  ['sphere'], 'Class9 Sphere');
+  ['sphere', 'hemisphere'], 'Class9 Sphere');
 
 console.log('topic-bandish test pass');

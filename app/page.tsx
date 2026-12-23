@@ -2871,6 +2871,13 @@ export default function Home() {
     }
   }
 
+  // Isi paper ka PDF ban chuka hai to uski asal jaankari (page/MB).
+  // Preview par purani line na aaye (audit 22 Dec raat: PDF ban
+  // chuka tha, phir bhi "PDF bante hi dikhega" likha aa raha tha).
+  const pdfInfoOf = (d: Dpp) =>
+    lastMade?.dpp.id === d.id && lastMade.fallbackUrl && !lastMade.pdfError
+      ? lastMade.pdfInfo : undefined;
+
   // Preview + sawal-badlo + galti-batao hissa. Paper ka template locked
   // design hi dikhega (PrintPaper), uske neeche sudhar ke button/box.
   const previewBlock = (dpp: Dpp, questions: Question[], showPaper: boolean) => (
@@ -2883,7 +2890,10 @@ export default function Home() {
             : L("First see the DPP — download when it looks right",
                 "Pehle DPP dekho — theek lage tab download karo")}</h3>
         <p className="text-center font-semibold text-slate-600">
-          {historyMetaOf(dpp)} · {dpp.config.targetPages
+          {historyMetaOf(dpp)} · {pdfInfoOf(dpp)
+            ? L(`PDF is ready — ${pdfInfoOf(dpp)}. Answer Key is a separate 1 page.`,
+                `PDF taiyaar hai — ${pdfInfoOf(dpp)}. Answer Key alag 1 page ki hai.`)
+            : dpp.config.targetPages
             ? L(`PDF will be ${dpp.config.targetPages} page(s) (your set count). Answer Key is a separate 1 page.`,
                 `PDF ${dpp.config.targetPages} page ka banega (tumhari set ki hui ginti). Answer Key alag 1 page ki hai.`)
             : L("Exact PDF page count will show as soon as the PDF is made. Answer Key is a separate 1 page.",
@@ -2903,13 +2913,18 @@ export default function Home() {
         <p className="text-sm text-slate-600">{L(
           "Tap the button in front of that question — another question will come at the same number. The paper number stays the same.",
           "Us sawal ke saamne wala button dabao — usi number par dusra sawal aa jayega. Paper ka number wahi rahega.")}</p>
-        <div className="max-h-64 space-y-1 overflow-y-auto">
+        {/* Poora sawal dikhe (audit 22 Dec raat: list me sawal ek
+            kata hua tukda dikhta tha — 90 akshar par kaat kar ek
+            line me truncate tha, teacher pehchan hi nahi pata tha
+            kaun sa sawal badalna hai). Ab sawal poori chaudaai me
+            lapet kar, button uske neeche-dayein chhota chip. */}
+        <div className="max-h-80 space-y-1.5 overflow-y-auto">
           {questions.map((q, i) => (
-            <div key={q.id} className="flex items-center gap-2 rounded-lg border px-2 py-1"
+            <div key={q.id} className="flex flex-col gap-1.5 rounded-lg border px-2.5 py-2"
               style={{ borderColor: "#DCE6F5" }}>
-              <span className="min-w-0 flex-1 truncate text-sm">
-                <strong>{i + 1}.</strong> {mathPlain(((dpp.config.language ?? qLang) === "en" && q.textEn ? q.textEn : q.textHi).slice(0, 90))}</span>
-              <button type="button" className="btn-ghost shrink-0 px-3 py-2 text-sm font-black"
+              <span className="min-w-0 break-words text-sm leading-snug">
+                <strong>{i + 1}.</strong> {mathPlain((dpp.config.language ?? qLang) === "en" && q.textEn ? q.textEn : q.textHi)}</span>
+              <button type="button" className="btn-ghost chip self-end font-black"
                 disabled={replaceBusy !== null}
                 onClick={() => { void replaceQuestionInDpp(dpp, questions, i); }}>
                 {replaceBusy === i ? L("Changing…", "Badal raha hai…")
@@ -3299,7 +3314,7 @@ export default function Home() {
   );
 
   return (
-    <div className="mx-auto flex max-w-[1440px] gap-5 px-3 py-4 sm:px-6"><main className="min-w-0 flex-1 pb-28 lg:pb-10">
+    <div className="mx-auto flex max-w-[1440px] gap-5 px-3 py-4 sm:px-6"><main className="min-w-0 flex-1 pb-44 lg:pb-10">
       <header className="hero mb-4 overflow-hidden rounded-3xl shadow-card">
         <div className="flex flex-col items-start gap-4 px-5 py-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-8">
           <div>
@@ -3494,11 +3509,24 @@ export default function Home() {
               </div>
             )}
             {isTeacher && homeLastDpp && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button className="btn-primary flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false, homeLastDpp)}>
-                  {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${isTestPaper(homeLastDpp) ? L("Download last Test Paper PDF again","Pichla Test Paper PDF dobara download karo") : L("Download last DPP PDF again","Pichla DPP PDF dobara download karo")} (${homeLastDpp.title})`}</button>
-                <button className="btn-ghost flex-1 py-3" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(true, homeLastDpp)}>
-                  {pdfBusy === "key" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${isTestPaper(homeLastDpp) ? L("Answer Key PDF of the same Test Paper (teacher)","Usi Test Paper ki Answer Key PDF (teacher)") : L("Answer Key PDF of the same DPP (teacher)","Usi DPP ki Answer Key PDF (teacher)")} (${homeLastDpp.title})`}</button>
+              /* Pichla paper button saaf-chhota (audit 22 Dec raat:
+                 do button side-by-side 157x286px ke ho gaye the,
+                 lamba title tang jagah me toot-toot kar poori
+                 screen gher raha tha). Ab phone par har button
+                 poori chaudaai ki ek kataar — upar kaam ka naam,
+                 neeche chhoti line me paper ka title. Kaam wahi:
+                 wahi downloadPdf, wahi paper. */
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <button className="btn-primary w-full justify-start px-4 py-2.5 text-left" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false, homeLastDpp)}>
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-black leading-snug">{pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${isTestPaper(homeLastDpp) ? L("Download last Test Paper PDF","Pichla Test Paper PDF dobara") : L("Download last DPP PDF","Pichla DPP PDF dobara")}`}</span>
+                    <span className="block break-words text-[13px] font-semibold leading-snug opacity-80">{homeLastDpp.title}</span>
+                  </span></button>
+                <button className="btn-ghost w-full justify-start px-4 py-2.5 text-left" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(true, homeLastDpp)}>
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-black leading-snug">{pdfBusy === "key" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${isTestPaper(homeLastDpp) ? L("Answer Key PDF (teacher)","Usi paper ki Answer Key PDF") : L("Answer Key PDF (teacher)","Usi paper ki Answer Key PDF")}`}</span>
+                    <span className="block break-words text-[13px] font-semibold leading-snug opacity-70">{homeLastDpp.title}</span>
+                  </span></button>
               </div>
             )}
           </div>
@@ -3683,16 +3711,21 @@ export default function Home() {
               ))}
             </div>
             <div className="mb-3 flex flex-wrap items-end gap-2">
-              <label className="min-w-0 flex-1 font-semibold">
+              {/* Khoj box phone par poori chaudaai (audit 22 Dec raat:
+                  box 60px tang tha, hint dikhta hi nahi tha — date
+                  box usi kataar me jagah gher raha tha). Ab khoj
+                  pehli kataar me poora, date dusri kataar me; hint
+                  chhota rakha hai taaki 320px par bhi poora dikhe. */}
+              <label className="w-full min-w-0 flex-[1_1_100%] font-semibold sm:w-auto sm:flex-1">
                 {L("Search history — chapter, date or paper number", "History khojo — chapter, date ya paper number")}
                 <input className="input mt-1 min-h-[48px]" value={historyQuery}
-                  placeholder={L("e.g. Real Numbers, 22 Dec 2026, DPP 3, Test Paper", "jaise Real Numbers, 22 Dec 2026, DPP 3, Test Paper")}
+                  placeholder={L("e.g. Real Numbers or DPP 3", "jaise Real Numbers ya DPP 3")}
                   aria-label={L("Search history", "History khojo")}
                   onChange={(e) => setHistoryQuery(e.target.value)} />
               </label>
-              <label className="font-semibold">
+              <label className="min-w-0 flex-1 font-semibold sm:flex-none">
                 {L("Date", "Date")}
-                <input type="date" className="input mt-1 min-h-[48px] w-auto" value={historyDate}
+                <input type="date" className="input mt-1 min-h-[48px] w-full sm:w-auto" value={historyDate}
                   aria-label={L("History date", "History date")}
                   onChange={(e) => setHistoryDate(e.target.value)} />
               </label>
@@ -3982,7 +4015,11 @@ export default function Home() {
               </div>}
             </div>
           </details>
-          <p className="text-sm text-slate-600">{L("Suggested time: about 45-60 minutes for 30 questions (not printed on the paper). Questions go easy to hard; Mixed is shuffled. Answer key has solution + common mistake for every question.","Salah: 30 sawal ke liye lagbhag 45-60 minute (paper par nahi chhapta). Sawal aasan se mushkil jaate hain; Mixed mile-jule hote hain. Answer key me har sawal ka hal + aam galti hai.")}</p>
+          {/* Answer Key ka sach (audit 22 Dec raat): pehle yahan
+              hal ka vaada tha, par Answer Key PDF me
+              sirf sahi jawab chhapta hai. Ab screen wahi bolta hai
+              jo asal me milta hai. */}
+          <p className="text-sm text-slate-600">{L("Suggested time: about 45-60 minutes for 30 questions (not printed on the paper). Questions go easy to hard; Mixed is shuffled. The Answer Key PDF has only the correct answer for every question (no solution) — one page, for the teacher only.","Salah: 30 sawal ke liye lagbhag 45-60 minute (paper par nahi chhapta). Sawal aasan se mushkil jaate hain; Mixed mile-jule hote hain. Answer Key PDF me har sawal ka sirf sahi jawab hai (hal nahi) — ek page, sirf teacher ke liye.")}</p>
           <p className="text-sm text-slate-600">{L(
             "Questions are made by us at NCERT / RD Sharma-level pattern, never copied from any book. Every question passes syllabus, answer, solution and duplicate checks. Old questions never repeat in the year — if questions run short you get a clear message, never a silent repeat.",
             "Sawal hum khud banate hain, NCERT / RD Sharma level ke pattern par, kisi kitab se copy nahi. Har sawal syllabus, jawab, hal aur duplicate check pass karta hai. Purana sawal saal bhar repeat nahi hota — sawal kam padein to saaf message milega, chupke se repeat nahi hoga.")}</p>
@@ -4153,6 +4190,8 @@ export default function Home() {
                 <p className="text-center font-semibold text-slate-600">
                   {historyMetaOf(printDpp)} · {showKey
                     ? L("Answer Key PDF is 1 page.", "Answer Key PDF 1 page ki hai.")
+                    : pdfInfoOf(printDpp)
+                      ? L(`PDF is ready — ${pdfInfoOf(printDpp)}.`, `PDF taiyaar hai — ${pdfInfoOf(printDpp)}.`)
                     : printDpp.config.targetPages
                       ? L(`PDF will be ${printDpp.config.targetPages} page(s) (your set count).`,
                           `PDF ${printDpp.config.targetPages} page ka banega (tumhari set ki hui ginti).`)
@@ -4265,11 +4304,16 @@ export default function Home() {
           </div>
         </div>
       )}
+      {/* Talk Me ko level nahi bhejte (audit 22 Dec raat: user ne
+          level bola hi nahi, jawab me "level: medium" maan liya
+          gaya — difficultyPreset ka default "medium" context me
+          ja raha tha). Level tabhi pakda jayega jab user khud
+          chat me bole. */}
       <FeedbackAssistant lang={lang} page={tab}
         classLabel={classNameOf(builderClass)}
         chapter={(chapterById(selChapter)?.classNo === builderClass
           ? chapterById(selChapter)?.nameEn : "") ?? ""}
-        level={difficultyPreset} />
+        level="" />
       {/* Phone bottom navigation */}
       {/* Phone neeche menu: Preview pakka dikhe, aur Schedule/
           Results ka rasta bhi (Batch B point 14) — pehle phone par

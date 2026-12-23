@@ -22,6 +22,7 @@ import { cleanDecimalNumbers } from "./mathText";
 import { englishMissingPartProblem, questionQualityProblem, stripFigureAnswer } from "./questionQuality";
 import { assignTestMarks } from "./marks";
 import { baseClassOfCustomName } from "./customClasses";
+import { chapterNeedsFigure, class10FigureTemplates, templateLeaksChapter } from "./figureTemplates";
 
 // Built-in verified template generator: works with NO API key. Every answer is
 // computed by code from the same numbers printed in the question, so the answer
@@ -1936,6 +1937,11 @@ export function generateQuestions(args: {
     const chapterHasCore = chapter.topics.some((t) => t.commonCore);
     const tplChapterId = chapter.templateChapterId ?? chapter.id;
     const eligible = (pool: Template[]) => pool.filter((tpl) => {
+      // Cross-chapter leak bandish (Batch A point 8): ghadi/time
+      // Volume me, paise mensuration me, dusri aakriti ka sawal
+      // is chapter me kabhi nahi — pool banne par hi roko, sab
+      // raste (base/think/mix/test-deep) par ek saath.
+      if (templateLeakCached(tpl, chapter)) return false;
       const tid = templateTopicId(tpl);
       // RD Sharma chapter: template topic purane chapter ka hai; topicMap se
       // RD sub-topic me badal kar eligibility check karo.
@@ -1969,10 +1975,13 @@ export function generateQuestions(args: {
       ? eligible([...classTestTemplates(chapter.id),
           ...testDeepClass10(tplChapterId)] as Template[])
       : [];
+    // Class 10 figure template (Triangles/Constructions/
+    // mensuration me figure 0 tha — Batch A point 1).
+    const figTpls = eligible(class10FigureTemplates(tplChapterId) as Template[]);
     const basePool = [...eligible(TEMPLATES[tplChapterId] ?? []),
-      ...classTpls, ...subTpls, ...testTpls];
+      ...classTpls, ...subTpls, ...testTpls, ...figTpls];
     const thinkPool = [...eligible(THINKING_TEMPLATES[tplChapterId] ?? []),
-      ...classTpls, ...subTpls, ...testTpls];
+      ...classTpls, ...subTpls, ...testTpls, ...figTpls];
     const mixPool = eligible([...(CLASS10_MIX[tplChapterId] ?? []),
       ...(CLASS_MIX_TEMPLATES[chapter.id] ?? [])] as Template[]);
     // Test Paper me ek hi pattern ki kai sub-topic copy pool me
@@ -2025,6 +2034,15 @@ export function generateQuestions(args: {
   }
   const sameDpp = (args.sameDppQuestions ?? []).filter((q) =>
     q && typeof q.textHi === "string" && q.textHi.trim());
+  // Hu-ba-hu repeat bandish (Batch A point 6): bank me session
+  // ke DPP+Test dono ke use hue sawal aate hain — unhi shabdo
+  // wala sawal dobara kabhi nahi banega, chahe paper DPP ho ya
+  // Test. Pehle bank sirf pattern-pasand me ginna jata tha,
+  // exact wahi sawal Test me phir aa jata tha.
+  const bankExactTexts = new Set([
+    ...bank.map((q) => fingerprint(q.textHi)),
+    ...sameDpp.map((q) => fingerprint(q.textHi)),
+  ]);
   const sameDppPatternCounts = new Map<string, number>();
   for (const q of sameDpp) {
     const k = patternKey(q.textHi);
@@ -2094,9 +2112,24 @@ export function generateQuestions(args: {
   // lakshya bilkul nahi hai: pasand sirf unhi template ko milegi
   // jinki figure niyam par khari utarti hai, aur chapter me aisa
   // sawal na ho to figure 0 hi rahega, zabardasti kabhi nahi.
+  // Figure quota (Batch A point 1+2): mensuration/geometry
+  // chapter me kam se kam chauthai sawal zaroorat-wale figure
+  // ke hon — PDF/bank ho ya na ho, chapter ke naam se hi quota
+  // lagega. Baaki chapter me purana halka lakshya. Figure
+  // template naap-figure-par wale hain (lib/figureTemplates),
+  // sajawat quota poora karne kabhi nahi aayegi kyunki pasand
+  // sirf templateNeedsFigure walo ko milti hai.
+  const figureChapter = chapters.some((c) => chapterNeedsFigure(
+    c.nameEn,
+    topicIds?.length
+      ? c.topics.filter((t) => topicIds.includes(t.id))
+          .map((t) => t.nameEn).join(" ")
+      : ""));
   const figureTarget = Math.max(0,
-    (count >= 80 ? 6 : count >= 40 ? 4 : count >= 20 ? 2 : count >= 10 ? 1 : 0)
-    - sameDpp.filter((q) => q.figure).length);
+    (figureChapter
+      ? Math.ceil((count + sameDpp.length) / 4)
+      : count >= 80 ? 6 : count >= 40 ? 4 : count >= 20 ? 2 : count >= 10 ? 1 : 0)
+    - sameDpp.filter((q) => q.figure && figureNeeded(q)).length);
   let figureMade = 0, lengthyMade = 0;
   // 50 sawal wala rasta (Batch A, point 1): pool ke pattern se
   // zyada sawal maange jayein to level-band dheela — warna band
@@ -2282,9 +2315,20 @@ export function generateQuestions(args: {
         // MCQ slot me sweep/lengthy bhi MCQ-capable hi — warna
         // lamba subjective template slot atkaye rakhta tha.
         const sweep = mcqFirst(sweepAll);
+        // Figure pool level-band se bahar (Batch A): band ke
+        // andar figure template bache hi nahi to quota kabhi
+        // poora nahi hota tha. Bade Test me figure pattern
+        // dusri baar (alag number) bhi chalega, warna 100 me
+        // 25 figure pattern khatm ho jate the.
+        const figPoolAll = [...new Set([...basePool, ...thinkPool, ...mixPool])]
+          .filter((t) => !slotDead.has(t) && templateNeedsFigure(t)
+            && (testLarge
+              ? (basePatternUse.get(templatePatternKey(t)) ?? 0)
+                  + (sameDppPatternCounts.get(templatePatternKey(t)) ?? 0) < 2
+              : isNewPattern(t)));
         entry = { dead: slotDead.size, think, base, mix, sweep,
           lengthy: sweep.filter((t) => templateIsLengthy(t)),
-          figure: sweep.filter((t) => templateNeedsFigure(t)) };
+          figure: mcqFirst(figPoolAll) };
         slotCache.set(chapter.id, entry);
       }
       const freshThink = entry.think;
@@ -2310,7 +2354,8 @@ export function generateQuestions(args: {
         tpl = sweepPool[(slotAttempts * 7) % sweepPool.length];
       else if (figureMade < figureTarget && entry.figure.length
         && slotAttempts < 40
-        && (slotsLeftNow <= (figureTarget - figureMade) * 3 + 3 || r() < 0.35))
+        && (slotsLeftNow <= (figureTarget - figureMade) * 2 + 2
+          || r() < (figureChapter ? 0.6 : 0.35)))
         tpl = pick(r, entry.figure);
       else if (needLengthy && mixLengthy.length
         && (slotsLeftNow <= (lengthyTarget - lengthyMade) * 2 + 4 || r() < 0.5))
@@ -2416,6 +2461,12 @@ export function generateQuestions(args: {
       // hidayat badla sawal kabhi saath nahi aayega — koshish kitni
       // bhi ho jaye, repeat allow nahi. Pattern khatm ho jayein to
       // imaandaar "sawal kam pade" message aayega, copy-paste nahi.
+      if (bankExactTexts.has(fingerprint(draft.textHi))) {
+        const fails = (slotFails.get(tpl) ?? 0) + 1;
+        slotFails.set(tpl, fails);
+        if (fails >= 10) slotDead.add(tpl);
+        continue;
+      }
       const patKey = patternKey(draft.textHi);
       // Bade Test Paper ki dusri-baar chhoot (upar testLarge):
       // wahi pattern ek baar aur, par number alag hon aur sawal
@@ -2551,7 +2602,7 @@ export function generateQuestions(args: {
         duplicateAlreadyChecked: true,
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
-      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; if (draft.figure) figureMade++; if (isLengthyText(draft.textHi)) lengthyMade++; placedTexts.push(q); placedByPattern.set(patKey, [...(placedByPattern.get(patKey) ?? []), q]); placed = true; }
+      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; if (draft.figure && figureNeeded(draft)) figureMade++; if (isLengthyText(draft.textHi)) lengthyMade++; placedTexts.push(q); placedByPattern.set(patKey, [...(placedByPattern.get(patKey) ?? []), q]); placed = true; }
       else {
         // Wahi template baar-baar quarantine ho to is slot me chhod do,
         // warna fresh-template wala deadlock yahan bhi slot khaali rakhega.
@@ -2627,6 +2678,34 @@ function shuffle<T>(r: R, arr: T[]): T[] {
   const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a;
 }
 export { scale as _scale };
+
+const templateLeakCache = new Map<string, Map<Template, boolean>>();
+/** Template is chapter me ghus sakta hai ya cross-chapter leak
+ *  hai (Batch A point 8) — probe ek baar, cache pakka. */
+function templateLeakCached(
+  tpl: Template,
+  chapter: { id: string; nameEn: string;
+    topics: { id: string; nameEn: string }[];
+    topicMap?: Record<string, string> },
+): boolean {
+  const key = `${chapter.id}`;
+  let perChapter = templateLeakCache.get(key);
+  if (!perChapter) {
+    perChapter = new Map();
+    templateLeakCache.set(key, perChapter);
+  }
+  let hit = perChapter.get(tpl);
+  if (hit === undefined) {
+    try {
+      const d = tpl(rng(999), 3);
+      const mappedTid = chapter.topicMap?.[d.topicId] ?? d.topicId;
+      const subName = chapter.topics.find((t) => t.id === mappedTid)?.nameEn ?? "";
+      hit = templateLeaksChapter(d, chapter.nameEn, subName);
+    } catch { hit = false; }
+    perChapter.set(tpl, hit);
+  }
+  return hit;
+}
 
 const templateFigureCache = new Map<Template, boolean>();
 /** Template ka sawal sach me figure maangta hai ya figure sirf

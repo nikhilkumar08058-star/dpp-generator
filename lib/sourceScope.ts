@@ -73,49 +73,60 @@ export function namesMatch(a: string | undefined | null,
 // Concept seema: har concept ke Hindi/English nishan. Source page
 // se jo concept nikle wahi dayra; sawal me dayre se bahar ka
 // khaas concept aaye to woh sawal bahar ka hai.
+// Concept shabd Hindi (Devanagari + Roman) aur English dono me
+// pakde jayein (Batch B, point 3): pehle "पंचभुज/षट्भुज" jaisa
+// Hindi polygon naam list me hi nahi tha, isliye dayre se bahar
+// ka polygon-naam sawal CL03 jaise dayre me bhi ghus jata tha.
+// Aam niyam: har concept ke teeno roop — English, Devanagari,
+// Roman Hindi — ek hi concept id par milein.
 const CONCEPTS: [string, RegExp][] = [
-  ["line-segment", /line segment|रेखाखंड/i],
-  ["ray", /\bray\b|किरण/i],
-  ["point", /\bpoint\b|बिंदु/i],
-  ["line", /\bline\b|रेखा(?!खंड)/i],
+  ["line-segment", /line segment|रेखाखंड|rekhakhand/i],
+  ["ray", /\bray\b|किरण|\bkiran\b/i],
+  ["point", /\bpoint\b|बिंदु|\bbindu\b/i],
+  // "संख्या रेखा" number line hai, geometry wali rekha nahi.
+  ["line", /\bline\b|(?<!संख्या\s)रेखा(?!खंड)|\brekha\b/i],
+  ["number-line", /number line|संख्या रेखा|sankhya rekha/i],
   ["scale-measure", /\bscale\b|ruler|स्केल|पैमाना|नापकर|नाप कर|measure|measuring/i],
   ["angle", /\bangle|कोण|चाँदा|protractor/i],
-  ["triangle", /triangle|त्रिभुज/i],
-  ["quadrilateral", /quadrilateral|चतुर्भुज|parallelogram|समांतर चतुर्भुज|rhombus|समचतुर्भुज|trapezium|समलंब|kite|पतंग/i],
-  ["polygon-name", /polygon|बहुभुज|closed figure with|बंद आकृति/i],
-  ["circle", /circle|वृत्त|circular/i],
-  ["radius-diameter", /radius|diameter|त्रिज्या|व्यास/i],
-  ["area", /\barea\b|क्षेत्रफल/i],
-  ["perimeter", /perimeter|परिमाप|परिधि/i],
-  ["volume", /volume|आयतन/i],
-  ["surface-area", /surface area|पृष्ठीय क्षेत्रफल|पृष्ठ क्षेत्रफल/i],
-  ["square-rectangle", /\bsquare\b|\brectangle\b|वर्ग|आयत/i],
-  ["cube-cuboid", /\bcube\b|cuboid|घनाभ|घन(?!ाभ)/i],
-  ["cylinder-cone-sphere", /cylinder|cone|sphere|hemisphere|बेलन|शंकु|गोला|अर्धगोला/i],
-  ["fraction", /fraction|भिन्न/i],
-  ["decimal", /decimal|दशमलव/i],
-  ["percent", /percent|प्रतिशत|%/i],
-  ["profit-loss", /profit|loss|लाभ|हानि|क्रय मूल्य|विक्रय मूल्य/i],
-  ["interest", /interest|ब्याज/i],
-  ["ratio-proportion", /ratio|proportion|अनुपात|समानुपात/i],
-  ["algebra-equation", /equation|algebra|समीकरण|बीजगणित|चर\b/i],
-  ["integer", /integer|पूर्णांक|ऋणात्मक/i],
-  ["rational", /rational number|परिमेय/i],
-  ["exponent", /exponent|power|घातांक|घात\b/i],
-  ["square-root", /square root|वर्गमूल/i],
-  ["cube-root", /cube root|घनमूल/i],
+  ["triangle", /triangle|त्रिभुज|समबाहु|समद्विबाहु|विषमबाहु|tribhuj/i],
+  ["quadrilateral", /quadrilateral|चतुर्भुज|parallelogram|समांतर चतुर्भुज|rhombus|समचतुर्भुज|trapezium|trapezoid|समलंब|kite|पतंग|chaturbhuj/i],
+  // Polygon ke saare naam: English, Devanagari, Roman — aur
+  // "5 भुजाओं वाली बंद आकृति" jaisa varnan bhi.
+  ["polygon-name", /polygon|pentagon|hexagon|heptagon|octagon|nonagon|decagon|बहुभुज|पंचभुज|षट्भुज|षटभुज|सप्तभुज|अष्टभुज|नवभुज|दशभुज|bahubhuj|panchbhuj|shatbhuj|saptbhuj|ashtbhuj|navbhuj|dashbhuj|closed figure|बंद आकृति|(?:\d+|पाँच|पांच|छह|छः|सात|आठ|नौ|दस)\s*(?:भुजा|भुजाओं|भुजाएँ|sides?)\s*(?:वाली|वाला|वाले|की|का|with)?\s*(?:बंद\s*)?(?:आकृति|figure)?|कितनी भुजाएँ|how many sides/i],
+  ["circle", /circle|वृत्त|circular|अर्धवृत्त|जीवा|स्पर्श रेखा|त्रिज्यखंड|वृत्तखंड|\bvritt\b/i],
+  ["radius-diameter", /radius|diameter|त्रिज्या|व्यास|trijya|vyaas/i],
+  ["area", /\barea\b|क्षेत्रफल|kshetraphal/i],
+  ["perimeter", /perimeter|circumference|परिमाप|परिधि|parimaap|paridhi/i],
+  ["volume", /volume|आयतन|aayatan/i],
+  ["surface-area", /surface area|पृष्ठीय क्षेत्रफल|पृष्ठ क्षेत्रफल|prishth/i],
+  ["square-rectangle", /\bsquare\b|\brectangle\b|वर्ग(?!मूल)|आयत(?!न)|\bvarg\b|\baayat\b/i],
+  ["cube-cuboid", /\bcube\b|cuboid|घनाभ|घन(?!ाभ|मूल)|\bghan\b|ghanabh/i],
+  ["cylinder-cone-sphere", /cylinder|cone|sphere|hemisphere|frustum|बेलन|शंकु|गोला|अर्धगोला|छिन्नक|belan|shanku|\bgola\b/i],
+  ["fraction", /fraction|भिन्न|\bbhinn\b/i],
+  ["decimal", /decimal|दशमलव|dashamlav/i],
+  ["percent", /percent|प्रतिशत|pratishat|%/i],
+  ["profit-loss", /profit|loss|discount|लाभ|हानि|क्रय मूल्य|विक्रय मूल्य|छूट|बट्टा|laabh|haani/i],
+  ["interest", /interest|ब्याज|byaaj/i],
+  ["ratio-proportion", /ratio|proportion|अनुपात|समानुपात|समानुपाती|anupaat/i],
+  ["algebra-equation", /equation|algebra|polynomial|quadratic|समीकरण|बीजगणित|बहुपद|द्विघात|चर\b|samikaran|beejganit/i],
+  ["integer", /integer|पूर्णांक|ऋणात्मक|purnank/i],
+  ["rational", /rational|irrational|परिमेय|अपरिमेय|parimey/i],
+  ["exponent", /exponent|power|घातांक|घात\b|ghatank/i],
+  ["square-root", /square root|वर्गमूल|vargmool/i],
+  ["cube-root", /cube root|घनमूल|ghanmool/i],
   ["hcf-lcm", /\bhcf\b|\blcm\b|महत्तम|लघुत्तम/i],
-  ["factor-multiple", /factor|multiple|गुणनखंड|अपवर्त्य|अभाज्य/i],
-  ["symmetry", /symmetry|सममिति/i],
+  ["factor-multiple", /factor|multiple|prime number|composite number|गुणनखंड|अपवर्त्य|अपवर्तक|गुणज|अभाज्य/i],
+  ["symmetry", /symmetry|सममिति|sammiti/i],
   ["pattern", /pattern|पैटर्न/i],
-  ["data-graph", /bar graph|pictograph|histogram|बार ग्राफ़|आँकड़े|आंकड़े|data handling/i],
+  ["sequence", /arithmetic progression|geometric progression|समांतर श्रेढ़ी|गुणोत्तर श्रेढ़ी|श्रेढ़ी|अनुक्रम/i],
+  ["data-graph", /bar graph|pictograph|histogram|statistics|बार ग्राफ़|आँकड़े|आंकड़े|data handling|माध्य|माध्यक|माध्यिका|बहुलक|\bmean\b|\bmedian\b|\bmode\b/i],
   ["coordinate", /coordinate|निर्देशांक|quadrant|चतुर्थांश/i],
   ["trigonometry", /trigonometry|sin\b|cos\b|tan\b|त्रिकोणमिति|उन्नयन|अवनमन/i],
-  ["probability", /probability|प्रायिकता/i],
+  ["probability", /probability|प्रायिकता|prayikta/i],
   ["money", /\bmoney\b|रुपये|रुपया|पैसा|पैसे/i],
   ["time-clock", /\bclock\b|घड़ी|समय|घंटे|मिनट/i],
   ["measurement-unit", /kilometre|kilometer|metre|meter|centimetre|centimeter|किलोमीटर|मीटर|सेमी|किलोग्राम|लीटर|litre|liter/i],
-  ["parallel-lines", /parallel|समांतर रेखा/i],
+  ["parallel-lines", /parallel lines?|transversal|समांतर रेखा|तिर्यक रेखा/i],
   ["congruence-similar", /congruent|similar|सर्वांगसम|समरूप/i],
   ["heron", /heron|हीरोन/i],
   ["net-solid", /\bnet\b|जाल|faces|edges|vertices|फलक|कोर|शीर्ष/i],
@@ -136,18 +147,30 @@ const FAMILIES: { trigger: string[]; add: string[] }[] = [
     add: ["point", "line", "line-segment", "ray", "scale-measure",
       "triangle", "quadrilateral", "square-rectangle"] },
   { trigger: ["circle"], add: ["circle", "radius-diameter", "area", "perimeter"] },
-  { trigger: ["triangle"], add: ["triangle", "angle", "area", "perimeter"] },
-  { trigger: ["quadrilateral"], add: ["quadrilateral", "angle", "area", "perimeter"] },
+  { trigger: ["triangle"], add: ["triangle", "angle", "area", "perimeter", "polygon-name"] },
+  { trigger: ["quadrilateral"], add: ["quadrilateral", "angle", "area", "perimeter", "polygon-name"] },
+  // Polygon-naam wala chapter: tribhuj/chaubhuj/varg/aayat ke
+  // naam, bhujayein aur kon usi dayre me hain — kshetraphal
+  // apne-aap nahi khulega, woh alag concept hai.
+  { trigger: ["polygon-name"], add: ["polygon-name", "triangle",
+      "quadrilateral", "square-rectangle", "angle", "net-solid"] },
   { trigger: ["cube-cuboid"], add: ["cube-cuboid", "volume", "surface-area"] },
   { trigger: ["cylinder-cone-sphere"],
     add: ["cylinder-cone-sphere", "volume", "surface-area", "radius-diameter"] },
   { trigger: ["percent"], add: ["percent", "profit-loss", "interest"] },
   { trigger: ["area", "perimeter"], add: ["area", "perimeter"] },
   { trigger: ["volume", "surface-area"], add: ["volume", "surface-area"] },
-  { trigger: ["square-rectangle"], add: ["square-rectangle", "area", "perimeter"] },
+  { trigger: ["square-rectangle"], add: ["square-rectangle", "area", "perimeter", "polygon-name"] },
   { trigger: ["fraction", "decimal", "percent"],
     add: ["fraction", "decimal", "percent"] },
   { trigger: ["ratio-proportion"], add: ["ratio-proportion", "percent"] },
+  { trigger: ["rational"], add: ["rational", "integer", "fraction",
+      "decimal", "exponent", "square-root", "number-line"] },
+  { trigger: ["exponent"], add: ["exponent", "square-root", "cube-root"] },
+  { trigger: ["hcf-lcm"], add: ["hcf-lcm", "factor-multiple"] },
+  { trigger: ["number-line"], add: ["number-line", "integer",
+      "fraction", "decimal", "rational"] },
+  { trigger: ["sequence"], add: ["sequence", "algebra-equation"] },
   // Symmetry me aakriti figure ke roop me aati hai — aayat/varg/
   // tribhuj/vritt ki sammiti rekha dayre ke andar hai.
   { trigger: ["symmetry"], add: ["symmetry", "triangle",
@@ -186,13 +209,98 @@ export function scopeWithFamilies(concepts: string[]): string[] {
   return [...out];
 }
 
+/** Khaas concept (aam naap/paisa/samay chhod kar). */
+export const specificConceptsIn = (
+  texts: (string | undefined | null)[],
+): string[] => conceptsIn(texts).filter((c) => !GENERIC_CONCEPTS.has(c));
+
+// Aam chapter naam ka dayra (Batch B, point 9): sirf "Geometry"
+// naam ho to pehle dayra khaali reh jata tha aur bandish poori
+// AI ke bharose thi — bahar ka (bhinn/pratishat/beejganit)
+// sawal bhi rukta nahi tha. Ab aam naam par bhi us vishay ka
+// chauda par pakka dayra banta hai. Ye dayra sirf tab lagega
+// jab koi khaas concept na mile — "Geometry + Line segment"
+// me khaas segment dayra hi chalega, chauda dayra use kholega
+// nahi (CL03 bandish waisi hi tang rahegi).
+const GENERIC_SCOPES: [RegExp, string[]][] = [
+  [/geometry|geometrical|ज्यामिति|रेखागणित|jyamiti/i,
+    ["point", "line", "line-segment", "ray", "scale-measure",
+      "angle", "triangle", "quadrilateral", "polygon-name",
+      "circle", "radius-diameter", "area", "perimeter",
+      "square-rectangle", "parallel-lines", "congruence-similar",
+      "symmetry", "net-solid", "heron"]],
+  [/shapes?|आकृति|aakriti/i,
+    ["point", "line", "line-segment", "ray", "angle", "triangle",
+      "quadrilateral", "polygon-name", "circle", "radius-diameter",
+      "square-rectangle", "symmetry", "net-solid", "area",
+      "perimeter"]],
+  [/mensuration|क्षेत्रमिति/i,
+    ["area", "perimeter", "volume", "surface-area", "triangle",
+      "quadrilateral", "polygon-name", "circle", "radius-diameter",
+      "square-rectangle", "cube-cuboid", "cylinder-cone-sphere",
+      "heron", "angle"]],
+  [/arithmetic|commercial maths|अंकगणित/i,
+    ["fraction", "decimal", "percent", "profit-loss", "interest",
+      "ratio-proportion", "hcf-lcm", "factor-multiple", "integer"]],
+  [/number system|संख्या पद्धति/i,
+    ["integer", "rational", "fraction", "decimal", "exponent",
+      "square-root", "cube-root", "hcf-lcm", "factor-multiple",
+      "number-line"]],
+  [/\bnumbers?\b|संख्या/i,
+    ["integer", "rational", "fraction", "decimal", "hcf-lcm",
+      "factor-multiple", "number-line", "exponent", "square-root"]],
+];
+export function genericScopeOf(
+  texts: (string | undefined | null)[],
+): string[] {
+  const joined = texts.filter(Boolean).join("\n");
+  for (const [re, scope] of GENERIC_SCOPES)
+    if (re.test(joined)) return [...scope];
+  return [];
+}
+
 /** Source se dayra: chapter/sub-topic naam + note + pattern +
- *  reference sawal — jo concept mile wahi seema. Sirf aam concept
- *  milein (naap/paisa) to dayra khaali — galat rok nahi lagegi. */
+ *  reference sawal — jo concept mile wahi seema. Khaas concept
+ *  na mile to aam chapter naam (Geometry/Shapes/Mensuration)
+ *  ka chauda dayra; woh bhi na ho to khaali — galat rok nahi. */
 export function sourceScopeOf(texts: (string | undefined | null)[]): string[] {
-  const found = conceptsIn(texts).filter((c) => !GENERIC_CONCEPTS.has(c));
-  if (!found.length) return [];
+  const found = specificConceptsIn(texts);
+  if (!found.length) return genericScopeOf(texts);
   return scopeWithFamilies(found);
+}
+
+/**
+ * Har raste ka dayra ek jagah tay (Batch B, point 4/9): kami
+ * bharne (deficit/last-resort) wale raste me pehle dayra
+ * bhejta hi nahi tha jab PDF-backed na ho, aur AI refill sawal
+ * bina dayra-check paper me aa jata tha. Kram pakka hai:
+ *  1. Save kiya source dayra (PDF/page se) — sabse upar.
+ *  2. Chapter/sub-topic naam ka khaas concept.
+ *  3. Reference/bank pattern sawalo ka concept (naam aam ho
+ *     to asal pattern hi tang dayra hai).
+ *  4. Aam chapter naam ka chauda dayra (Geometry jaisa).
+ * Koi bhi rasta ho, dayra yahin se bane aur check lage.
+ */
+export function resolveScope(opts: {
+  saved?: string[] | null;
+  names?: (string | undefined | null)[];
+  referenceTexts?: (string | undefined | null)[];
+}): string[] {
+  const saved = (opts.saved ?? []).filter(Boolean);
+  if (saved.length) return scopeWithFamilies(saved);
+  const nameSpecific = specificConceptsIn(opts.names ?? []);
+  if (nameSpecific.length) return scopeWithFamilies(nameSpecific);
+  const refSpecific = specificConceptsIn(opts.referenceTexts ?? []);
+  if (refSpecific.length) return scopeWithFamilies(refSpecific);
+  return genericScopeOf(opts.names ?? []);
+}
+
+/** Dayre se bahar ke sawal hata do — har raste ka aakhiri gate. */
+export function filterByScope<T extends { textHi?: string; textEn?: string }>(
+  questions: T[], scope: string[] | undefined | null,
+): T[] {
+  if (!scope?.length) return questions;
+  return questions.filter((q) => !questionOutOfScope(q, scope));
 }
 
 /** Sawal dayre se bahar hai kya. Dayra khaali ho to rok nahi
@@ -204,9 +312,19 @@ export function questionOutOfScope(
 ): boolean {
   if (!scope?.length) return false;
   const allowed = new Set(scopeWithFamilies(scope));
-  const qConcepts = conceptsIn([q.textHi, q.textEn])
+  let qConcepts = conceptsIn([q.textHi, q.textEn])
     .filter((c) => !GENERIC_CONCEPTS.has(c));
   if (!qConcepts.length) return false;
+  // Polygon sirf aakriti ke roop me ho aur sawal uske
+  // rekhakhand ginna/naam karna ho ("षट्भुज की भुजाएँ
+  // रेखाखंड हैं, कुल कितने रेखाखंड हैं?") to woh segment
+  // dayre ke andar hai — tribhuj/chaubhuj aakriti jaisa hi.
+  // Par polygon ka naam/bhujayein poochhna ("पंचभुज की कितनी
+  // भुजाएँ होती हैं?") segment dayre se bahar hi rukega,
+  // kyunki wahan rekhakhand wala concept hai hi nahi.
+  if (allowed.has("line-segment") && qConcepts.includes("line-segment")
+    && !allowed.has("polygon-name"))
+    qConcepts = qConcepts.filter((c) => c !== "polygon-name");
   // Sawal ka koi khaas concept dayre me hi nahi — bahar ka sawal.
   // (CL03: square-area, circle-radius, polygon-naam aise hi ruke.)
   return qConcepts.some((c) => !allowed.has(c));
@@ -247,6 +365,7 @@ const FIGURE_CONCEPTS = new Set([
   "symmetry", "angle", "scale-measure", "line-segment", "point",
   "ray", "parallel-lines", "data-graph", "coordinate", "circle",
   "triangle", "quadrilateral", "trigonometry", "net-solid",
+  "polygon-name",
 ]);
 export const scopeHasFigureConcept = (scope: string[]) =>
   scope.some((c) => FIGURE_CONCEPTS.has(c));

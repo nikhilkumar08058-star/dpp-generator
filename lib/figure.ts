@@ -328,9 +328,26 @@ const FIGURE_WORD = /आकृति|चित्र|ग्राफ़|ग्�
 // modna, sammiti rekha aakriti par, naap kar batao, pehchano.
 const NEEDS_FIGURE = /जुड़े हुए ठोस|संयुक्त ठोस|दो ठोस|खोखला|छायांकित|छाया हुआ|रंगा हुआ भाग|काटकर|काटा गया|जोड़कर बनाई|जाल \(net\)|net\b|ऊपर से|सामने से|बगल से|दृश्य|परत|मोड़ने पर|मोड़कर|सममिति रेखा|परावर्तन|नापकर|नाप कर|पढ़कर बताइ|पढ़िए|पहचानिए|गिनकर बताइ|रचना कीजिए|बनाकर दिखाइए|shaded|cut out|fold|combined solid|joined solids|hollow|reflection|lines? of symmetry|read the|measure the|identify|construct|draw the|front view|top view|side view/i;
 
-function stripFigureWords(text: string): string {
+export function stripFigureWords(text: string): string {
   if (!text) return text ?? "";
   return text
+    // Figure hatne par tukda na bache (Batch A point 12):
+    // "नीचे दी गई आकृति में", "आकृति के अनुसार", beech me
+    // "दिखाया गया है" — sab saaf, sawal apne aap me poora.
+    .replace(/नीचे\s+(दी गई|दिखाई गई|दर्शाई गई)\s+(आकृति|चित्र)\s+में\s+/g, "")
+    .replace(/(दी गई|दिखाई गई|दर्शाई गई)\s+(आकृति|चित्र)\s+में\s+/g, "")
+    .replace(/(आकृति|चित्र)\s+(के अनुसार|में दिखाए अनुसार|देखकर|से)\s*,?\s*/g, "")
+    .replace(/\s*,?\s*(जैसा कि\s+)?(आकृति|चित्र)\s+में\s+(दिखाया|दर्शाया|दिया)\s+गया\s+है/g, "")
+    .replace(/\s+(दिखाया|दर्शाया)\s+गया\s+है(?=[।.])/g, " है")
+    .replace(/\s+(दिखाए|दर्शाए)\s+गए\s+हैं(?=[।.])/g, " हैं")
+    .replace(/(दिखाया|दर्शाया)\s+गया\s+/g, "")
+    .replace(/(दिखाए|दर्शाए)\s+गए\s+/g, "")
+    .replace(/\b(as\s+)?shown\s+in\s+the\s+figure\s+below\b\s*,?\s*/gi, "")
+    .replace(/\bin\s+the\s+figure\s+below\b\s*,?\s*/gi, "")
+    .replace(/\bthe\s+figure\s+below\s+shows\s+(a|an|the)\s+/gi,
+      (_m, a) => a.toLowerCase() === "the" ? "The " : "A ")
+    .replace(/\s+is\s+shown\s+in\s+the\s+figure\b/gi, " is")
+    .replace(/\s+are\s+shown\s+in\s+the\s+figure\b/gi, " are")
     // "आकृति में दर्शाए गए घनाभ का..." (Manish 22 Dec raat, sawal
     // 18): figure hati to ye tukda bhi hate, sawal saaf bane —
     // "एक घनाभ का कुल पृष्ठीय क्षेत्रफल..." jaisa.
@@ -997,7 +1014,8 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
              ${tick(80,44)}${tick(140,44)}`}
         ${txt(nm[0][0],nm[0][1],L[0] ?? "A")}${txt(nm[1][0],nm[1][1],L[1] ?? "B")}
         ${txt(nm[2][0],nm[2][1],L[2] ?? "C")}${txt(nm[3][0],nm[3][1],L[3] ?? "D")}
-        ${txt(110,146,L[4] ?? "")}${txt(214,80,L[5] ?? "","end")}`;
+        ${txt(110,146,L[4] ?? "")}${fig.kind === "parallelogram"
+          ? txt(56,80,L[5] ?? "","end") : txt(214,80,L[5] ?? "","end")}`;
       break;
     }
     case "similar-triangles": {

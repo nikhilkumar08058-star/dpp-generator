@@ -5,7 +5,7 @@
 import { geminiModels } from "./geminiModels";
 import { fetchWithTimeout } from "./aiGuard";
 
-export interface GeminiDraft { textHi: string; textEn: string; answer: string; solutionHi: string }
+export interface GeminiDraft { textHi: string; textEn: string; answer: string; solutionHi: string; solutionEn?: string }
 export async function generateWithGemini(prompt: string): Promise<GeminiDraft[] | null> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) return null;
@@ -41,5 +41,6 @@ Book (RD Sharma) jaisa saaf aur seedha sawal: concept wahi, har sawal ka angle a
 chhupi taaki bachche ki soch dhire-dhire bane. Bhasha asaan, student-friendly, sawal chhota (1-3 line),
 lamba/ajeebogareeb bilkul nahi, bachcha DPP dekh kar dare nahi. Usi class ke level se upar nahi, upar ki
 class jaisa paper nahi. Kathinai dhire-dhire badhe. Level ka naam/tag sawal ke text me kabhi mat likho.
-Return ONLY a JSON array: [{"textHi":"...","textEn":"...","answer":"...","solutionHi":"step-by-step Hindi solution"}]`;
+textEn must be a complete question sentence, never a fragment like "Volume of cube side 10 cm." — write "Find the volume of a cube with side 10 cm."
+Return ONLY a JSON array: [{"textHi":"...","textEn":"complete English question","answer":"...","solutionHi":"step-by-step Hindi solution","solutionEn":"step-by-step English solution"}]`;
 }

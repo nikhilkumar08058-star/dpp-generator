@@ -697,13 +697,56 @@ const HINDI_OPTION_PHRASES: [RegExp, string][] = [
   [/गलत लगाया है/g, "has applied wrongly"],
   [/भाग दिया है/g, "has divided"],
   [/अंश और हर/g, "numerator and denominator"],
+  // Jawab ke aam roop (Batch B, point 7): shabd-shabd anuvaad se
+  // "√2 अपरिमेय है" ka "√2 irrational is" ban jata tha — aadha
+  // English, toota vaakya. Poora ansh pehle badlo.
+  [/^(.+?)\s+अपरिमेय(?:\s+संख्या)?\s+है[।.]?$/g, "$1 is irrational"],
+  [/^(.+?)\s+परिमेय(?:\s+संख्या)?\s+है[।.]?$/g, "$1 is rational"],
+  [/^(.+?)\s+वास्तविक(?:\s+संख्या)?\s+है[।.]?$/g, "$1 is a real number"],
+  [/^(.+?)\s+धनात्मक\s+है[।.]?$/g, "$1 is positive"],
+  [/^(.+?)\s+ऋणात्मक\s+है[।.]?$/g, "$1 is negative"],
+  [/^उत्तर\s+(.+?)\s+है[।.]?$/g, "The answer is $1"],
+  [/^(.+?)\s+के\s+बराबर\s+है[।.]?$/g, "Equal to $1"],
+  [/दशमलव\s+न\s+समाप्त,?\s+न\s+आवर्ती/g,
+    "the decimal neither terminates nor repeats"],
+  [/न\s+समाप्त\s+होता\s+है,?\s+न\s+आवर्ती/g,
+    "neither terminates nor repeats"],
 ];
+
+/**
+ * Aadha-English / toota English jawab sudharo (Batch B, point
+ * 7): purane bank me "√2 irrational is" jaisa jawab save hai —
+ * English Answer Key me woh waisa hi chhap jata tha. Jo roop
+ * pakka sudhar sake woh sudhrega; jo toota hai aur sudhar
+ * pakka nahi, woh null hoga taaki AI anuvaad bane — toota
+ * jawab paper par kabhi nahi jayega.
+ */
+export function repairEnglishAnswer(s: string): string | null {
+  let out = (s ?? "").trim().replace(/\s+/g, " ");
+  if (!out) return null;
+  if (DEVA.test(out)) return englishOptionText(out);
+  // "√2 irrational is" -> "√2 is irrational"
+  out = out.replace(
+    /^(.+?)\s+(irrational|rational|real|positive|negative|equal|smaller|bigger|larger|maximum|minimum)\s+(is|are)[.]?$/i,
+    (_m, subject: string, adj: string, verb: string) =>
+      `${subject} ${verb.toLowerCase()} ${adj.toLowerCase()}`);
+  // Aakhir me akela is/are/was/were = toota vaakya ("The answer
+  // 5 is"). "Yes, it is" jaisa poora chhota jawab chalega.
+  if (/\b(is|are|was|were)[.]?$/i.test(out)
+    && out.split(/\s+/).length > 2
+    && !/^(yes|no)\b/i.test(out))
+    return null;
+  // Beech me dohra kriya-roop bhi toota hai ("is is", "are is").
+  if (/\b(is|are|was|were)\s+(is|are|was|were)\b/i.test(out)) return null;
+  return out;
+}
+
 export function englishOptionText(s: string): string | null {
   let out = (s ?? "").trim();
   if (!out) return null;
-  if (!DEVA.test(out)) return out;
+  if (!DEVA.test(out)) return repairEnglishAnswer(out);
   for (const [re, en] of HINDI_OPTION_PHRASES) out = out.replace(re, en);
-  if (!DEVA.test(out)) return out.replace(/\s+/g, " ").trim();
+  if (!DEVA.test(out)) return repairEnglishAnswer(out);
   // "11 और 12 के बीच, 12 के पास" -> "between 11 and 12, closer to 12"
   out = out.replace(/(-?\d+(?:\.\d+)?)\s*और\s*(-?\d+(?:\.\d+)?)\s*के\s*बीच/g,
     "between $1 and $2");
@@ -711,7 +754,8 @@ export function englishOptionText(s: string): string | null {
   out = out.replace(/(\d+)\s*(?:वाँ|वें|वीं)/g, "$1th");
   out = out.replace(/[\u0900-\u097f]+/g, (w) => HINDI_OPTION_WORDS[w] ?? w);
   if (DEVA.test(out)) return null;
-  return out.replace(/\s+/g, " ").replace(/\s+([,;])/g, "$1").trim();
+  return repairEnglishAnswer(
+    out.replace(/\s+/g, " ").replace(/\s+([,;])/g, "$1").trim());
 }
 
 /** English paper ke liye sawal taiyaar hai? Text + options dono English. */
@@ -731,7 +775,11 @@ export function englishOptions(q: {
   // English vikalp me bhi lambe dashamlav gol — aur gol ke baad
   // dohraaya vikalp bane to English MCQ taiyaar nahi mana jayega.
   if (q.optionsEn?.length === 4 && q.optionsEn.every((o) => o.trim() && !DEVA.test(o))) {
-    const clean = q.optionsEn.map((o) => cleanDecimalNumbers(o));
+    // Save kiya English vikalp toota ho ("√2 irrational is") to
+    // sudharo; na sudhre to English-ready nahi — AI anuvaad hoga.
+    const repaired = q.optionsEn.map((o) => repairEnglishAnswer(o));
+    if (repaired.some((o) => o === null)) return null;
+    const clean = (repaired as string[]).map((o) => cleanDecimalNumbers(o));
     return new Set(clean.map(normalizeOption)).size === 4 ? clean : null;
   }
   if (!q.options?.length) return null;

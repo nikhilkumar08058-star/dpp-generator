@@ -140,6 +140,18 @@ export function FeedbackAssistant(props: {
 }) {
   const L = (en: string, wa: string) => (props.lang === "en" ? en : wa);
   const [open, setOpen] = useState(false);
+  // Scroll par button chhota (audit 22 Dec raat: tairta Talk Me
+  // button scroll karte waqt card/button ka kona dhak deta tha).
+  // Scroll hote hi naam-wali patti gayab, sirf gol button bachta
+  // hai; upar wapas aate hi poora roop. Page ke aakhir ki khaali
+  // jagah (main pb-44) se aakhiri card iske upar scroll ho jata hai.
+  const [pageScrolled, setPageScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setPageScrolled(window.scrollY > 60);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const [msgs, setMsgs] = useState<Bubble[]>([]);
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState(false);
@@ -654,7 +666,7 @@ export function FeedbackAssistant(props: {
         <button onClick={start}
           aria-label={L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}
           className="sd-chat-btn group fixed bottom-[calc(68px+env(safe-area-inset-bottom))] right-2 z-50 flex flex-col items-center gap-0.5 lg:bottom-6 lg:right-6 lg:gap-1">
-          <span className="relative flex h-11 w-11 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-transform group-hover:scale-105 group-active:scale-95 lg:h-16 lg:w-16"
+          <span className={`relative flex h-11 w-11 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-all group-hover:scale-105 group-active:scale-95 lg:h-16 lg:w-16 ${pageScrolled ? "scale-90 opacity-90 lg:scale-100 lg:opacity-100" : ""}`}
             style={{ background: "#0A2E6E" }}>
             {/* Ek baar halki pulse — dhyaan jaye, pareshan na kare */}
             <span className="absolute inset-0 animate-ping rounded-full opacity-25"
@@ -664,7 +676,7 @@ export function FeedbackAssistant(props: {
             <span className="absolute -left-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full text-[11px] shadow ring-2 ring-white lg:h-6 lg:w-6 lg:text-[13px]"
               style={{ background: "#FFD93D" }} aria-hidden="true">💬</span>
           </span>
-          <span className="rounded-full px-1.5 py-px text-[9px] font-bold leading-tight text-white shadow lg:px-2.5 lg:py-0.5 lg:text-xs"
+          <span className={`rounded-full px-1.5 py-px text-[9px] font-bold leading-tight text-white shadow transition-all lg:px-2.5 lg:py-0.5 lg:text-xs ${pageScrolled ? "pointer-events-none h-0 overflow-hidden py-0 opacity-0 lg:h-auto lg:py-0.5 lg:opacity-100" : ""}`}
             style={{ background: "#0A2E6E" }}>Talk Me</span>
         </button>
       )}
@@ -674,32 +686,40 @@ export function FeedbackAssistant(props: {
           role="dialog" aria-modal="true" aria-label={L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}>
           <div className="flex h-[100dvh] max-h-[100dvh] w-full min-w-0 flex-col overflow-hidden shadow-card sm:mb-6 sm:mr-6 sm:h-[640px] sm:max-h-[calc(100dvh-3rem)] sm:w-[400px] sm:max-w-[calc(100vw-3rem)] sm:rounded-3xl sm:ring-1 sm:ring-black/10"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-            {/* Chat header — navy/gold, Talk Me character */}
-            <div className="hero flex shrink-0 items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
+            {/* Chat header — navy/gold, Talk Me character.
+                Naam kata na dikhe (audit 22 Dec raat: 390px par
+                "Talk ..." kata dikha, 5 bade button naam ko daba
+                rahe the). Ab pehli kataar me avatar + "Talk Me"
+                poora naam + tagline/status, button dusri kataar
+                me dayein taraf chhote par dabane layak (40px).
+                Badi screen par sab ek kataar me. */}
+            <div className="hero flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-3">
               <TalkMeAvatar typing={typing} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-black text-white sm:text-[17px]">{L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}</p>
-                <p className="text-[13px]" style={{ color: "#B9D2F5" }}>
-                  {listening ? L("🎤 listening… speak now", "🎤 sun raha hoon… bolo")
+              <div className="min-w-[150px] flex-1">
+                <p className="whitespace-nowrap text-[17px] font-black leading-tight text-white">Talk Me</p>
+                <p className="text-[12.5px] leading-snug" style={{ color: "#B9D2F5" }}>
+                  {L("I will understand your problem", "tumhari problem samjhega")} · {listening ? L("🎤 listening… speak now", "🎤 sun raha hoon… bolo")
                     : speakingIdx !== null ? L("🔊 speaking…", "🔊 bol raha hoon…")
                     : typing ? L("typing…", "likh raha hai…") : L("online • replies instantly", "online • turant jawab")}
                 </p>
               </div>
+              <div className="ml-auto flex shrink-0 items-center gap-0.5">
               {ttsOk && (
-                <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2 py-2 text-lg text-white" aria-label={L("Auto-speak replies", "Jawab apne aap bolo")}
+                <button className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full px-1.5 py-1.5 text-lg text-white sm:min-h-[44px] sm:min-w-[44px] sm:px-2 sm:py-2" aria-label={L("Auto-speak replies", "Jawab apne aap bolo")}
                   title={L("Auto-speak replies ON/OFF", "Jawab apne aap bolo ON/OFF")} onClick={toggleAutoSpeak}
                   style={{ opacity: autoSpeak ? 1 : 0.55 }}>{autoSpeak ? "🔊" : "🔇"}</button>
               )}
-              <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2 py-2 text-lg text-white" aria-label={L("Voice conversation", "Awaaz se baat karo")}
+              <button className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full px-1.5 py-1.5 text-lg text-white sm:min-h-[44px] sm:min-w-[44px] sm:px-2 sm:py-2" aria-label={L("Voice conversation", "Awaaz se baat karo")}
                 title={L("Voice conversation: speak, hear reply, speak again", "Awaaz se baat: bolo, jawab suno, phir bolo")}
                 onClick={toggleVoiceMode}
                 style={{ background: voiceMode ? "#DC2626" : "transparent" }}>🎙</button>
-              <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("Chat history", "Purani baat-cheet")}
+              <button className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full px-1.5 py-1.5 text-lg text-white sm:min-h-[44px] sm:min-w-[44px] sm:px-2.5 sm:py-2" aria-label={L("Chat history", "Purani baat-cheet")}
                 title={L("Chat history", "Purani baat-cheet")} onClick={() => setShowHistory((v) => !v)}>☰</button>
-              <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-2.5 py-2 text-lg text-white" aria-label={L("New chat", "Nayi baat-cheet")}
+              <button className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full px-1.5 py-1.5 text-lg text-white sm:min-h-[44px] sm:min-w-[44px] sm:px-2.5 sm:py-2" aria-label={L("New chat", "Nayi baat-cheet")}
                 title={L("New chat", "Nayi baat-cheet")} onClick={newChat}>＋</button>
-              <button className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-3 py-2 text-lg text-white" aria-label={L("Close", "Band karo")}
+              <button className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full px-1.5 py-1.5 text-lg text-white sm:min-h-[44px] sm:min-w-[44px] sm:px-3 sm:py-2" aria-label={L("Close", "Band karo")}
                 onClick={() => { stopSpeaking(); setVoiceMode(false); voiceModeRef.current = false; recogRef.current?.stop(); setOpen(false); }}>✕</button>
+              </div>
             </div>
 
             {showHistory && (
