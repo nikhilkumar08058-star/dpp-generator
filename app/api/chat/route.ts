@@ -263,7 +263,13 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
           : "",
         // Haan se pehle wala saar: problem saaf hai par haan baaki
         // hai to "haan baaki" likh kar save ho jaye, gayab na ho.
-        pendingSummary: !approved && typeof parsed.summary === "string" && parsed.summary.trim()
+        // AI pehle jawab me summary khaali chhod de tab bhi, user ne
+        // problem boli hai to haan-baaki saar server khud banayega —
+        // pehle bolte hi baat save, beech me band ho to gayab nahi.
+        pendingSummary: !approved && (
+          (typeof parsed.summary === "string" && parsed.summary.trim())
+          || (type !== "liked" && userText.trim().length >= 25
+            && !/website chalana sikhao|kaise generate|teach me|how to (generate|use)/i.test(userText)))
           ? saarLine(HAAN_BAAKI_MARKER, userText, type, {
               chapter: typeof parsed.chapter === "string" && parsed.chapter ? scrubNames(parsed.chapter, userText) : "",
               level: safeLevel, page: ctx.page,
