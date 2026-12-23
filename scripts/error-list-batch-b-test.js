@@ -135,10 +135,25 @@ gen('c9-rd20', 20, 10, 'hi', 'test', { classNo: 9 });
   let msgs = [u(personal), u('Real Numbers chapter me har baar atak raha hai download')];
   let r = CF.fallbackChat(msgs, ctx);
   assert.strictEqual(r.summaryReady, false, 'P12 pehle samjhao');
-  for (const weak of ['theek hai', 'ok', 'samajh gaya', 'thik hai']) {
+  // 23 Dec niyam badla: theek hai/ok/ji haan/bilkul/kar do/
+  // Devanagari sab haan hain; sirf samajh gaya haan nahi,
+  // nahi wala jawab haan kabhi nahi. Haan se pehle saar
+  // "haan baaki" likh kar save hota hai.
+  assert(r.pendingSummary && r.pendingSummary.startsWith('[Haan baaki]'),
+    'P12 haan se pehle saar haan-baaki save');
+  for (const weak of ['samajh gaya']) {
     const rr = CF.fallbackChat([...msgs, a(r.reply), u(weak)], ctx);
     assert.strictEqual(rr.summaryReady, false, `P12 "${weak}" haan nahi`);
-    assert(rr.reply.includes('pakki haan'), `P12 "${weak}" par pakki haan maangi`);
+    assert(rr.pendingSummary && rr.pendingSummary.startsWith('[Haan baaki]'),
+      'P12 samajh gaya par bhi saar save');
+  }
+  for (const haan of ['theek hai', 'ok', 'ji haan', 'bilkul', 'kar do', 'हाँ, भेज दो', 'ठीक है']) {
+    const rr = CF.fallbackChat([...msgs, a(r.reply), u(haan)], ctx);
+    assert.strictEqual(rr.summaryReady, true, `P12 "${haan}" haan hai`);
+  }
+  for (const naa of ['nahi', 'haan nahi', 'mat bhejo', 'नहीं']) {
+    const rr = CF.fallbackChat([...msgs, a(r.reply), u(naa)], ctx);
+    assert.strictEqual(rr.summaryReady, false, `P12 "${naa}" haan nahi`);
   }
   r = CF.fallbackChat([...msgs, a(r.reply), u('haan, change kar do')], ctx);
   assert.strictEqual(r.summaryReady, true, 'P12 pakki haan par summary jaye');
@@ -150,7 +165,7 @@ gen('c9-rd20', 20, 10, 'hi', 'test', { classNo: 9 });
   const route = read('app/api/chat/route.ts');
   assert(route.includes('pakkiHaan(lastUser)'), 'P12 AI raste par bhi pakki haan');
   assert(route.includes('problemSaar('), 'P12 AI saar bhi category wala');
-  console.log('P12 "theek hai/ok/samajh gaya" haan nahi, pakki haan par hi saar; personal baat/phone/email saar me 0');
+  console.log('P12 haan chaudi (theek hai/ok/Devanagari), nahi wala haan nahi, haan-baaki saar save; personal baat saar me 0');
 }
 
 // ---- Point 13: English mode Roman Hindi band, Test ko DPP nahi ----

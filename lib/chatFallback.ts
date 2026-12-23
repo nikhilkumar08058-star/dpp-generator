@@ -24,6 +24,10 @@ export interface ChatReply {
   reply: string;
   summaryReady: boolean;
   summary: string;
+  /** Haan se pehle save hone wala saar ("[Haan baaki] ...") — boli hui
+   *  problem gayab na ho isliye team ke paas pehle hi save ho jata hai.
+   *  Fix tabhi hoga jab user haan bole; ye sirf baat bachana hai. */
+  pendingSummary?: string;
   type: FeedbackType;
   chapter: string;
   level: string;
@@ -167,16 +171,52 @@ const wantsSend = (t: string) =>
 // jayegi. Uske baad Ren Manish se approval lega — bina Manish approval
 // fix nahi hoga. Bina samjhaye seedha fix ke liye kabhi nahi bhejna.
 export const EXPLAIN_MARKER = "fix karne ke liye bhej raha hoon";
-// Pakki haan hi chalegi (Batch B point 12): "theek hai", "ok",
-// "samajh gaya" haan NAHI hai — woh sirf sun lene ki baat hai.
-// Problem tabhi aage jayegi jab user saaf bole haan / bhej do /
-// change kar do / yes.
-export const pakkiHaan = (t: string) =>
-  /^\s*(haan|ha|yes|bhej do|bhej dijiye|send it|send karo|change kar do|change kardo|fix kar do)\b/i.test(t)
-  && !/nahi|nahin|not|no\b/i.test(t);
+// Haan pehchan (23 Dec 2026, Manish ka niyam badla): aam shabd bhi
+// haan hain — theek hai, ok, ji haan, bilkul, kar do, Devanagari
+// "हाँ, भेज दो" sab chalega. Pehle niyam itna sakht tha ki user
+// problem bol kar "theek hai" bolta tha aur baat gayab ho jati thi.
+// Nahi/not wala jawab haan kabhi nahi. Samjhaye bina phir bhi
+// problem aage nahi jayegi (explain-first niyam waisa hi hai).
+const HAAN_PHRASES = [
+  "haan", "ha", "yes", "theek hai", "thik hai", "ok", "okay",
+  "ji haan", "bilkul", "kar do", "kardo", "bhej do", "bhej dijiye",
+  "bhejdo", "send it", "send karo", "change kar do", "change kardo",
+  "fix kar do", "fix kardo", "done",
+  "हाँ", "हां", "ठीक है", "जी हाँ", "बिल्कुल", "कर दो",
+  "भेज दो", "भेज दीजिए", "भेजो",
+];
+export const pakkiHaan = (t: string) => {
+  const raw = String(t ?? "").trim().toLowerCase()
+    .replace(/no problem/g, " ").replace(/कोई बात नहीं/g, " ");
+  if (!raw) return false;
+  // Nahi wala jawab haan kabhi nahi — "haan nahi", "mat bhejo" rukega.
+  if (/\b(nahi|nahin|mat|not|no|don't|dont|ruk|roko)\b/.test(raw)
+    || /नहीं|मत|रुको/.test(raw)) return false;
+  const clean = raw.replace(/[,.!?।…]+/g, " ").replace(/\s+/g, " ").trim();
+  // Shuruaat me haan wala shabd (aage "boss/bhai" jaisa kuch bhi ho).
+  const start = clean.replace(/^(boss|bhai|sir|please|plz)\s+/, "");
+  if (HAAN_PHRASES.some((p) => start === p || start.startsWith(p + " "))) return true;
+  // Chhota jawab ho to beech me haan wala shabd bhi chalega
+  // ("ok bhej do", "ji bilkul kar do").
+  if (clean.length <= 40
+    && HAAN_PHRASES.some((p) => p.length > 2 && clean.includes(p))) return true;
+  return false;
+};
 const userSamajhGaya = pakkiHaan;
+// Sirf sun lene wale shabd — ye akele haan nahi, pakki haan maango.
+// (theek hai/ok ab haan hain, isliye yahan nahi hain.)
 const kamzorAck = (t: string) =>
-  /^\s*(theek hai|thik hai|ok|okay|samajh gaya|samajh gayi|samajh aa gaya|achha|hmm+)\b/i.test(t);
+  /^\s*(samajh gaya|samajh gayi|samajh aa gaya|achha|hmm+|समझ गया|समझ गई|अच्छा)\b/i.test(t.trim())
+  && !pakkiHaan(t);
+// Samjhaya gaya tha ya nahi — AI marker line thoda badal kar bol de
+// tab bhi pehchano, warna haan ke baad bhi saar ruk jata tha.
+export const samjhayaGaya = (messages: ChatMsg[]) => messages.some(
+  (m) => m.role === "assistant" && (
+    m.text.includes(EXPLAIN_MARKER)
+    || m.text.includes("sending this for fixing")
+    || /bhej dun\?/i.test(m.text)
+    || /changes karne honge/i.test(m.text)
+    || /shall i send it/i.test(m.text)));
 const userNahiSamjha = (t: string) =>
   /nahi samjha|nahin samjha|samajh nahi|samajh nahin|phir se samjha|dobara samjha|not understand|don't understand/i.test(t);
 
@@ -253,6 +293,22 @@ export function problemSaar(text: string, type: FeedbackType): string {
       : "Website me dikkat hai (detail Talk Me me batayi gayi)";
 }
 
+/** Saar ki ek line — haan wala aur haan-baaki wala dono isi se bante
+ *  hain, taaki dono me sirf dikkat ki kism jaye, personal baat nahi. */
+export function saarLine(
+  marker: string, problemText: string, type: FeedbackType,
+  opts: { chapter?: string; level?: string; page?: string; photoCount?: number } = {},
+): string {
+  const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
+  return `${marker} [${typeLabel}] ${problemSaar(problemText, type)}`
+    + (opts.photoCount ? ` | ${opts.photoCount} photo/screenshot bheji thi` : "")
+    + (opts.chapter ? ` | Chapter: ${opts.chapter}` : "")
+    + (opts.level ? ` | Level: ${opts.level}` : "")
+    + (opts.page ? ` | Page: ${opts.page}` : "");
+}
+export const HAAN_BAAKI_MARKER = "[Haan baaki]";
+export const HAAN_MARKER = "[User ne haan bola, owner approval baaki]";
+
 /** One open-chat turn. `messages` includes the latest user message last. */
 export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   const userMsgs = messages.filter((m) => m.role === "user");
@@ -285,6 +341,13 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
   const lastHasPhoto = photoCount > 0;
   const enoughDetail = substantive.length >= 2 || wantsSend(last)
     || (substantive.length === 1 && last.trim().length >= 140);
+  // Haan se pehle wala saar: problem boli gayi hai to "haan baaki"
+  // likh kar save ho jaye, user beech me band kar de tab bhi baat
+  // gayab na ho (23 Dec, user ki boli problem yahi gayab hui thi).
+  const totalPhotos = userMsgs.reduce((n, m) => n + (m.images?.length || m.imageCount || (m.image || m.hasImage ? 1 : 0)), 0);
+  const pendingFor = (text: string) => saarLine(HAAN_BAAKI_MARKER, text, type, {
+    chapter: chapterSaid, level, page: ctx.page, photoCount: totalPhotos,
+  });
 
   if (!enoughDetail) {
     // Photo aayi hai par AI key nahi — photo dekh nahi sakta, jhooth nahi
@@ -294,7 +357,7 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
       const ask = hi
         ? `${photoCount} photo mil gayi boss, dhanyavaad. Ek imaandaar baat — abhi mera AI dimag (Gemini key) laga nahi hai, isliye photo khud dekh nahi sakta. Tum bas bata do screenshot me kya dikh raha hai aur exactly kahan atke — chapter/level bhi bata dena. Photo record me save ho jayegi aur problem ka saar team tak bhej dunga.`
         : `${photoCount} photo(s) received, thank you. Honestly, my AI brain (Gemini key) is not connected yet, so I cannot see the photo myself. Just tell me what the screenshot shows and exactly where you got stuck — chapter/level too. The photo will be saved in the record and I will send the problem summary to our team.`;
-      return { ...base, reply: [ask, tip].filter(Boolean).join("\n\n") };
+      return { ...base, pendingSummary: pendingFor(allUserText), reply: [ask, tip].filter(Boolean).join("\n\n") };
     }
     const tip = tipFor(last, hi);
     const followUp = type === "liked"
@@ -302,39 +365,35 @@ export function fallbackChat(messages: ChatMsg[], ctx: ChatContext): ChatReply {
             : "Glad to hear it! Tell me one more thing — what helped you most, and one thing that could still be better?")
       : (hi ? `Samajh raha hoon boss, aaram se batao, koi jaldi nahi. Matlab dikkat ye hai na — ${scrubNames(last.trim().slice(0,120))}? Thoda aur khul ke batao taaki main sahi pakad sakun — ye kis chapter/level par hua${chapterSaid ? ` (${chapterSaid}${level ? `, ${level}` : ""} wala hi hai na)` : chapter ? ` (screen par abhi ${chapter} chuna dikh raha hai — wahi chapter hai kya, aur level kaun sa tha)` : ""}, aur exactly kya hua ya kya hona chahiye tha? Main sun raha hoon.`
             : `I am getting it. Tell me a little more so I catch it exactly — which chapter/level was it${chapterSaid ? ` (${chapterSaid}${level ? `, ${level}` : ""} — is that the one)` : chapter ? ` (the screen shows ${chapter} selected — is that the chapter, and which level was it)` : ""}, and what exactly happened or what should have happened?`);
-    return { ...base, reply: [tip, followUp].filter(Boolean).join("\n\n") };
+    return { ...base, pendingSummary: pendingFor(allUserText), reply: [tip, followUp].filter(Boolean).join("\n\n") };
   }
 
   // Niyam: pehle user ko samjhao, phir bolo fix karne ke liye bhej raha
   // hoon. User haan bole (samajh jaye) tabhi summary team ke paas jayegi.
-  const explainedBefore = messages.some(
-    (m) => m.role === "assistant"
-      && (m.text.includes(EXPLAIN_MARKER) || m.text.includes("sending this for fixing")));
+  const explainedBefore = samjhayaGaya(messages);
   const problemText = substantive
     .filter((m) => !userSamajhGaya(m.text) && !userNahiSamjha(m.text))
     .map((m) => m.text.trim()).join(" ").replace(/\s+/g, " ").slice(0, 400);
   if (explainedBefore && kamzorAck(last) && !userSamajhGaya(last)) {
-    // "theek hai" haan nahi hai — pakki haan maango, summary roko.
-    return { ...base, reply: hi
-      ? "Theek hai boss, sun liya. Par main problem tabhi bhejunga jab aap pakki haan bolo — bol do \"haan, change kar do\", tabhi main bhejunga. Agar kuch aur badalna hai to woh bata do, main phir se samjha dunga."
-      : "Okay boss, I heard you. But I will send the problem only when you give a clear yes — say \"yes, make the change\", only then will I send it. If something else should change, tell me and I will explain again." };
+    // Sirf "samajh gaya" haan nahi hai — haan maango, par saar
+    // "haan baaki" likh kar save rahega, baat gayab nahi hogi.
+    return { ...base, pendingSummary: pendingFor(problemText), reply: hi
+      ? "Samajh gaya boss, sun liya. Problem ka saar maine \"haan baaki\" likh kar save kar liya hai, taaki baat gayab na ho. Fix ke liye bas haan bol do — \"theek hai\" ya \"haan, change kar do\" — tabhi main aage bhejunga. Agar kuch aur badalna hai to woh bata do, main phir se samjha dunga."
+      : "Understood boss. I have saved a short summary marked \"yes pending\" so your problem is not lost. For the fix, just say yes — \"ok\" or \"yes, make the change\" — only then will I send it ahead. If something else should change, tell me and I will explain again." };
   }
   if (!explainedBefore || userNahiSamjha(last) || !userSamajhGaya(last)) {
     const tip = tipFor(allUserText, hi);
     const explain = hi
-      ? `Boss, aapki poori baat sun li, dhanyavaad. Pehle main aapko sab cheez aaram se, achhe se samjha deta hoon, phir aap faisla karna. Aapki problem ye hai: ${scrubNames(problemText)}${chapterSaid || level ? ` (${[chapterSaid ? `chapter: ${chapterSaid}` : "", level ? `level: ${level}` : ""].filter(Boolean).join(", ")})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Agar samajh aa gaya hai to bol do "haan, change kar do", tabhi main bhejunga. Kuch galat samjha hoon to woh bhi bata do.`
-      : `Boss, first let me explain everything clearly. Your problem is: ${scrubNames(problemText)}${chapterSaid || level ? ` (${[chapterSaid ? `chapter: ${chapterSaid}` : "", level ? `level: ${level}` : ""].filter(Boolean).join(", ")})` : ""}. To fix this, this change will have to be made on the website: the thing going wrong will be corrected so you get what you want. I cannot change the website myself; the team will make this change, and the fix will happen only after the team's approval. So these changes will have to be made — I am sending this for fixing, shall I send it? Only a short summary will go, not our full chat. If you have understood, say "yes, make the change", only then will I send it. If I understood anything wrong, tell me.`;
-    return { ...base, reply: [tip, explain].filter(Boolean).join("\n\n") };
+      ? `Boss, aapki poori baat sun li, dhanyavaad. Pehle main aapko sab cheez aaram se, achhe se samjha deta hoon, phir aap faisla karna. Aapki problem ye hai: ${scrubNames(problemText)}${chapterSaid || level ? ` (${[chapterSaid ? `chapter: ${chapterSaid}` : "", level ? `level: ${level}` : ""].filter(Boolean).join(", ")})` : ""}. Isko theek karne ke liye website me ye change karna hoga: jo cheez galat ho rahi hai woh sahi ki jayegi, taaki aapko wahi mile jo aap chahte ho. Main khud website nahi badal sakta, ye change team karegi aur team ki haan ke baad hi fix hoga. To ye-ye changes karne honge — main isko ${EXPLAIN_MARKER}, bhej dun? Sirf problem ka chhota saar jayega, hamari puri baat-cheet nahi. Saar maine "haan baaki" likh kar save kar liya hai taaki aapki baat gayab na ho; fix aapki haan ke baad hi hoga. Samajh aa gaya hai to bas bol do "theek hai" ya "haan, change kar do". Kuch galat samjha hoon to woh bhi bata do.`
+      : `Boss, first let me explain everything clearly. Your problem is: ${scrubNames(problemText)}${chapterSaid || level ? ` (${[chapterSaid ? `chapter: ${chapterSaid}` : "", level ? `level: ${level}` : ""].filter(Boolean).join(", ")})` : ""}. To fix this, this change will have to be made on the website: the thing going wrong will be corrected so you get what you want. I cannot change the website myself; the team will make this change, and the fix will happen only after the team's approval. So these changes will have to be made — I am sending this for fixing, shall I send it? Only a short summary will go, not our full chat. I have saved the summary marked "yes pending" so your problem is not lost; the fix will happen only after your yes. If you have understood, just say "ok" or "yes, make the change". If I understood anything wrong, tell me.`;
+    return { ...base, pendingSummary: pendingFor(problemText), reply: [tip, explain].filter(Boolean).join("\n\n") };
   }
 
   // User samajh gaya aur haan bol diya — ab ONLY short summary team ke liye.
-  const clean = problemSaar(problemText, type);
-  const typeLabel = { liked: "Achha laga", problem: "Problem", change: "Change chahiye" }[type];
-  const summary = `[User ne haan bola, owner approval baaki] [${typeLabel}] ${clean}`
-    + (photoBheji ? ` | ${userMsgs.reduce((n,m)=>n+(m.images?.length||m.imageCount||(m.image||m.hasImage?1:0)),0)} photo/screenshot bheji thi` : "")
-    + (chapterSaid ? ` | Chapter: ${chapterSaid}` : "")
-    + (level ? ` | Level: ${level}` : "")
-    + (ctx.page ? ` | Page: ${ctx.page}` : "");
+  const summary = saarLine(HAAN_MARKER, problemText, type, {
+    chapter: chapterSaid, level, page: ctx.page,
+    photoCount: photoBheji ? totalPhotos : 0,
+  });
   return {
     ...base, summaryReady: true, summary,
     reply: hi

@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  feedbackCopyText, queueFeedbackLocally, submitFeedback, uploadFeedbackImage,
-  type FeedbackInput,
+  feedbackCopyText, flushFeedbackQueue, queueFeedbackLocally, submitFeedback,
+  uploadFeedbackImage, type FeedbackInput,
 } from "@/lib/feedback";
 import { fallbackChat, type ChatMsg, type ChatReply } from "@/lib/chatFallback";
 import type { Lang } from "@/lib/i18n";
@@ -152,10 +152,21 @@ export function FeedbackAssistant(props: {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+  // Atka hua saar dobara bhejo (23 Dec fix): app khulte hi, har
+  // 5 minute me, aur net wapas aate hi. Pehle fail hua saar user
+  // ke phone me hamesha ke liye atak jata tha.
+  useEffect(() => {
+    const tryFlush = () => { void flushFeedbackQueue(); };
+    tryFlush();
+    const timer = setInterval(tryFlush, 5 * 60 * 1000);
+    window.addEventListener("online", tryFlush);
+    return () => { clearInterval(timer); window.removeEventListener("online", tryFlush); };
+  }, []);
   const [msgs, setMsgs] = useState<Bubble[]>([]);
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState(false);
   const [savedSummaries, setSavedSummaries] = useState<string[]>([]);
+  const savedRef = useRef<string[]>([]);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -191,8 +202,8 @@ export function FeedbackAssistant(props: {
   const greet = (): Bubble => ({
     role: "assistant", time: nowTime(),
     text: L(
-      "Hello boss, I am Talk Me — I will understand your problem. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Want me to teach you how to use this website / generate a DPP? Just ask, or tap the chip below. You can also attach up to 5 photos/screenshots at once with the 📎 button. Only a short summary of the problem will reach our team — our full chat stays here.",
-      "Namaste boss, main Talk Me hoon — tumhari problem samjhega. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Website chalana / DPP generate karna sikhna hai to bas bolo, ya neeche wala chip dabao. 📎 button se ek saath 5 photo/screenshot tak bhej sakte ho. Sirf problem ka chhota saar team tak jayega — hamari puri baat-cheet yahi rahegi."),
+      "Hello boss, I am Talk Me — I will understand your problem. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Want me to teach you how to use this website / generate a DPP? Just ask, or tap the chip below. You can also attach up to 5 photos/screenshots at once with the 📎 button. Only a short summary of the problem reaches our team, saved as 'yes pending' so it is never lost — our full chat stays here, and the fix happens after your yes.",
+      "Namaste boss, main Talk Me hoon — tumhari problem samjhega. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Website chalana / DPP generate karna sikhna hai to bas bolo, ya neeche wala chip dabao. 📎 button se ek saath 5 photo/screenshot tak bhej sakte ho. Sirf problem ka chhota saar team tak jayega, 'haan baaki' likh kar save rahega taaki baat gayab na ho — hamari puri baat-cheet yahi rahegi, fix tumhari haan ke baad hoga."),
   });
 
   function start() {
@@ -245,7 +256,7 @@ export function FeedbackAssistant(props: {
     stopGenerating();
     setSessionId(String(Date.now()));
     setMsgs([greet()]); setDraft(""); setPendingImages([]);
-    setSavedSummaries([]); sentPhotosRef.current = []; setShowHistory(false);
+    setSavedSummaries([]); savedRef.current = []; sentPhotosRef.current = []; setShowHistory(false);
     setTimeout(() => inputRef.current?.focus(), 60);
   }
   function openSession(sess: ChatSession) {
@@ -254,7 +265,7 @@ export function FeedbackAssistant(props: {
     setSessionId(sess.id); setMsgs(sess.msgs); setShowHistory(false);
     setDraft(""); setPendingImages([]);
     // Dusri baat-cheet ki photo/saar is baat-cheet me na ghuse.
-    setSavedSummaries([]); sentPhotosRef.current = [];
+    setSavedSummaries([]); savedRef.current = []; sentPhotosRef.current = [];
   }
   function deleteSession(id: string) {
     setSessions((prev) => {
@@ -270,13 +281,21 @@ export function FeedbackAssistant(props: {
   }, [msgs, typing, open]);
 
   async function saveSummary(reply: ChatReply) {
-    if (!reply.summaryReady || !reply.summary) return;
-    if (savedSummaries.includes(reply.summary)) return;
-    setSavedSummaries((s) => [...s, reply.summary]);
+    // Haan wala saar (summaryReady) ya haan-baaki wala saar
+    // (pendingSummary) — boli hui problem gayab na ho isliye haan
+    // se pehle bhi saar "haan baaki" likh kar save hota hai.
+    const approved = Boolean(reply.summaryReady && reply.summary);
+    const text = approved ? reply.summary : (reply.pendingSummary ?? "");
+    if (!text) return;
+    if (savedRef.current.includes(text)) return;
+    savedRef.current = [...savedRef.current, text];
+    setSavedSummaries(savedRef.current);
     // Photo bheji thi to pehle Storage me save karo, path summary me jodo.
     // Upload fail ho jaye to bhi summary pakka jayega — text kabhi nahi khota.
-    let message = reply.summary;
-    const photos = sentPhotosRef.current;
+    // Photo sirf haan wale saar ke saath jayegi; haan-baaki me photo
+    // user ke paas hi rehti hai, haan par upload hogi.
+    let message = text;
+    const photos = approved ? sentPhotosRef.current : [];
     if (photos.length) {
       const results = await Promise.allSettled(photos.map((ph) => uploadFeedbackImage(ph.blob)));
       const paths = results.filter((r): r is PromiseFulfilledResult<string> => r.status === "fulfilled").map((r) => r.value);
@@ -291,18 +310,24 @@ export function FeedbackAssistant(props: {
     };
     try {
       await submitFeedback(input);
-      setMsgs((m) => [...m, {
-        role: "assistant", note: true, time: nowTime(),
-        text: L("✓ Summary sent to the team", "✓ Saar team tak bhej diya"),
-      }]);
+      if (approved) {
+        setMsgs((m) => [...m, {
+          role: "assistant", note: true, time: nowTime(),
+          text: L("✓ Summary sent to the team", "✓ Saar team tak bhej diya"),
+        }]);
+      }
     } catch {
+      // Fail hua saar queue me — app khulte hi / har 5 minute me
+      // dobara bhejne ki koshish hogi (flushFeedbackQueue).
       queueFeedbackLocally(input);
-      setMsgs((m) => [...m, {
-        role: "assistant", note: true, time: nowTime(),
-        text: L(
-          "Summary could not be saved just now, kept in this browser. Please copy and WhatsApp it:\n" + feedbackCopyText(input),
-          "Saar abhi save nahi ho paya, isi browser me rakh liya hai. Copy karke WhatsApp par bhej do:\n" + feedbackCopyText(input)),
-      }]);
+      if (approved) {
+        setMsgs((m) => [...m, {
+          role: "assistant", note: true, time: nowTime(),
+          text: L(
+            "Summary could not be saved just now, kept in this browser — it will be sent again automatically. You can also copy and WhatsApp it:\n" + feedbackCopyText(input),
+            "Saar abhi save nahi ho paya, isi browser me rakh liya hai — apne aap dobara bhej diya jayega. Chaaho to copy karke WhatsApp par bhi bhej do:\n" + feedbackCopyText(input)),
+        }]);
+      }
     }
   }
 

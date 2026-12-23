@@ -6,7 +6,7 @@
 require('sucrase/dist/register').registerTS();
 const path = require('path');
 const assert = require('assert');
-const { fallbackChat } = require(path.join(__dirname, '..', 'lib', 'chatFallback.ts'));
+const { fallbackChat, pakkiHaan } = require(path.join(__dirname, '..', 'lib', 'chatFallback.ts'));
 const fs = require('fs');
 
 const ctx = { page: 'home', chapter: '', level: '', lang: 'wa' };
@@ -65,5 +65,30 @@ assert(r.reply.includes('koi jaldi nahi'), 'greeting me comfort hai');
 r = fallbackChat([u('DPP download atak raha hai')], ctx);
 assert(r.reply.includes('sun raha hoon'), 'follow-up me sunne ki baat hai');
 assert.strictEqual(r.summaryReady, false, 'comfort me bhi bina samjhaye summary nahi');
+
+// 7. Haan pehchan chaudi (23 Dec): aam shabd + Devanagari haan,
+//    nahi wala jawab haan kabhi nahi
+for (const h of ['haan','theek hai','ok','ji haan','bilkul','kar do','ok bhej do','हाँ, भेज दो','ठीक है','बिल्कुल'])
+  assert.strictEqual(pakkiHaan(h), true, `"${h}" haan hai`);
+for (const n of ['nahi','haan nahi','mat bhejo','नहीं','samajh gaya',''])
+  assert.strictEqual(pakkiHaan(n), false, `"${n}" haan nahi`);
+
+// 8. Haan se pehle saar "haan baaki" save, haan par pakka saar
+msgs = [u('DPP download nahi ho raha, PDF atak jata hai'),
+        u('Real Numbers me har baar atak raha hai')];
+r = fallbackChat(msgs, ctx);
+assert.strictEqual(r.summaryReady, false, 'samjhane par summaryReady false');
+assert(r.pendingSummary && r.pendingSummary.startsWith('[Haan baaki]'), 'haan-baaki saar save');
+r = fallbackChat([...msgs, a(r.reply), u('theek hai')], ctx);
+assert.strictEqual(r.summaryReady, true, 'theek hai = haan, saar aage');
+r = fallbackChat([...msgs, a('changes karne honge — bhej dun?'), u('हाँ, भेज दो')], ctx);
+assert.strictEqual(r.summaryReady, true, 'Devanagari haan + badla marker bhi chalega');
+
+// 9. Queue dobara bhejne wala rasta code me hai
+const fb = fs.readFileSync(path.join(__dirname, '..', 'lib', 'feedback.ts'), 'utf8');
+assert(fb.includes('flushFeedbackQueue'), 'queue flush hai');
+const asst = fs.readFileSync(path.join(__dirname, '..', 'components', 'FeedbackAssistant.tsx'), 'utf8');
+assert(asst.includes('flushFeedbackQueue()'), 'app khulte hi queue flush');
+assert(asst.includes('pendingSummary'), 'haan-baaki saar save hota hai');
 
 console.log('talk-me-explain-test: sab pass');

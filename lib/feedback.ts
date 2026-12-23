@@ -81,15 +81,57 @@ export async function listFeedback(): Promise<FeedbackRow[]> {
   return (data ?? []) as FeedbackRow[];
 }
 
+interface QueuedFeedback extends FeedbackInput { queuedAt?: string; attempts?: number }
+
 /** Fallback when Supabase save fails: keep it in this browser, never lose it. */
 export function queueFeedbackLocally(rawInput: FeedbackInput): void {
   const input = scrubInput(rawInput);
   try {
     const raw = localStorage.getItem(QUEUE_KEY);
-    const queue = raw ? JSON.parse(raw) : [];
-    queue.push({ ...input, queuedAt: new Date().toISOString() });
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+    const queue: QueuedFeedback[] = raw ? JSON.parse(raw) : [];
+    // Wahi saar dobara queue me na ghuse.
+    if (queue.some((q) => q.message === input.message && q.type === input.type)) return;
+    queue.push({ ...input, queuedAt: new Date().toISOString(), attempts: 0 });
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue.slice(-50)));
   } catch { /* storage full/blocked — copy text is still shown to the user */ }
+}
+
+let flushing = false;
+/**
+ * Queue me atka saar dobara bhejo (23 Dec 2026 fix: pehle queue sirf
+ * likhi jati thi, padhi kabhi nahi — ek baar fail matlab saar hamesha
+ * ke liye user ke phone me pada). App khulte hi, har kuch minute me
+ * aur net wapas aate hi ye chalega. Jo pahunch gaya woh queue se
+ * hat jayega, jo phir fail hua woh agle koshish ke liye rahega.
+ * Return: kitne saar pahunch gaye.
+ */
+export async function flushFeedbackQueue(): Promise<number> {
+  if (flushing || typeof localStorage === "undefined") return 0;
+  flushing = true;
+  let sent = 0;
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    const queue: QueuedFeedback[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(queue) || !queue.length) return 0;
+    const bache: QueuedFeedback[] = [];
+    for (const item of queue.slice(-50)) {
+      try {
+        await submitFeedback(item);
+        sent++;
+      } catch {
+        bache.push({ ...item, attempts: (item.attempts ?? 0) + 1 });
+      }
+    }
+    try {
+      if (bache.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(bache));
+      else localStorage.removeItem(QUEUE_KEY);
+    } catch { /* ignore */ }
+    return sent;
+  } catch {
+    return sent;
+  } finally {
+    flushing = false;
+  }
 }
 
 /** WhatsApp-style plain text the user can copy and send on WhatsApp. */
