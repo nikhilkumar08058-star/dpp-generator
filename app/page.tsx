@@ -3361,7 +3361,7 @@ export default function Home() {
             <p className="text-sm text-blue-100">{tr(lang, "subtitle")}</p>
           </div>
           <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
-            <span className="badge bg-white/20 text-white">{tr(lang, "teacher")} · Aniket Sir</span>
+            <span className="badge bg-white/20 text-white">{`${tr(lang, "teacher")} · Aniket Sir`}</span>
             {/* Interface bhasha: ek saaf chunav (Batch 4). Ye screen
                 ki bhasha hai; sawal ki bhasha Get me alag hai. */}
             <span className="flex items-center gap-1" role="group"
@@ -4255,7 +4255,7 @@ export default function Home() {
       {/* Phone sticky download bar: visible as soon as a DPP is ready */}
       {justGeneratedDpp && !readyBarDismissed && !flow && tab !== "download" && isTeacher && (
         <div className="fixed bottom-[72px] left-2 right-[84px] z-[70] flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:bottom-4 lg:left-auto lg:right-[104px] lg:w-[480px]" role="status">
-          <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {cleanPaperTitle(justGeneratedDpp.title)}</span>
+          <span className="min-w-0 flex-1 break-words px-1 font-black leading-tight text-green-800">✓ {cleanPaperTitle(justGeneratedDpp.title)}</span>
           <button className="btn-gold shrink-0 px-5 py-4 text-lg" disabled={Boolean(pdfBusy)}
             onClick={() => downloadPdf(false, justGeneratedDpp)}>
             {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download PDF","PDF download karo")}`}</button>

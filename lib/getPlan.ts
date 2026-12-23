@@ -54,6 +54,35 @@ const ALIASES: Record<string, string> = {
   "area related to circle": "Areas Related to Circles",
   "basic geometry": "Basic Geometrical Concepts",
   geometry: "Basic Geometrical Concepts",
+  // NCERT wala naam "Basic Geometrical Ideas" hai, kitab (RD) wala
+  // "Basic Geometrical Concepts" — teacher NCERT naam likhe to
+  // chapter mile, atke nahi (23 Dec raat jaanch). Keys norm roop
+  // me hain (aakhir ka s norm hata deta hai).
+  "basic geometrical idea": "Basic Geometrical Concepts",
+  "geometrical idea": "Basic Geometrical Concepts",
+  "geometrical concept": "Basic Geometrical Concepts",
+  "basic geometric idea": "Basic Geometrical Concepts",
+  "basic geometric concept": "Basic Geometrical Concepts",
+  "geometrical tool": "Basic Geometrical Tools",
+  "basic geometrical tool": "Basic Geometrical Tools",
+  "practical geometry": "Basic Geometrical Tools",
+  // NCERT ke aam chapter naam -> RD Sharma wala naam (usi class
+  // ke andar hi milan hoga, galat class/chapter kabhi nahi).
+  "triangle and its propertie": "Properties of Triangles",
+  "the triangle and its propertie": "Properties of Triangles",
+  "congruence of triangle": "Congruence",
+  "simple equation": "Linear Equations in One Variable",
+  "exponent and power": "Exponents",
+  "perimeter and area": "Mensuration – I",
+  "understanding quadrilateral": "Understanding Shapes – II (Quadrilaterals)",
+  "introduction to euclid geometry": "Introduction to Euclid's Geometry",
+  "euclid geometry": "Introduction to Euclid's Geometry",
+  "heron s formula": "Heron's Formula",
+  "introduction to trigonometry": "Trigonometric Ratios",
+  "application of trigonometry": "Heights and Distances",
+  "some application of trigonometry": "Heights and Distances",
+  "pair of linear equation in two variable": "Pair of Linear Equations in Two Variables",
+  "linear equation in two variable": "Pair of Linear Equations in Two Variables",
   "profit and loss": "Profit and Loss",
   "profit loss": "Profit and Loss",
   // NCERT Class 7 ka "Comparing Quantities" RD Sharma me alag-alag

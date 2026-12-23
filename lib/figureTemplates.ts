@@ -105,6 +105,49 @@ export function templateLeaksChapter(
   ];
   for (const [hit, allowed] of rules)
     if (hit && !allowed.test(name)) return true;
+  // Chapter-dayra bandish (23 Dec raat jaanch): skill bucket
+  // chapter se bada tha — "shape" bucket ke perimeter/area sawal
+  // Basic Geometrical Concepts (point/line/ray wala chapter) me
+  // ghus gaye, aadha paper dayre se bahar ban gaya. Ab chapter ke
+  // naam se dayra pakka: jo vishay is chapter ka hai hi nahi, uska
+  // template pool me aayega hi nahi — base/think/mix/test-deep
+  // sab raste par (generator eligible() yahi jaanch lagata hai).
+  const ch = chapterName ?? "";
+  const dayraBan: [RegExp, RegExp][] = [
+    // Point/Line/Ray/Polygon pehchan wala chapter: naap-jokh
+    // (perimeter/area), pattern, symmetry, kon-yog wale sawal nahi.
+    [/basic geometrical concepts|basic geometry/i,
+      /perimeter|area of|fencing|garden|pattern|symmetry|exterior angle|interior angle|grid of|circumference|radius|diameter|third angle|base angle|vertex angle|isosceles|parallelogram|all around|hexagon.*side|परिमाप|क्षेत्रफल|बाड़|पैटर्न|सममिति|बाहरी कोण|अंतःकोण|परिधि|त्रिज्या|व्यास|जाली|आधार कोण|शीर्ष कोण|समद्विबाहु|समांतर चतुर्भुज/i],
+    // Auzaar (scale/compass/protractor/set-square) wala chapter:
+    // wahi aam shape wale sawal yahan bhi ghus rahe the.
+    [/basic geometrical tools/i,
+      /perimeter|area of|fencing|garden|pattern|symmetry|exterior angle|interior angle|grid of|circumference|third angle|diagonal|shape with|closed figure|triangles formed|vertices|circle diameter|transversal|co-interior|corresponding angle|hexagon|polygon.*angle|angles of a|परिमाप|क्षेत्रफल|बाड़|पैटर्न|सममिति|बाहरी कोण|अंतःकोण|परिधि|विकर्ण|जाली|शीर्ष|तिर्यक/i],
+    // Congruence: complement/area/median wale triangle sawal nahi,
+    // sirf barabari (SSS/SAS/ASA/RHS, CPCT) wale.
+    [/^congruence$/i,
+      /complement of|area of|median|centroid|exterior angle|perimeter|ploughing|per square metre|पूरक कोण|क्षेत्रफल|माध्यिका|परिमाप|जुताई|वर्ग मीटर/i],
+    // Quadrilaterals: complement/transversal/area wale angle
+    // sawal nahi, sirf chaturbhuj ki khaasiyat wale.
+    [/quadrilateral/i,
+      /complement of|transversal|co-interior|corresponding angle|area of|पूरक कोण|तिर्यक|संगत कोण|क्षेत्रफल/i],
+    // Circles chapter me sector/semicircle/circumference/area
+    // nahi — woh Areas Related to Circles ka dayra hai.
+    [/^circles$/i,
+      /sector|circumference|area of|arc length|wheel|rounds|त्रिज्यखंड|परिधि|क्षेत्रफल|चाप की लंबाई|पहिया|चक्कर/i],
+  ];
+  for (const [chapterRe, banRe] of dayraBan) {
+    // Class 6 Circles me circumference/sector sub-topic sach me
+    // hai — wahan ye bandish nahi lagegi.
+    if (chapterRe.source === "^circles$"
+      && /circumference|sector|segment/i.test(subName)) continue;
+    if (chapterRe.test(ch) && banRe.test(text)) return true;
+  }
+  // Class 9 Circles ke sub-topic (chord/cyclic) me tangent nahi —
+  // tangent Class 10 ka dayra hai. Sub-topic naam se pehchan,
+  // kyunki dono class ke chapter ka naam ek hi "Circles" hai.
+  if (/^circles$/i.test(ch)
+    && /chord|cyclic|angle subtended|equal chords/i.test(subName)
+    && /tangent|स्पर्श रेखा/i.test(text)) return true;
   // Aakriti bandish: chapter naam me jo thos hai, sawal/figure
   // usi ka ho — shanku chapter me belan/ghanabh nahi ghusega.
   const allowed = allowedSolids(chapterName, subName);

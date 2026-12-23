@@ -67,7 +67,7 @@ Tumhara kaam:
 8. User ek ya kai photo/screenshot bheje (ek saath 5 tak) to SAB ko dhyaan se dekho, har photo me kya hai woh jod kar problem pakdo: screenshot me kya dikh raha hai (kaun sa page, chapter, level, error ya atka hua hissa) woh samajh kar problem pakdo, user ko batao tumhe photo me kya dikha, aur summary me likho ki photo/screenshot bheji thi aur usme kya tha. Photo sirf problem samajhne ke liye hai.
 
 Jawab hamesha is JSON me do, iske bahar kuch nahi:
-{"reply":"user ko dikhne wala jawab","summaryReady":true/false,"summary":"sirf problem ka saar, summaryReady false ho to khaali","type":"problem|change|liked","chapter":"chapter ka naam ya khaali","level":"basic|medium|advance|mixed ya khaali"}`;
+{"reply":"user ko dikhne wala jawab","summaryReady":true/false,"summary":"problem boli gayi ho to uska chhota saar hamesha likho, summaryReady false ho tab bhi (haan-baaki save ke liye); aam baat-cheet/sikhane par khaali","type":"problem|change|liked","chapter":"chapter ka naam ya khaali","level":"basic|medium|advance|mixed ya khaali"}`;
 
 const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_B64 = 2_800_000; // ~2 MB image, client compress karke bhejta hai
@@ -168,7 +168,7 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
         .map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.data } }))),
     ],
   }));
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + 40_000;
   for (const model of models) {
     if (Date.now() > deadline - 5_000) break;
     try {
@@ -195,7 +195,7 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
             },
           }),
         },
-        Math.min(30_000, Math.max(5_000, deadline - Date.now())),
+        Math.min(18_000, Math.max(5_000, deadline - Date.now())),
       );
       if (!res.ok) {
         const errBody = (await res.text().catch(() => "")).slice(0, 500);
@@ -268,7 +268,8 @@ async function geminiChat(messages: ChatMsg[], ctx: ChatContext): Promise<ChatRe
         // pehle bolte hi baat save, beech me band ho to gayab nahi.
         pendingSummary: !approved && (
           (typeof parsed.summary === "string" && parsed.summary.trim())
-          || (type !== "liked" && userText.trim().length >= 25
+          || (type !== "liked" && userText.trim().length >= 8
+            && !/^(namaste|hello|hi|hey|hii+|boss|bhai)[\s!.]*$/i.test(userText.trim())
             && !/website chalana sikhao|kaise generate|teach me|how to (generate|use)/i.test(userText)))
           ? saarLine(HAAN_BAAKI_MARKER, userText, type, {
               chapter: typeof parsed.chapter === "string" && parsed.chapter ? scrubNames(parsed.chapter, userText) : "",

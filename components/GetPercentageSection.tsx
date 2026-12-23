@@ -851,7 +851,7 @@ export function GetPercentageSection(props: {
         <p className="text-lg font-black text-brand">
           {L("4. How many questions?", "4. Kitne sawal?")} <span className="text-2xl">{safeCount || "—"}</span></p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          {[5, 10, 15, 20, 25, 30, 32, 40, 50, 100].filter((n) => n <= maxCount).map((n) => (
+          {[5, 10, 15, 20, 25, 30, 32, 40, 50, 75, 100].filter((n) => n <= maxCount).map((n) => (
             <button key={n} type="button" onClick={() => { setError(""); setCountNote(""); props.onCountChange(n); }} aria-pressed={safeCount === n}
               className={safeCount === n ? "btn-primary min-h-[48px] px-4 text-lg font-black" : "btn-ghost min-h-[48px] px-4 text-lg font-black"}>{n}</button>
           ))}

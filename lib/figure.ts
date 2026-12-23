@@ -31,7 +31,11 @@ export type FigureKind =
   | "coordinate-distance" | "symmetry-shape" | "hand-fan"
   | "cone-hemisphere" | "geometry-figure"
   | "sphere-in-cylinder" | "hollow-hemisphere-bowl"
-  | "cylinder-hemisphere" | "cube-cylinder-cone";
+  | "cylinder-hemisphere" | "cube-cylinder-cone"
+  // Manish 23 Dec raat diye figure PDF: polygon, ring, capsule,
+  // double cone, shaded aur running track pehle se taiyaar.
+  | "polygon" | "ring" | "capsule" | "double-cone"
+  | "shaded-square-circle" | "running-track";
 
 export const FIGURE_KINDS: FigureKind[] = [
   "circle", "triangle", "right-triangle", "rectangle", "square",
@@ -51,6 +55,8 @@ export const FIGURE_KINDS: FigureKind[] = [
   "cone-hemisphere", "geometry-figure",
   "sphere-in-cylinder", "hollow-hemisphere-bowl",
   "cylinder-hemisphere", "cube-cylinder-cone",
+  "polygon", "ring", "capsule", "double-cone",
+  "shaded-square-circle", "running-track",
 ];
 
 /** Source photo/PDF me figure ka type jaisa rahe, DPP me waisa hi
@@ -169,6 +175,60 @@ const FIGURE_ALIASES: Record<string, FigureKind> = {
   // raat chitra 20.11): ghan > belan > shanku.
   "cube-cylinder-cone-nested": "cube-cylinder-cone",
   "घन-बेलन-शंकु": "cube-cylinder-cone", "nested-solids": "cube-cylinder-cone",
+  // Manish 23 Dec figure PDF wale naam (Class 1-10, Combined
+  // 9-10, Basic Geometry): AI jis naam se bole, wahi type bane.
+  "pentagon": "polygon", "hexagon": "polygon", "heptagon": "polygon",
+  "octagon": "polygon", "nonagon": "polygon", "decagon": "polygon",
+  "पंचभुज": "polygon", "षट्भुज": "polygon", "बहुभुज": "polygon",
+  "concentric": "ring", "concentric-circles": "ring", "annulus": "ring",
+  "वृत्ताकार-रास्ता": "ring", "circular-path": "ring",
+  "capsule-solid": "capsule", "gulab-jamun": "capsule",
+  "cylinder-two-hemisphere": "capsule", "cylinder-2-hemisphere": "capsule",
+  "cone-cone": "double-cone", "दो-शंकु": "double-cone",
+  "square-minus-circle": "shaded-square-circle",
+  "circle-minus-square": "shaded-square-circle",
+  "shaded": "shaded-square-circle", "छायांकित": "shaded-square-circle",
+  "rectangle-two-semicircle": "running-track",
+  "rectangle-2-semicircle": "running-track", "track": "running-track",
+  "secant": "circle-tangent", "छेदक": "circle-tangent",
+  "quadrant": "circle-sector", "चतुर्थांश": "circle-sector",
+  "arc": "circle-sector", "चाप": "circle-sector",
+  "median": "geometry-figure", "altitude": "geometry-figure",
+  "माध्यिका": "geometry-figure", "शीर्षलंब": "geometry-figure",
+  "congruent-triangles": "similar-triangles",
+  "सर्वांगसम": "similar-triangles",
+  "point": "geometry-figure", "line": "geometry-figure",
+  "ray": "geometry-figure", "किरण": "geometry-figure",
+  "intersecting-lines": "parallel-lines",
+  "perpendicular-lines": "parallel-lines",
+  "transversal": "parallel-lines", "तिर्यक": "parallel-lines",
+  "corresponding-angles": "parallel-lines",
+  "alternate-angles": "parallel-lines", "co-interior": "parallel-lines",
+  "linear-pair": "angle", "vertically-opposite": "angle",
+  "complementary": "angle", "supplementary": "angle",
+  "adjacent-angles": "angle", "angle-bisector": "angle",
+  "perpendicular-bisector": "geometry-figure",
+  "collinear": "geometry-figure", "midpoint": "geometry-figure",
+  "rotational-symmetry": "symmetry-shape",
+  "pictograph": "bar-graph", "चित्रालेख": "bar-graph",
+  "cylinder-cone": "tent", "cone-cylinder-hemisphere": "composite-solid",
+  "cone-cylinder-cone": "composite-solid",
+  "frustum-cylinder": "composite-solid", "funnel": "composite-solid",
+  "frustum-hemisphere": "composite-solid", "shuttlecock": "composite-solid",
+  "frustum-cone": "composite-solid", "cylinder-cylinder": "composite-solid",
+  "cube-hemisphere": "composite-solid",
+  "cuboid-half-cylinder": "composite-solid",
+  "cuboid-pyramid": "composite-solid", "cube-minus-hemisphere": "composite-solid",
+  "cylinder-minus-cone": "composite-solid",
+  "cylinder-minus-hemisphere": "composite-solid",
+  "cuboid-cones": "composite-solid", "pen-stand": "composite-solid",
+  "rectangle-semicircle": "composite-solid",
+  "square-triangle": "composite-solid",
+  "triangle-semicircle": "composite-solid",
+  "square-four-quadrant": "shaded-square-circle",
+  "triangle-three-sector": "shaded-square-circle",
+  "cross-road": "custom-outline", "rectangular-path": "custom-outline",
+  "आयताकार-रास्ता": "custom-outline",
   "समकोण-त्रिभुज": "right-triangle", "bar graph": "bar-graph",
   "number line": "number-line", "parallel lines": "parallel-lines",
 };
@@ -1287,6 +1347,32 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
         <line x1="96" y1="130" x2="146" y2="130" ${SD}/>
         ${txt(30,86,L[0] ?? "")}${txt(122,122,L[1] ?? "")}
         ${txt(110,148,L[2] ?? "")}`;
+      break;
+    }
+    case "polygon": {
+      const n = Math.min(10, Math.max(5, Math.round(V[0] ?? 6)));
+      const pts = Array.from({length:n},(_,i)=>{const a=-Math.PI/2+i*2*Math.PI/n;return `${(110+58*Math.cos(a)).toFixed(1)},${(72+54*Math.sin(a)).toFixed(1)}`;}).join(" ");
+      body = `<polygon points="${pts}" ${S}/>${txt(110,142,L[0] ?? "")}${txt(110,76,L[1] ?? "")}`;
+      break;
+    }
+    case "ring": {
+      body = `<circle cx="110" cy="72" r="54" ${S}/><circle cx="110" cy="72" r="34" ${S}/>${dot(110,72)}<line x1="110" y1="72" x2="164" y2="72" ${S}/>${txt(140,64,L[0] ?? "")}${txt(124,86,L[1] ?? "")}`;
+      break;
+    }
+    case "capsule": {
+      body = `<path d="M70 34 A40 20 0 0 1 150 34 L150 104 A40 20 0 0 1 70 104 Z" ${S}/><path d="M70 34 A40 20 0 0 0 150 34" ${SD}/><path d="M70 104 A40 20 0 0 0 150 104" ${SD}/>${txt(110,72,L[0] ?? "")}${txt(176,72,L[1] ?? "")}`;
+      break;
+    }
+    case "double-cone": {
+      body = `<polygon points="110,14 56,72 164,72" ${S}/><polygon points="110,130 56,72 164,72" ${S}/><ellipse cx="110" cy="72" rx="54" ry="12" ${SD}/>${txt(110,66,L[0] ?? "")}${txt(178,44,L[1] ?? "")}${txt(178,104,L[2] ?? "")}`;
+      break;
+    }
+    case "shaded-square-circle": {
+      body = `<rect x="56" y="18" width="108" height="108" fill="#111" fill-opacity="0.14" stroke="#111" stroke-width="1.6"/><circle cx="110" cy="72" r="54" fill="#fff" stroke="#111" stroke-width="1.6"/>${txt(110,142,L[0] ?? "")}${txt(110,76,L[1] ?? "")}`;
+      break;
+    }
+    case "running-track": {
+      body = `<path d="M66 30 L154 30 A42 42 0 0 1 154 114 L66 114 A42 42 0 0 1 66 30 Z" ${S}/><line x1="66" y1="30" x2="66" y2="114" ${SD}/><line x1="154" y1="30" x2="154" y2="114" ${SD}/>${txt(110,76,L[0] ?? "")}${txt(110,140,L[1] ?? "")}`;
       break;
     }
     case "grid": {

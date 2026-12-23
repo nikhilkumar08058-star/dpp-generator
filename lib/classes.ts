@@ -1,7 +1,21 @@
 import type { Chapter, Difficulty } from "./types";
 import { skillMixTemplates, allowedSolids, type MixTemplate } from "./mixTemplates";
 import { deepSkillTemplates, patternSkillTemplates } from "./deepTemplates";
-import { basicGeometryFigureDrafts } from "./basicGeometryFigure";
+import { basicGeometryFigureDrafts, basicGeometryTemplates,
+  geometricalToolTemplates, geometricalToolExtraTemplates,
+  congruenceTemplates, quadrilateralTemplates,
+  circleChordTemplates, circleChordExtraTemplates,
+  basicGeometryExtraTemplates, geometricalToolMoreTemplates,
+  congruenceMoreTemplates, quadrilateralMoreTemplates,
+  circleChordMoreTemplates, geometricalToolTableTemplates,
+  congruenceTableTemplates, quadrilateralTableTemplates,
+  circleChordTableTemplates, geometricalToolNumericTemplates,
+  circleChordNumericTemplates, basicGeometryNumericTemplates, geometricalToolBatch2Templates,
+  circleChordBatch2Templates, congruenceBatch2Templates,
+  quadrilateralBatch2Templates, circleChordBatch3Templates,
+  geometricalToolBatch3Templates, geometricalToolBatch4Templates,
+  circleChordBatch4Templates, circleChordBatch5Templates }
+  from "./basicGeometryFigure";
 import { symmetryFigureDrafts } from "./symmetryFigure";
 import { figureTemplatesFor, templateLeaksChapter } from "./figureTemplates";
 import type { FigureSpec } from "./figure";
@@ -700,8 +714,7 @@ function skillTemplatesBase(skill: string, topicId: string, cls: number,
   // wale figure sawal taiyaar — PDF figure type DPP me aaye.
   // Sirf geometry chapter/sub-topic me, dusre chapter me nahi.
   const geometryDayra = skill === "shape" && cls <= 6
-    && /geometry|geometrical|jyamiti/i.test(chapterName)
-    && (!subName || /point|line|ray|segment|geometry|geometrical/i.test(subName));
+    && /basic geometrical concepts|basic geometry/i.test(chapterName);
   const figureTpls: ClassTemplate[] = skill === "symmetry"
     ? symmetryFigureDrafts().map((d) => () => ({
         topicId, textHi: d.textHi, textEn: d.textEn,
@@ -710,14 +723,49 @@ function skillTemplatesBase(skill: string, topicId: string, cls: number,
         options: d.options, optionsEn: d.optionsEn,
         figure: d.figure }))
     : geometryDayra
-    ? basicGeometryFigureDrafts().map((d) => () => ({
+    ? [...basicGeometryFigureDrafts().map((d) => () => ({
         topicId, textHi: d.textHi, textEn: d.textEn,
         answer: d.answer, answerEn: d.answerEn,
         solutionHi: d.solutionHi, solutionEn: d.solutionEn,
         options: d.options, optionsEn: d.optionsEn,
-        figure: d.figure }))
+        figure: d.figure })),
+      // Number/naam badalne wale dayre-ke-andar template: inke
+      // bina 50/100 sawal ke liye pool kam padta tha aur bahar ke
+      // perimeter/area sawal ghus jate the (23 Dec raat jaanch).
+      ...basicGeometryTemplates(topicId),
+      ...basicGeometryExtraTemplates(topicId),
+      ...basicGeometryNumericTemplates(topicId)]
+    : /basic geometrical tools/i.test(chapterName)
+    ? [...geometricalToolTemplates(topicId),
+        ...geometricalToolExtraTemplates(topicId),
+        ...geometricalToolMoreTemplates(topicId),
+        ...geometricalToolTableTemplates(topicId),
+        ...geometricalToolNumericTemplates(topicId),
+        ...geometricalToolBatch2Templates(topicId),
+        ...geometricalToolBatch3Templates(topicId),
+        ...geometricalToolBatch4Templates(topicId)]
+    : /^congruence$/i.test(chapterName)
+    ? [...congruenceTemplates(topicId),
+        ...congruenceMoreTemplates(topicId),
+        ...congruenceTableTemplates(topicId),
+        ...congruenceBatch2Templates(topicId)]
+    : /quadrilateral/i.test(chapterName)
+    ? [...quadrilateralTemplates(topicId),
+        ...quadrilateralMoreTemplates(topicId),
+        ...quadrilateralTableTemplates(topicId),
+        ...quadrilateralBatch2Templates(topicId)]
+    : cls === 9 && /^circles$/i.test(chapterName)
+    ? [...circleChordTemplates(topicId),
+        ...circleChordExtraTemplates(topicId),
+        ...circleChordMoreTemplates(topicId),
+        ...circleChordTableTemplates(topicId),
+        ...circleChordNumericTemplates(topicId),
+        ...circleChordBatch2Templates(topicId),
+        ...circleChordBatch3Templates(topicId),
+        ...circleChordBatch4Templates(topicId),
+        ...circleChordBatch5Templates(topicId)]
     : [];
-  return [...figureTpls, ...base, ...deepSkillTemplates(skill, topicId, cls)];
+  return [...figureTpls, ...base, ...deepSkillTemplates(skill, topicId, cls)] as ClassTemplate[];
 }
 
 // Figure template + cross-chapter leak bandish (Batch A figure
@@ -731,6 +779,14 @@ function skillTemplates(skill: string, topicId: string, cls: number,
   if (/pattern/i.test(subName)) effSkill = "pattern";
   else if (/symmetr|reflection/i.test(subName)) effSkill = "symmetry";
   const fig = figureTemplatesFor(effSkill, topicId, cls, chapterName, subName);
+  // Tools chapter ko angle-figure template (chanda/scale/gunia/
+  // samdvibhajak wale) aur Congruence ko triangle-figure template:
+  // ye unhi chapter ke dayre ke hain, pool gehra hota hai; bahar
+  // wale (transversal/perimeter/area) dayra bandish rok degi.
+  if (/basic geometrical tools/i.test(chapterName))
+    fig.push(...figureTemplatesFor("angle", topicId, cls, chapterName, subName));
+  if (/^congruence$/i.test(chapterName) || /congruent triangles/i.test(chapterName))
+    fig.push(...figureTemplatesFor("triangle", topicId, cls, chapterName, subName));
   const base = skillTemplatesBase(skill, topicId, cls, chapterName, subName)
     .filter((t) => {
       try {

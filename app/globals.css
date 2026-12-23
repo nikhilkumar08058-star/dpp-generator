@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 /* Brand palette lives in lib/theme.ts (poster navy + gold). */
-body { background: #F4F7FC; color: #12233F; @apply antialiased; overflow-x: clip; }
+body { background: #F4F7FC; color: #12233F; @apply antialiased; overflow-x: clip;
+  font-family: 'Noto Sans Devanagari', 'Nirmala UI', system-ui, sans-serif; }
 /* Button dabane layak bade (Batch C, point 23): har button kam se
    kam 48px uncha — phone par ungli se aaram se dabega. */
 .btn { @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-gold; }

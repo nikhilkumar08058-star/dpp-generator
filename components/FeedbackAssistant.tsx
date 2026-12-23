@@ -380,7 +380,7 @@ export function FeedbackAssistant(props: {
     setTyping(true);
     const ctx = { page: props.page, chapter: props.chapter, level: props.level, lang: props.lang, className: props.classLabel ?? "" };
     let reply: ChatReply;
-    const chatTimer = setTimeout(() => ctrl.abort(), 75000);
+    const chatTimer = setTimeout(() => ctrl.abort(), 50000);
     try {
       const res = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -409,6 +409,10 @@ export function FeedbackAssistant(props: {
       clearTimeout(chatTimer);
     }
     if (stoppedRef.current) { setTyping(false); return; }
+    // Saar jawab aate hi save karo, streaming ke baad nahi — user
+    // beech me page band kar de to boli hui problem gayab ho jati
+    // thi (23 Dec jaanch). Haan-baaki saar yahi se pakka save hoga.
+    void saveSummary(reply);
     // Streaming feel: jawab shabd-shabd khulta hai, ⏹ se beech me rok sakte ho.
     const words = reply.reply.split(/(\s+)/);
     setMsgs((m) => [...m, { role: "assistant", text: "", time: nowTime() }]);
@@ -430,7 +434,6 @@ export function FeedbackAssistant(props: {
     });
     setTyping(false);
     if (!stoppedRef.current) {
-      void saveSummary(reply);
       if (voiceModeRef.current) setVoiceReply(reply.reply);
       if (voiceModeRef.current || autoSpeakRef.current) {
         // Jawab bol kar sunao; voice mode me bolne ke baad mic phir khul jaye

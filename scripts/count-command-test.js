@@ -13,7 +13,9 @@ const get = fs.readFileSync(path.join(root, 'components/GetPercentageSection.tsx
 
 // Home aur Get dono jagah 5/10/15 button.
 assert(page.includes('[5,10,15,20,25,30,32,40,50]'), 'Home par 5/10/15 button');
-assert(get.includes('[5, 10, 15, 20, 25, 30, 32, 40, 50, 100]'), 'Get par 5/10/15 button');
+// 23 Dec raat: Test Paper me 75 ka button bhi (Manish order);
+// DPP me maxCount 50 se 75/100 chhup jata hai.
+assert(get.includes('[5, 10, 15, 20, 25, 30, 32, 40, 50, 75, 100]'), 'Get par 5/10/15 + Test 75 button');
 // Apna number box: Home 5-50, Get 5-maxCount (DPP 50, Test 100).
 assert(/min=\{5\} max=\{50\} value=\{homeCount \|\| ""\}/.test(page), 'Home apna number 5-50, khaali box');
 assert(/min=\{5\} max=\{maxCount\} value=\{props.count \|\| ""\}/.test(get), 'Get apna number 5-maxCount, khaali box');

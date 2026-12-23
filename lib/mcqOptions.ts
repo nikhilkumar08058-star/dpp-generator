@@ -131,6 +131,13 @@ export function optionProblem(option: string): string | null {
     const f = o.match(/(\d+)\s*\/\s*(\d+)/);
     if (f && Number(f[1]) > Number(f[2])) return "prayikta 1 se zyada na-mumkin hai";
   }
+  // Euclid roop "aq + b" me shesh b hamesha a se chhota hota hai —
+  // "3q + 3", "5q + 5" jaisa vikalp na-mumkin hai (23 Dec jaanch:
+  // Real Numbers me "(a) 4q (b) 3q (c) 1q (d) 2q" jaise bekaar
+  // vikalp aaye the, sawal ke roop se matlab hi nahi tha).
+  const formOpt = o.match(/^(\d+)\s*q\s*\+\s*(\d+)$/i);
+  if (formOpt && Number(formOpt[2]) >= Number(formOpt[1]))
+    return `"${o}" roop na-mumkin hai — shesh bhaajak se chhota hota hai`;
   // Lambai/kshetrafal/aayatan/vajan rinatmak nahi.
   if (new RegExp(`^-\\s*\\d+(?:\\.\\d+)?\\s*(सेमी|मीटर|किमी|मिमी|किग्रा|ग्राम|लीटर|cm|km|mm|kg)`, "i").test(o))
     return "rinatmak lambai/vajan na-mumkin hai";
@@ -153,6 +160,19 @@ export function mcqOptionsProblem(options: string[] | undefined, answer: string)
   for (const o of clean.options) {
     const p = optionProblem(o);
     if (p) return p;
+  }
+  // Jawab Euclid roop "aq + b" ho to chaaro vikalp usi bhaajak a
+  // ke roop hon — "3q + 1" ke vikalp "4q + 3" kabhi nahi, sawal
+  // me diye roop (3q, 3q + 1, 3q + 2) se bahar ka vikalp bekaar
+  // hai, bachcha bina soche kaat deta hai.
+  const ansForm = clean.answer.trim().match(/^(\d+)\s*q(?:\s*\+\s*(\d+))?$/i);
+  if (ansForm) {
+    const a = Number(ansForm[1]);
+    for (const o of clean.options) {
+      const f = o.trim().match(/^(\d+)\s*q(?:\s*\+\s*(\d+))?$/i);
+      if (!f || Number(f[1]) !== a || Number(f[2] ?? 0) >= a)
+        return `vikalp "${o}" sawal ke roop (${a}q wale) se bahar hai`;
+    }
   }
   return mcqTrickyProblem(clean.options, clean.answer);
 }
@@ -261,6 +281,25 @@ export function makeAnswerDistractors(rawAns: string, seed = 0): string[] {
       push(mkPair(x - 1, y - 1, near ? (Number(near[1]) === x ? x - 1 : y - 1) : undefined));
       push(mkPair(x + 1, y + 1, near ? (Number(near[1]) === x ? x + 1 : y + 1) : undefined));
       push(mkPair(x - 2, y - 2, near ? (Number(near[1]) === x ? x - 2 : y - 2) : undefined));
+      return out.slice(0, 3);
+    }
+  }
+  // Euclid roop jawab ("3q + 1", "2q", "5q + 2"): vikalp usi
+  // bhaajak ke baaki roop hon, gunank kabhi na badle — pehle
+  // number-badlav se "4q + 3", "2q + 3" jaise bekaar vikalp
+  // bante the. Roop hi sirf a hain (a = 2 par 2 roop, a = 3 par
+  // 3 roop) — 3 saaf galat vikalp na banein to kam lautao,
+  // bulane wala is sawal ko MCQ nahi banayega (pen-solve rahega),
+  // bekaar chautha vikalp zabardasti nahi ghusega.
+  const formAns = ans.trim().match(/^(\d+)\s*q(?:\s*\+\s*(\d+))?$/i);
+  if (formAns) {
+    const a = Number(formAns[1]);
+    const rem = Number(formAns[2] ?? 0);
+    if (a >= 2 && rem < a) {
+      for (let b = 0; b < a; b++) {
+        if (b === rem) continue;
+        push(b === 0 ? `${a}q` : `${a}q + ${b}`);
+      }
       return out.slice(0, 3);
     }
   }

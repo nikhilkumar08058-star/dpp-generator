@@ -665,6 +665,182 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   ]);
 }
 
+
+// Palette PNG (23 Dec raat jaanch): PDF 1.4-1.8 MB aa raha tha.
+// Wajah: har page scale 1.6 ki poori rang-birangi (32-bit) PNG
+// tasveer hai — Manish ke niyam se JPEG nahi (letter ke peeche
+// kala-kala ink aata tha). Ilaaj quality giraye bina: page ke
+// rang 256 tak seemit karke palette PNG banao — safed paper par
+// kaale akshar, neela/sunehra header, figure ke rang, sab 256
+// rango me aa jate hain, print me antar dikhta nahi, file lagbhag
+// aadhi ho jati hai (naapa hua prayog: 4 page 242 KB -> 154 KB).
+// Encoder fail ho to purana PNG rasta chalega, PDF rukega nahi.
+const CRC_TABLE = (() => {
+  const t = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c;
+  }
+  return t;
+})();
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++)
+    c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+}
+
+/** RGBA pixels ko 256-rang palette PNG me badlo. Na bane to null. */
+export async function encodePalettePng(
+  rgba: Uint8ClampedArray, width: number, height: number,
+): Promise<Uint8Array | null> {
+  try {
+    if (typeof CompressionStream === "undefined") return null;
+    // Rang ginti: safed paper sabse zyada hai, use alag gin kar
+    // baaki rang Map me — phone par bhi tez rahe.
+    const counts = new Map<number, number>();
+    let white = 0;
+    for (let i = 0; i < rgba.length; i += 4) {
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      if (r === 255 && g === 255 && b === 255) { white++; continue; }
+      const key = (r << 16) | (g << 8) | b;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    type Col = { r: number; g: number; b: number; n: number };
+    let colors: Col[] = [...counts.entries()].map(([key, n]) => ({
+      r: (key >> 16) & 255, g: (key >> 8) & 255, b: key & 255, n,
+    }));
+    if (white) colors.push({ r: 255, g: 255, b: 255, n: white });
+    // Median-cut: 256 se zyada rang hon to sabse bade dayre wale
+    // hisse ko beech se kaat-te jao, har hisse ka ausat rang palette
+    // me jayega. Akshar ke kinare wale halke rang (anti-alias)
+    // paas ke rang me ghul jayenge, print saaf rahega.
+    let boxes: Col[][] = [colors];
+    while (boxes.length < 256) {
+      let bi = -1, bRange = -1, bCh: "r" | "g" | "b" = "r";
+      boxes.forEach((box, i) => {
+        if (box.length < 2) return;
+        (["r", "g", "b"] as const).forEach((ch) => {
+          let lo = 255, hi = 0;
+          for (const c of box) { if (c[ch] < lo) lo = c[ch]; if (c[ch] > hi) hi = c[ch]; }
+          if (hi - lo > bRange) { bRange = hi - lo; bi = i; bCh = ch; }
+        });
+      });
+      if (bi < 0 || bRange <= 0) break;
+      const box = boxes[bi].sort((x, y) => x[bCh] - y[bCh]);
+      const total = box.reduce((s, c) => s + c.n, 0);
+      let acc = 0, cut = 1;
+      for (let i = 0; i < box.length - 1; i++) {
+        acc += box[i].n;
+        if (acc >= total / 2) { cut = i + 1; break; }
+      }
+      boxes.splice(bi, 1, box.slice(0, cut), box.slice(cut));
+    }
+    const palette: [number, number, number][] = boxes.map((box) => {
+      const total = box.reduce((s, c) => s + c.n, 0) || 1;
+      return [
+        Math.round(box.reduce((s, c) => s + c.r * c.n, 0) / total),
+        Math.round(box.reduce((s, c) => s + c.g * c.n, 0) / total),
+        Math.round(box.reduce((s, c) => s + c.b * c.n, 0) / total),
+      ];
+    });
+    // Har asal rang ko sabse paas wale palette rang se jodo (cache).
+    const nearest = new Map<number, number>();
+    const indexOf = (r: number, g: number, b: number): number => {
+      const key = (r << 16) | (g << 8) | b;
+      let hit = nearest.get(key);
+      if (hit !== undefined) return hit;
+      let best = 0, bestD = Infinity;
+      palette.forEach(([pr, pg, pb], i) => {
+        const d = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2;
+        if (d < bestD) { bestD = d; best = i; }
+      });
+      nearest.set(key, best);
+      return best;
+    };
+    const whiteIndex = indexOf(255, 255, 255);
+    // Filter chunaav har pankti par: None/Sub/Up/Paeth me jo sabse
+    // chhota dabey wahi — safed jagah aur akshar dono ke liye.
+    const raw = new Uint8Array(height * (width + 1));
+    let prevRow: Uint8Array | null = null;
+    for (let y = 0; y < height; y++) {
+      const row = new Uint8Array(width);
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        // Safed paper sabse zyada hai — uska index pehle se pakka,
+        // har safed pixel par khoj nahi hogi (phone tez rahe).
+        row[x] = rgba[i] === 255 && rgba[i + 1] === 255 && rgba[i + 2] === 255
+          ? whiteIndex : indexOf(rgba[i], rgba[i + 1], rgba[i + 2]);
+      }
+      const cands: [number, Uint8Array][] = [];
+      const mk = (type: number, fn: (x: number) => number) => {
+        const out = new Uint8Array(width);
+        let score = 0;
+        for (let x = 0; x < width; x++) {
+          out[x] = (row[x] - fn(x)) & 255;
+          score += out[x] < 128 ? out[x] : 256 - out[x];
+        }
+        cands.push([score, out]);
+        return type;
+      };
+      const types = [
+        mk(0, () => 0),
+        mk(1, (x) => (x > 0 ? row[x - 1] : 0)),
+        mk(2, (x) => (prevRow ? prevRow[x] : 0)),
+        mk(4, (x) => {
+          const a = x > 0 ? row[x - 1] : 0;
+          const b = prevRow ? prevRow[x] : 0;
+          const c = x > 0 && prevRow ? prevRow[x - 1] : 0;
+          const p = a + b - c;
+          const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+          return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+        }),
+      ];
+      let bestI = 0;
+      cands.forEach((c, i) => { if (c[0] < cands[bestI][0]) bestI = i; });
+      raw[y * (width + 1)] = types[bestI];
+      raw.set(cands[bestI][1], y * (width + 1) + 1);
+      prevRow = row;
+    }
+    const compressed = new Uint8Array(await new Response(
+      new Blob([raw as BlobPart]).stream()
+        .pipeThrough(new CompressionStream("deflate")),
+    ).arrayBuffer());
+    const ihdr = new Uint8Array(13);
+    const dv = new DataView(ihdr.buffer);
+    dv.setUint32(0, width); dv.setUint32(4, height);
+    ihdr[8] = 8; // bit depth
+    ihdr[9] = 3; // color type: palette
+    const plte = new Uint8Array(palette.length * 3);
+    palette.forEach(([r, g, b], i) => {
+      plte[i * 3] = r; plte[i * 3 + 1] = g; plte[i * 3 + 2] = b;
+    });
+    const parts = [
+      new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+      pngChunk("IHDR", ihdr),
+      pngChunk("PLTE", plte),
+      pngChunk("IDAT", compressed),
+      pngChunk("IEND", new Uint8Array(0)),
+    ];
+    const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    let off = 0;
+    for (const p of parts) { out.set(p, off); off += p.length; }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 async function buildOnce(args: {
   title: string;
   questions: Question[];
@@ -695,6 +871,20 @@ async function buildOnce(args: {
     `font-size:17px;line-height:1.65;`;
   document.body.appendChild(stage);
   try {
+    // Devanagari webfont pakka load ho tabhi naap/render karo —
+    // warna Hindi □□□ ya galat naap par chhap sakta hai. Font na
+    // aaye (net band) to phone ka apna Hindi font chalega, PDF
+    // font ke intezaar me atkega nahi.
+    if (document.fonts?.load) {
+      await Promise.race([
+        Promise.all([
+          document.fonts.load("400 17px 'Noto Sans Devanagari'"),
+          document.fonts.load("700 17px 'Noto Sans Devanagari'"),
+          document.fonts.load("900 17px 'Noto Sans Devanagari'"),
+        ]).catch(() => undefined),
+        new Promise((res) => setTimeout(res, 4000)),
+      ]);
+    }
     if (document.fonts?.ready) await document.fonts.ready;
 
     // 6px safety buffer: rounding/font ka chhota farak page ko A4 se
@@ -911,7 +1101,18 @@ async function buildOnce(args: {
         // tha, watermark/footer ghis jata tha. PNG me safed paper par
         // letter bilkul saaf-fresh chhapega.
         void quality;
-        pdf.addImage(slice.toDataURL("image/png"), "PNG", 0, 0, 210, imgH);
+        // Palette PNG pehle (file aadhi, print wahi); na bane to
+        // purana poora PNG — PDF kabhi rukega nahi.
+        const sliceCtx = slice.getContext("2d");
+        const palettePng = sliceCtx
+          ? await encodePalettePng(
+              sliceCtx.getImageData(0, 0, slice.width, slice.height).data,
+              slice.width, slice.height)
+          : null;
+        if (palettePng && palettePng.length > 100)
+          pdf.addImage(palettePng, "PNG", 0, 0, 210, imgH);
+        else
+          pdf.addImage(slice.toDataURL("image/png"), "PNG", 0, 0, 210, imgH);
         slice.width = 0; slice.height = 0; // memory turant chhodo
         pdfPage++;
       }

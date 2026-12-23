@@ -82,6 +82,19 @@ const structuredData = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="hi">
+      <head>
+        {/* Devanagari font pakka load ho (23 Dec jaanch): pehle sirf
+            font ka naam CSS me tha, load kahin nahi hota tha — jis
+            phone/computer me Hindi font pehle se na ho wahan Hindi
+            □□□ dikhta tha. Ab Noto Sans Devanagari yahi se aayega,
+            na aaye to phone ka apna Hindi font chalega. */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;900&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
         {children}
