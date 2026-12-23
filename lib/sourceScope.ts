@@ -145,7 +145,7 @@ const FAMILIES: { trigger: string[]; add: string[] }[] = [
   // tribhuj naam aane se kshetraphal nahi khulega.
   { trigger: ["point", "line", "line-segment", "ray", "scale-measure"],
     add: ["point", "line", "line-segment", "ray", "scale-measure",
-      "triangle", "quadrilateral", "square-rectangle"] },
+      "triangle", "quadrilateral"] },
   { trigger: ["circle"], add: ["circle", "radius-diameter", "area", "perimeter"] },
   { trigger: ["triangle"], add: ["triangle", "angle", "area", "perimeter", "polygon-name"] },
   { trigger: ["quadrilateral"], add: ["quadrilateral", "angle", "area", "perimeter", "polygon-name"] },
@@ -325,6 +325,19 @@ export function questionOutOfScope(
   if (allowed.has("line-segment") && qConcepts.includes("line-segment")
     && !allowed.has("polygon-name"))
     qConcepts = qConcepts.filter((c) => c !== "polygon-name");
+  // Varg/aayat sirf aakriti ke roop me ho aur sawal uske
+  // rekhakhand naam/ginna ho to dayre ke andar hai. Par jude
+  // vargo se bane aayat ki lambai jaisa sawal (CL03 DPP 3
+  // sawal 8) segment dayre se bahar hai — woh varg-aayat ka
+  // sawal hai, rekhakhand naam wala nahi (23 Dec).
+  if (allowed.has("line-segment") && qConcepts.includes("square-rectangle")
+    && !allowed.has("square-rectangle")) {
+    const text = `${q.textHi ?? ""} ${q.textEn ?? ""}`;
+    const namingOnly = /रेखाखंडों के नाम|सभी रेखाखंड|कुल कितने रेखाखंड|name (all )?the line segments|how many line segments/i.test(text)
+      && !/जुड़े|जोड़कर|joined|लंबाई कितनी|length of the (rectangle|square)|भुजा कितनी/i.test(text);
+    if (namingOnly)
+      qConcepts = qConcepts.filter((c) => c !== "square-rectangle");
+  }
   // Sawal ka koi khaas concept dayre me hi nahi — bahar ka sawal.
   // (CL03: square-area, circle-radius, polygon-naam aise hi ruke.)
   return qConcepts.some((c) => !allowed.has(c));

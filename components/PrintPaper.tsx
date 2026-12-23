@@ -5,7 +5,7 @@ import { mathSegments } from "@/lib/mathText";
 import { applyFigureRule, figureSvg } from "@/lib/figure";
 import { stripFigureAnswer } from "@/lib/questionQuality";
 import { englishOptions, hasUsableEnglishText, optionsStacked } from "@/lib/mcqOptions";
-import { answerKeyCandidates, answerKeyGridHtml, answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, DEFAULT_LAYOUT, PAGE_SIZE, paginateHeights, effectivePageCount, layoutCandidates, layoutScore, headerHtml, questionHtml, watermarkText, WATERMARK_STYLE, type PaperLayout, type PaperOptions } from "@/lib/pdf";
+import { answerKeyCandidates, answerKeyGridHtml, answerKeyHeading, answerKeyLayout, answerText, cleanOptionText, cleanQuestionText, hindiPaperText, effectiveLogoUrl, footerName, headerInstituteName, headerMetrics, headerParts, paperClassName, DEFAULT_LAYOUT, PAGE_SIZE, paginateHeights, effectivePageCount, layoutCandidates, layoutScore, balancedLayoutCandidates, balancedLayoutScore, headerHtml, questionHtml, watermarkText, WATERMARK_STYLE, type PaperLayout, type PaperOptions } from "@/lib/pdf";
 // Preview PDF jaisa (Batch B point 15): A4 sheet par wahi page
 // tootna dikhe jo PDF me hoga. Naap PDF wale HTML se hota hai
 // (headerHtml/questionHtml), page baantna bhi wahi shared logic
@@ -63,7 +63,7 @@ function measurePaper(
       const qHeights = qContent.map((h) => h + layout.gap);
       const pages = paginateHeights(headerH, qHeights);
       const effective = effectivePageCount(pages, headerH, qHeights);
-      return { layout, pages, effective };
+      return { layout, pages, effective, headerH, qHeights };
     };
     const target = !answerKey && options.targetPages
       ? Math.round(options.targetPages) : 0;
@@ -79,7 +79,15 @@ function measurePaper(
         || layoutScore(a.layout) - layoutScore(b.layout));
       return all[0];
     }
-    return tryLayout(DEFAULT_LAYOUT);
+    // Preview bhi PDF wala balanced layout (23 Dec): aakhiri
+    // page aadha khaali na dikhe, page tootna PDF jaisa hi rahe.
+    const base = tryLayout(DEFAULT_LAYOUT);
+    const cands = balancedLayoutCandidates().map(tryLayout)
+      .filter((c) => c.effective <= base.effective);
+    cands.sort((a, b) =>
+      balancedLayoutScore(a.pages, a.headerH, a.qHeights, a.layout)
+      - balancedLayoutScore(b.pages, b.headerH, b.qHeights, b.layout));
+    return cands[0] ?? base;
   } finally {
     stage.remove();
   }
@@ -233,7 +241,7 @@ export function PrintPaper({ title, questions, answerKey = false, options = {} }
     // nahi dikhegi, "आकृति में" wali baat bhi saaf hogi.
     const q = applyFigureRule(stripFigureAnswer(rawQ));
     return (
-    <div key={q.id} className="print-q" style={{ position: "relative", zIndex: 1, marginBottom: layout.gap }}>
+    <div key={q.id} className="print-q" style={{ position: "relative", zIndex: 1, breakInside: "avoid", pageBreakInside: "avoid", marginBottom: layout.gap }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
         <p><strong>{i + 1}.</strong> <MathText text={en ? (hasUsableEnglishText(q.textEn) ? cleanQuestionText(q.textEn) : "Question is being translated into English…") : hindiPaperText(cleanQuestionText(q.textHi))} /></p>
         {isTest && q.marks ? <span style={{ whiteSpace: "nowrap", fontWeight: 700 }}>

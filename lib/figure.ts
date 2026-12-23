@@ -252,11 +252,34 @@ export function sanitizeFigure(raw: unknown): FigureSpec | undefined {
   if (kind === "custom-outline" && (!points || points.length < 6
     || points.length % 2 !== 0)) return undefined;
   if (kind === "composite-solid" && !parts?.length) return undefined;
+  // Scale figure ka purana/bigda roop (CL03 DPP 3): labels
+  // ["P(2cm)", "Q(6cm)"] aur values khaali — point scale ke
+  // upar-neeche alag likha aata tha, nishan par nahi. Label se
+  // bindu naam + nishan ank nikaal kar sahi values banao, taaki
+  // point scale ke nishan par dot ke saath bane (23 Dec).
+  let rulerLabels = labels;
+  let rulerValues = values;
+  if (kind === "ruler" && labels?.length) {
+    const parsed = labels.map((l) =>
+      l.match(/^\s*([A-Za-z])\s*\(?\s*(\d+(?:\.\d+)?)\s*(?:cm|सेमी)?\s*\)?\s*$/));
+    if (parsed.length >= 2 && parsed[0] && parsed[1]
+      && Number(parsed[1][2]) > Number(parsed[0][2])) {
+      rulerLabels = [parsed[0][1].toUpperCase(), parsed[1][1].toUpperCase(),
+        ...labels.slice(2)];
+      rulerValues = [Math.max(10, Math.ceil(Number(parsed[1][2]))),
+        Number(parsed[0][2]), Number(parsed[1][2])];
+    } else if (values && values.length >= 3) {
+      // Values sahi hain to label se "(2cm)" wala hissa hatao —
+      // naap nishan se padha jayega, label me jawab nahi.
+      rulerLabels = labels.map((l) =>
+        l.replace(/\s*\(\s*\d+(?:\.\d+)?\s*(?:cm|सेमी)?\s*\)\s*$/, "").trim());
+    }
+  }
   const geo = typeof d.geo === "string" ? d.geo.trim().slice(0, 600) : "";
   if (kind === "geometry-figure" && !parseGeo(geo)) return undefined;
   return { kind,
-    ...(labels?.length ? { labels } : {}),
-    ...(values?.length ? { values } : {}),
+    ...((rulerLabels ?? labels)?.length ? { labels: rulerLabels ?? labels } : {}),
+    ...((rulerValues ?? values)?.length ? { values: rulerValues ?? values } : {}),
     ...(parts?.length ? { parts } : {}),
     ...(points?.length ? { points } : {}),
     ...(description ? { description } : {}),
@@ -704,21 +727,25 @@ export function figureSvg(fig: FigureSpec | undefined, lang: FigureLang = "hi"):
       // bachcha naap kar lambai khud nikale — jawab figure par
       // kabhi nahi chhapta.
       const cm = Math.min(15, Math.max(5, Math.round(V[0] ?? 10)));
-      const x0 = 20, w = 180, step = w / cm;
+      // Kinare se andar rakho taaki 0 aur 10 ank kate/chipke na
+      // dikhein (CL03 DPP 3, 23 Dec).
+      const x0 = 30, w = 160, step = w / cm;
       const hasSeg = Number.isFinite(V[1]) && Number.isFinite(V[2])
         && V[2] > V[1] && V[1] >= 0 && V[2] <= cm;
       const seg = hasSeg ? (() => {
         const sx = x0 + V[1] * step, ex = x0 + V[2] * step;
+        // Point scale ke nishan par dot ke saath — upar-neeche
+        // alag likha naam nahi (23 Dec). Naam dot ke theek upar.
         return `<line x1="${sx}" y1="34" x2="${ex}" y2="34" ${S}/>
-          ${dot(sx, 34)}${dot(ex, 34)}
+          ${dot(sx, 34)}${dot(ex, 34)}${dot(sx, 56)}${dot(ex, 56)}
           <line x1="${sx}" y1="34" x2="${sx}" y2="56" ${SD}/>
           <line x1="${ex}" y1="34" x2="${ex}" y2="56" ${SD}/>
-          ${txt(sx, 24, L[0] ?? "A")}${txt(ex, 24, L[1] ?? "B")}`;
+          ${txt(sx, 24, (L[0] ?? "A").replace(/\s*\([^)]*\)\s*$/, ""))}${txt(ex, 24, (L[1] ?? "B").replace(/\s*\([^)]*\)\s*$/, ""))}`;
       })() : "";
       body = `${seg}<rect x="${x0}" y="56" width="${w}" height="38" ${S}/>
         ${Array.from({ length: cm + 1 }, (_, i) =>
           `<line x1="${x0 + i * step}" y1="56" x2="${x0 + i * step}" y2="${i % 5 === 0 ? 74 : 66}" ${S}/>
-           ${i % 5 === 0 || i === cm ? txt(x0 + i * step, 88, String(i)) : ""}`).join("")}
+           <text x="${x0 + i * step}" y="88" text-anchor="middle" font-size="10" fill="#111" font-family="'Noto Sans Devanagari','Nirmala UI',system-ui,sans-serif">${i}</text>`).join("")}
         ${hasSeg ? "" : txt(110, 46, L[0] ?? (lang === "en" ? "cm" : "सेमी"))}${txt(110, 122, hasSeg ? (L[2] ?? "") : (L[1] ?? ""))}`;
       break;
     }

@@ -14,7 +14,8 @@ export interface BasicGeometryDraft {
   answer: string; answerEn: string;
   solutionHi: string; solutionEn: string;
   options: string[]; optionsEn: string[];
-  figure: FigureSpec;
+  figure?: FigureSpec;
+  typeKind?: string;
   minLevel: 1 | 2 | 3 | 4; // basic/moderate/advance/olympiad
 }
 
@@ -42,7 +43,7 @@ function scaleDraft(start: number, end: number, a: string, b: string,
     solutionEn: `${a} is at the ${start} cm mark and ${b} at the ${end} cm mark. Length = ${end} − ${start} = ${len} cm.`,
     ...o,
     figure: { kind: "ruler", labels: [a, b], values: [10, start, end] },
-    minLevel,
+    typeKind: "scale-measure", minLevel,
   };
 }
 
@@ -82,7 +83,7 @@ function identifyDraft(ask: "ray" | "segment" | "line" | "point",
     answer: names.ansHi, answerEn: names.ansEn,
     solutionHi: names.whyHi, solutionEn: names.whyEn,
     options: all.map((x) => x.hi), optionsEn: all.map((x) => x.en),
-    figure, minLevel,
+    figure, typeKind: "identify", minLevel,
   };
 }
 
@@ -113,17 +114,20 @@ function namingDraft(shape: "triangle" | "quadrilateral" | "hexagon",
       solutionEn: `The line segments are: ${shapes.list.join(", ")}. There are ${n} line segments in all.`,
       options: o.options.map((x) => x.trim()),
       optionsEn: o.optionsEn.map((x) => x.trim()),
-      figure, minLevel,
+      figure, typeKind: "count-segments", minLevel,
     };
   }
   const listText = shapes.list.join(", ");
+  // Galat vikalp bhi sochne wale hon — "AA" jaisa saaf pakda
+  // jaane wala vikalp kabhi nahi (23 Dec jaanch). Ek me aakhiri
+  // segment gayab, ek me beech wala gayab, ek me vikarn (diagonal)
+  // ghusa hai jo bhujayein wala segment nahi hai.
+  const diag = shapes.list[0][0] + shapes.list[1][1];
   const wrong = [
     shapes.list.slice(0, -1).join(", "),
-    [...shapes.list, "AA"].join(", "),
-    shapes.list.map((x) => x.split("").reverse().join("")).join(", "),
+    shapes.list.filter((_, i) => i !== 1).join(", "),
+    [...shapes.list.slice(0, -1), diag].join(", "),
   ];
-  // Ulta naam (BA) bhi wahi segment hai — galat vikalp nahi banega.
-  wrong[2] = [...shapes.list.slice(1), shapes.list[0][0] + shapes.list[0][0]].join(", ");
   return {
     textHi: `आकृति में बने ${shapes.hi} के सभी रेखाखंडों के नाम लिखिए।`,
     textEn: `Name all the line segments in the ${shapes.en} shown in the figure.`,
@@ -131,7 +135,7 @@ function namingDraft(shape: "triangle" | "quadrilateral" | "hexagon",
     solutionHi: `${shapes.hi} की हर भुजा एक रेखाखंड है: ${listText}।`,
     solutionEn: `Every side of the ${shapes.en} is a line segment: ${listText}.`,
     options: [listText, ...wrong], optionsEn: [listText, ...wrong],
-    figure, minLevel,
+    figure, typeKind: "name-segments", minLevel,
   };
 }
 
@@ -150,7 +154,7 @@ function joinDraft(ab: number, bc: number,
     figure: { kind: "geometry-figure",
       labels: [`AB = ${ab} सेमी, BC = ${bc} सेमी`],
       geo: "A(10,50) B(48,50) C(92,50); seg A-B; seg B-C" },
-    minLevel,
+    typeKind: "join-segments", minLevel,
   };
 }
 
@@ -167,7 +171,7 @@ function endsDraft(kind: "ray-origin" | "segment-ends" | "line-through",
     optionsEn: ["P", "Q", "Both P and Q", "None"],
     figure: { kind: "geometry-figure", labels: [],
       geo: "P(14,50) Q(70,50) R(96,50); arrow P-R" },
-    minLevel,
+    typeKind: "ends", minLevel,
   };
   if (kind === "segment-ends") return {
     textHi: "आकृति में रेखाखंड MN दिखाया गया है। इस रेखाखंड के दोनों सिरे कौन-से बिंदु हैं?",
@@ -179,7 +183,7 @@ function endsDraft(kind: "ray-origin" | "segment-ends" | "line-through",
     optionsEn: ["M and N", "Only M", "Only N", "No ends"],
     figure: { kind: "geometry-figure", labels: [],
       geo: "M(16,50) N(86,50); seg M-N" },
-    minLevel,
+    typeKind: "ends", minLevel,
   };
   return {
     textHi: "आकृति में रेखा X और Y बिंदुओं से होकर दोनों ओर बढ़ती है। इस रेखा का सही नाम कौन-सा है?",
@@ -191,33 +195,152 @@ function endsDraft(kind: "ray-origin" | "segment-ends" | "line-through",
     optionsEn: ["Line XY", "Segment XY", "Ray XY", "Point XY"],
     figure: { kind: "geometry-figure", labels: [],
       geo: "X(24,50) Y(76,50) A(6,50) B(96,50); arrow A-B; arrow B-A" },
-    minLevel,
+    typeKind: "ends", minLevel,
+  };
+}
+
+
+/** Antar likhna (kitab page 174 type): do aakritiyon ka antar.
+ *  Figure ki zaroorat nahi — shabdon se hi sawal poora hai,
+ *  isliye sajawat figure nahi lagegi. */
+function differenceDraft(pair: "line-segment" | "ray-segment" | "line-ray" | "point-segment",
+  minLevel: 1 | 2 | 3 | 4): BasicGeometryDraft {
+  const d = {
+    "line-segment": {
+      hi: "रेखा और रेखाखंड", en: "a line and a line segment",
+      ansHi: "रेखा दोनों ओर बिना रुके बढ़ती है, रेखाखंड के दो पक्के सिरे होते हैं।",
+      ansEn: "A line extends without stopping on both sides, while a line segment has two fixed ends.",
+      wrongHi: ["रेखा के दो पक्के सिरे होते हैं, रेखाखंड दोनों ओर बढ़ता है।",
+        "रेखा और रेखाखंड दोनों के दो-दो पक्के सिरे होते हैं।",
+        "रेखा की लंबाई नाप सकते हैं, रेखाखंड की नहीं।"],
+      wrongEn: ["A line has two fixed ends, while a line segment extends on both sides.",
+        "Both a line and a line segment have two fixed ends.",
+        "The length of a line can be measured, but not of a line segment."] },
+    "ray-segment": {
+      hi: "किरण और रेखाखंड", en: "a ray and a line segment",
+      ansHi: "किरण का एक पक्का सिरा होता है और वह एक ओर बिना रुके बढ़ती है, रेखाखंड के दो पक्के सिरे होते हैं।",
+      ansEn: "A ray has one fixed end and extends without stopping in one direction, while a line segment has two fixed ends.",
+      wrongHi: ["किरण के दो पक्के सिरे होते हैं, रेखाखंड का एक।",
+        "किरण दोनों ओर बढ़ती है, रेखाखंड एक ओर।",
+        "किरण और रेखाखंड दोनों की लंबाई नाप सकते हैं।"],
+      wrongEn: ["A ray has two fixed ends, while a line segment has one.",
+        "A ray extends on both sides, while a line segment extends in one direction.",
+        "The length of both a ray and a line segment can be measured."] },
+    "line-ray": {
+      hi: "रेखा और किरण", en: "a line and a ray",
+      ansHi: "रेखा दोनों ओर बिना रुके बढ़ती है, किरण एक पक्के सिरे से शुरू होकर एक ही ओर बढ़ती है।",
+      ansEn: "A line extends without stopping on both sides, while a ray starts at one fixed end and extends in one direction only.",
+      wrongHi: ["रेखा का एक पक्का सिरा होता है, किरण का कोई नहीं।",
+        "रेखा एक ओर बढ़ती है, किरण दोनों ओर।",
+        "रेखा और किरण दोनों के दो-दो पक्के सिरे होते हैं।"],
+      wrongEn: ["A line has one fixed end, while a ray has none.",
+        "A line extends in one direction, while a ray extends on both sides.",
+        "Both a line and a ray have two fixed ends."] },
+    "point-segment": {
+      hi: "बिंदु और रेखाखंड", en: "a point and a line segment",
+      ansHi: "बिंदु सिर्फ एक जगह दिखाता है, उसकी कोई लंबाई नहीं होती; रेखाखंड दो बिंदुओं के बीच की लंबाई वाला हिस्सा है।",
+      ansEn: "A point only shows a position and has no length; a line segment is the part between two points and has length.",
+      wrongHi: ["बिंदु की लंबाई नाप सकते हैं, रेखाखंड की नहीं।",
+        "बिंदु के दो सिरे होते हैं, रेखाखंड का एक।",
+        "बिंदु और रेखाखंड दोनों दोनों ओर बढ़ते हैं।"],
+      wrongEn: ["The length of a point can be measured, but not of a line segment.",
+        "A point has two ends, while a line segment has one.",
+        "Both a point and a line segment extend on both sides."] },
+  }[pair];
+  return {
+    textHi: `${d.hi} में क्या अंतर है? सही बात चुनिए।`,
+    textEn: `What is the difference between ${d.en}? Choose the correct statement.`,
+    answer: d.ansHi, answerEn: d.ansEn,
+    solutionHi: d.ansHi, solutionEn: d.ansEn,
+    options: [d.ansHi, ...d.wrongHi], optionsEn: [d.ansEn, ...d.wrongEn],
+    typeKind: "difference", minLevel,
+  };
+}
+
+/** Khaali jagah bharna (kitab page 174 type). */
+function fillBlankDraft(kind: "segment-ends" | "ray-end" | "line-sides" | "point-place" | "segment-length",
+  minLevel: 1 | 2 | 3 | 4): BasicGeometryDraft {
+  const d = {
+    "segment-ends": {
+      hi: "खाली जगह भरिए: रेखाखंड के ______ पक्के सिरे होते हैं।",
+      en: "Fill in the blank: A line segment has ______ fixed ends.",
+      ansHi: "दो", ansEn: "two",
+      optsHi: ["दो", "एक", "कोई नहीं", "तीन"], optsEn: ["two", "one", "none", "three"],
+      whyHi: "रेखाखंड दो बिंदुओं के बीच होता है, इसलिए उसके दो पक्के सिरे होते हैं।",
+      whyEn: "A line segment lies between two points, so it has two fixed ends." },
+    "ray-end": {
+      hi: "खाली जगह भरिए: किरण का ______ पक्का सिरा होता है।",
+      en: "Fill in the blank: A ray has ______ fixed end.",
+      ansHi: "एक", ansEn: "one",
+      optsHi: ["एक", "दो", "कोई नहीं", "तीन"], optsEn: ["one", "two", "none", "three"],
+      whyHi: "किरण एक बिंदु से शुरू होकर एक ओर बढ़ती है, इसलिए उसका एक पक्का सिरा होता है।",
+      whyEn: "A ray starts at one point and extends in one direction, so it has one fixed end." },
+    "line-sides": {
+      hi: "खाली जगह भरिए: रेखा ______ ओर बिना रुके बढ़ती है।",
+      en: "Fill in the blank: A line extends without stopping on ______ sides.",
+      ansHi: "दोनों", ansEn: "both",
+      optsHi: ["दोनों", "एक", "कोई नहीं", "ऊपर वाली"], optsEn: ["both", "one", "none", "the upper"],
+      whyHi: "रेखा के दोनों ओर तीर होते हैं — वह दोनों ओर बिना रुके बढ़ती है।",
+      whyEn: "A line has arrows on both sides — it extends without stopping on both sides." },
+    "point-place": {
+      hi: "खाली जगह भरिए: बिंदु सिर्फ एक ______ दिखाता है, उसकी कोई लंबाई नहीं होती।",
+      en: "Fill in the blank: A point only shows a ______, it has no length.",
+      ansHi: "जगह", ansEn: "position",
+      optsHi: ["जगह", "रेखा", "लंबाई", "आकृति"], optsEn: ["position", "line", "length", "figure"],
+      whyHi: "बिंदु सिर्फ जगह दिखाता है; लंबाई रेखाखंड की होती है।",
+      whyEn: "A point only shows a position; length belongs to a line segment." },
+    "segment-length": {
+      hi: "खाली जगह भरिए: रेखाखंड की ______ स्केल से नाप सकते हैं।",
+      en: "Fill in the blank: The ______ of a line segment can be measured with a scale.",
+      ansHi: "लंबाई", ansEn: "length",
+      optsHi: ["लंबाई", "चौड़ाई", "ऊँचाई", "गहराई"], optsEn: ["length", "breadth", "height", "depth"],
+      whyHi: "रेखाखंड के दो पक्के सिरे होते हैं, इसलिए उसकी लंबाई स्केल से नाप सकते हैं।",
+      whyEn: "A line segment has two fixed ends, so its length can be measured with a scale." },
+  }[kind];
+  return {
+    textHi: d.hi, textEn: d.en,
+    answer: d.ansHi, answerEn: d.ansEn,
+    solutionHi: d.whyHi, solutionEn: d.whyEn,
+    options: d.optsHi, optionsEn: d.optsEn,
+    typeKind: "fill-blank", minLevel,
   };
 }
 
 export function basicGeometryFigureDrafts(): BasicGeometryDraft[] {
+  // Kitab ke saare type ghuma kar (23 Dec): pehchan, segment
+  // naam, antar, khaali jagah, scale naap — sirf scale naapna
+  // hi baar-baar na aaye.
   return [
-    scaleDraft(0, 6, "A", "B", 1),
-    scaleDraft(2, 9, "P", "Q", 2),
-    scaleDraft(3, 8, "M", "N", 2),
-    scaleDraft(1, 7, "C", "D", 1),
-    scaleDraft(4, 10, "X", "Y", 3),
-    scaleDraft(0, 4, "E", "F", 1),
     identifyDraft("ray", 1),
-    identifyDraft("segment", 1),
-    identifyDraft("line", 2),
-    identifyDraft("point", 1),
     namingDraft("triangle", "list", 2),
-    namingDraft("triangle", "count", 1),
+    differenceDraft("line-segment", 1),
+    fillBlankDraft("segment-ends", 1),
+    scaleDraft(0, 6, "A", "B", 1),
+    identifyDraft("segment", 1),
     namingDraft("quadrilateral", "list", 2),
+    differenceDraft("ray-segment", 2),
+    fillBlankDraft("ray-end", 1),
+    scaleDraft(2, 9, "P", "Q", 2),
+    identifyDraft("line", 2),
+    namingDraft("triangle", "count", 1),
+    differenceDraft("line-ray", 2),
+    fillBlankDraft("line-sides", 1),
+    scaleDraft(3, 8, "M", "N", 2),
+    identifyDraft("point", 1),
     namingDraft("quadrilateral", "count", 2),
+    differenceDraft("point-segment", 2),
+    fillBlankDraft("point-place", 2),
+    scaleDraft(1, 7, "C", "D", 1),
     namingDraft("hexagon", "count", 3),
+    fillBlankDraft("segment-length", 2),
+    scaleDraft(4, 10, "X", "Y", 3),
     namingDraft("hexagon", "list", 3),
     joinDraft(4, 3, 3),
-    joinDraft(5, 6, 3),
-    joinDraft(7, 4, 4),
     endsDraft("ray-origin", 2),
+    scaleDraft(0, 4, "E", "F", 1),
+    joinDraft(5, 6, 3),
     endsDraft("segment-ends", 1),
+    joinDraft(7, 4, 4),
     endsDraft("line-through", 3),
   ];
 }

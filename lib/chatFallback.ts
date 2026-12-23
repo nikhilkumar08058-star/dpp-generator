@@ -89,29 +89,29 @@ function detectType(text: string): FeedbackType {
 function tipFor(text: string, hi: boolean): string {
   const t = text.toLowerCase();
   if (/download|pdf|file/.test(t)) return hi
-    ? "Ek tip abhi ke liye: Generate ke baad preview/download page par bada Download DPP PDF button aata hai. WhatsApp ke andar download atke to link copy karke Chrome me kholo, wahan pakka chalega. Purana DPP History se phir milta hai."
-    : "Quick tip: after Generate, the preview/download page has a big Download DPP PDF button. If download sticks inside WhatsApp, copy the link and open it in Chrome. Old DPPs are in History.";
+    ? "Download atke to link Chrome me kholo. Purana DPP History me milega."
+    : "Download atke to link Chrome me kholo. Purana DPP History me milega.";
   if (/login|sign|account|password/.test(t)) return hi
-    ? "Waise login ki zaroorat hi nahi hai — bina login DPP banta hai, record usi phone/browser me rehta hai. Login karne se record phone aur laptop dono par ek jaisa rehta hai."
-    : "By the way, login is not needed at all — DPP works without it, record stays in that phone/browser. Login keeps the record same on phone and laptop.";
+    ? "Bina login bhi DPP banta hai. Login se record phone-laptop dono par ek rehta hai."
+    : "Bina login bhi DPP banta hai. Login se record phone-laptop dono par ek rehta hai.";
   if (/mushkil|hard|tough|kathin|difficult/.test(t)) return hi
-    ? "Sawal zyada mushkil lage to Get me Basic ka % zyada rakho. Level chaar hain — Basic, Moderate, Advance, Olympiad — % teacher khud bharta hai, kul 100% rakho."
-    : "If questions feel too hard, keep Basic percentage higher in Get. There are four levels — Basic, Moderate, Advance, Olympiad — you fill the percentages yourself, total 100%.";
+    ? "Sawal mushkil lage to Get me aasan wale hisse ka % zyada rakho. Kul 100% rakho."
+    : "Sawal mushkil lage to Get me aasan wale hisse ka % zyada rakho. Kul 100% rakho.";
   if (/aasan|easy|halka|simple/.test(t)) return hi
-    ? "Aur tough chahiye to Get me Advance/Olympiad ka % badhao — unme soch/trick wale sawal zyada hote hain, par concept usi class ka rehta hai."
-    : "For tougher practice, raise Advance/Olympiad percentage in Get — more thinking/tricky questions, concept stays of the same class.";
+    ? "Mushkil sawal chahiye to Get me mushkil wale hisse ka % badhao."
+    : "Mushkil sawal chahiye to Get me mushkil wale hisse ka % badhao.";
   if (/repeat|dobara|wahi sawal|same/.test(t)) return hi
-    ? "Register me har sawal likha rehta hai, isliye wahi sawal saal bhar repeat nahi hona chahiye. Agar repeat dikha hai to ye pakadne wali baat hai."
-    : "Every question is recorded in the register, so the same question should never repeat in the year. If you saw one, that is worth fixing.";
+    ? "Wahi sawal repeat nahi hona chahiye. Dikha hai to ye theek karne wali baat hai."
+    : "Wahi sawal repeat nahi hona chahiye. Dikha hai to ye theek karne wali baat hai.";
   if (/constructions|rachna|chapter nahi|missing/.test(t)) return hi
-    ? "Class 3-10 sab class hain aur teacher apni class bhi bana sakta hai (jaise MJ 05, MJ 07). Apna chapter Teaching me khud likh sakte ho, uski photo/PDF bhej do to sawal bank me judenge — chapter list me na ho tab bhi kaam chalega."
-    : "All classes 3-10 are there, and a teacher can make their own class too (like MJ 05, MJ 07). Write your chapter yourself in Teaching and send its photo/PDF — questions will join the bank even if the chapter is not in the list.";
+    ? "Apna chapter Teaching me likho, photo/PDF bhejo. Sawal bank me jud jayenge."
+    : "Apna chapter Teaching me likho, photo/PDF bhejo. Sawal bank me jud jayenge.";
   if (/generate|ban nahi|button|kaam nahi|chal nahi|atak/.test(t)) return hi
-    ? "Tareeka ye hai: pehle apni class chuno, Teaching me chapter/sub-topic rakho, phir Get me kul sawal, MCQ/subjective ginti aur chapter/level ka % bhar kar Generate dabao. Preview ke baad Download DPP PDF milega."
-    : "The flow is: choose your class, keep chapter/sub-topic in Teaching, then in Get fill total questions, MCQ/subjective count and chapter/level percentages, and tap Generate. Download DPP PDF comes after preview.";
+    ? "Class chuno. Teaching me chapter rakho. Get me ginti aur % bharo. Generate dabao."
+    : "Class chuno. Teaching me chapter rakho. Get me ginti aur % bharo. Generate dabao.";
   if (/answer key|jawab|solution|hal/.test(t)) return hi
-    ? "Answer Key alag PDF me milti hai, sirf teacher ke liye — usme har sawal ka sirf sahi jawab hai, hal nahi hai. Ek page ki hoti hai."
-    : "The Answer Key is a separate PDF for the teacher only — it has only the correct answer for every question, no solution. It is one page.";
+    ? "Answer Key alag PDF hai, sirf teacher ke liye. Ek page ki hoti hai."
+    : "Answer Key alag PDF hai, sirf teacher ke liye. Ek page ki hoti hai.";
   return "";
 }
 
@@ -225,32 +225,18 @@ const wantsTeach = (t: string) =>
   /website chalana sikhao|chalana sikha|kaise (generate|bana|chalau|use)|dpp kaise|generate karun|generate karna|roadmap|guide|sikhao|teach me|how to (generate|use|make)/i.test(t);
 
 function roadmapReply(hi: boolean, className?: string): string {
+  void hi;
   const cls = className?.trim();
-  return hi
-    ? [`Bilkul Boss, pura roadmap deta hoon${cls ? ` — aap abhi ${cls} par ho, wahi class ki baat kar raha hoon` : ""}:`,
-       "1. Apni class chuno — Class 3 se Class 10 tak sab hain. Teacher apni class bhi bana sakta hai apne naam se, jaise MJ 05 (Class 5) ya MJ 07 (Class 7). Har class ka record alag rehta hai.",
-       "2. Teaching me apne chapter/sub-topic likho aur status rakho (Not Started / Ongoing / Completed). Aaj ki class ki photo (30 tak) ya poore chapter ka PDF (20 page tak) bhejo — sawal bank me judenge.",
-       "3. Get me jao — kul sawal 5 se 100, MCQ kitne aur subjective kitne, chapter/sub-topic ka % aur level ka % khud bharo. Box khaali aate hain, aapka command hi chalega, kul 100% rakho.",
-       "4. Level chaar hain — Basic, Moderate, Advance, Olympiad. Hindi ya English paper chuno, phir Generate dabao.",
-       "5. Preview dekho — sawal pasand na aaye to 'Ye sawal badlo', galti dikhe to 'Galti batao'. Phir Download DPP PDF dabao.",
-       "6. Answer Key alag PDF hai — sirf teacher ke liye, usme sirf sahi jawab hai (hal nahi), ek page. Bachchon ko mat dena.",
-       "7. Test Paper chahiye to Get me Test Paper chuno — 2/3/5 marks wale sawal, kul marks, time aur page ginti aap tay karte ho.",
-       "8. Purana DPP History se phir download hota hai. Login zaroori nahi — bina login DPP banta hai; login se record phone-laptop dono par ek rehta hai.",
-       "9. Kahin atko to yahi chat me 📎 se screenshot bhej do, main dekh kar bata dunga.",
-       "Photo wali guide PDF bhi hai — chat ke upar button se download kar lo, har step photo ke saath hai.",
-       "Ab try karo, jahan atko wahi bolo — main yahi hoon."].join("\n")
-    : [`Of course Boss, here is the full roadmap${cls ? ` — you are on ${cls} right now, so I am talking about that class` : ""}:`,
-       "1. Choose your class — Class 3 to Class 10 are all there. A teacher can also make their own class with their own name, like MJ 05 (Class 5) or MJ 07 (Class 7). Every class record stays separate.",
-       "2. In Teaching, write your chapters/sub-topics and keep their status (Not Started / Ongoing / Completed). Send today's class photos (up to 30) or the whole chapter PDF (up to 20 pages) — questions will join the bank.",
-       "3. Go to Get — total questions 5 to 100, how many MCQ and subjective, chapter/sub-topic percentage and level percentage, all filled by you. Boxes come empty, your command runs, keep total 100%.",
-       "4. Four levels — Basic, Moderate, Advance, Olympiad. Choose Hindi or English paper, then tap Generate.",
-       "5. See the preview — if a question is not liked tap 'Change this question', if there is a mistake tap 'Tell the mistake'. Then tap Download DPP PDF.",
-       "6. Answer Key is a separate PDF — teacher only, correct answers only (no solution), one page. Do not give it to students.",
-       "7. For a Test Paper, choose Test Paper in Get — 2/3/5 marks questions, total marks, time and pages are set by you.",
-       "8. Old DPPs download again from History. Login is not needed — DPP works without it; login keeps the record same on phone and laptop.",
-       "9. Stuck anywhere? Send a screenshot here with 📎 and I will look and tell you.",
-       "There is also a photo guide PDF — download it from the button at the top of this chat; every step has a photo.",
-       "Now try it; tell me where you get stuck — I am right here."].join("\n");
+  // Chhoti simple Hindi hidayat (23 Dec) — lambi English nahi.
+  return [
+    `Boss, bas itna hai${cls ? ` — tum abhi ${cls} par ho` : ""}:`,
+    "1. Apni class chuno.",
+    "2. Teaching me chapter add karo. Photo ya PDF bhejo.",
+    "3. Get me sawal ki ginti aur % bharo. Generate dabao.",
+    "4. Preview dekho. Phir PDF download karo.",
+    "5. Answer Key alag PDF hai, sirf teacher ke liye.",
+    "Kahin atko to 📎 se photo bhej do. Main yahi hoon.",
+  ].join("\n");
 }
 
 // Saar apne shabdon me (Batch B point 12): user ki personal baat

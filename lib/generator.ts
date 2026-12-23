@@ -1,6 +1,6 @@
 import type { Difficulty, DppConfig, Question } from "./types";
 import { CHAPTERS, chapterById } from "./syllabus";
-import { conceptKey, fingerprint, hasNearDuplicate, patternKey, stripFaltu, structuralKey } from "./duplicates";
+import { conceptKey, fingerprint, hasNearDuplicate, patternKey, questionTypeOf, stripFaltu, structuralKey, typeCapOf } from "./duplicates";
 import { validateQuestion } from "./validation";
 import { THINKING_EXTRA_A } from "./thinking-extra-a";
 import { THINKING_EXTRA_B } from "./thinking-extra-b";
@@ -2063,6 +2063,15 @@ export function generateQuestions(args: {
     const k = conceptKey(q.textHi);
     coreUse.set(k, (coreUse.get(k) ?? 0) + 1);
   }
+  // Type seema (23 Dec): ek hi type (scale naapna, kshetraphal)
+  // shabd/ank badal kar baar-baar nahi — kitab ke baaki type ko
+  // jagah mile. Pool chhota ho to aakhiri koshishon me dheeli.
+  const typeUse = new Map<string, number>();
+  for (const q of sameDpp) {
+    const k = questionTypeOf(q);
+    typeUse.set(k, (typeUse.get(k) ?? 0) + 1);
+  }
+  const typeCap = typeCapOf(count + sameDpp.length);
   // Asli (bina variant) pattern is DPP me kitni baar aa chuka — dusri
   // baar wahi template/copy aaye to variant-transform se alag angle.
   const basePatternUse = new Map<string, number>();
@@ -2503,6 +2512,8 @@ export function generateQuestions(args: {
       if (direction !== "direct" && direction === prevDirection && slotAttempts < 80) { continue; }
       const dirCap = Math.ceil((slotIdx + 1) / 4) + 1;
       if (direction !== "direct" && (directionUse.get(direction) ?? 0) >= dirCap && slotAttempts < 80) { continue; }
+      const draftType = questionTypeOf(draft);
+      if ((typeUse.get(draftType) ?? 0) >= typeCap && slotAttempts < 200) { continue; }
       // MCQ-ready answer: plain number, or number + short unit ("5 सेमी").
       // Bhinn/anupaat jawab (1/6, 3:4) ko number+ikayi mat samjho —
       // "/6" ikayi ban jata tha aur vikalp bigad jate the, isliye
@@ -2602,7 +2613,7 @@ export function generateQuestions(args: {
         duplicateAlreadyChecked: true,
       });
       const q: Question = { ...base, validation, status: validation.passed ? "approved" : "quarantined" };
-      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; if (draft.figure && figureNeeded(draft)) figureMade++; if (isLengthyText(draft.textHi)) lengthyMade++; placedTexts.push(q); placedByPattern.set(patKey, [...(placedByPattern.get(patKey) ?? []), q]); placed = true; }
+      if (validation.passed) { out.push(q); workingBank.push(q); usedTemplates.add(tpl); templateUse.set(tpl, (templateUse.get(tpl) ?? 0) + 1); patternUse.set(patKey, (patternUse.get(patKey) ?? 0) + 1); coreUse.set(draftCoreKey, (coreUse.get(draftCoreKey) ?? 0) + 1); basePatternUse.set(origPatKey, (basePatternUse.get(origPatKey) ?? 0) + 1); directionUse.set(direction, (directionUse.get(direction) ?? 0) + 1); typeUse.set(draftType, (typeUse.get(draftType) ?? 0) + 1); prevDirection = direction; if (isMcq) mcqMade++; if (draft.figure && figureNeeded(draft)) figureMade++; if (isLengthyText(draft.textHi)) lengthyMade++; placedTexts.push(q); placedByPattern.set(patKey, [...(placedByPattern.get(patKey) ?? []), q]); placed = true; }
       else {
         // Wahi template baar-baar quarantine ho to is slot me chhod do,
         // warna fresh-template wala deadlock yahan bhi slot khaali rakhega.

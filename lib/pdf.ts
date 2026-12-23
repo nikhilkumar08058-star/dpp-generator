@@ -134,6 +134,39 @@ export function layoutCandidates(): PaperLayout[] {
   return out;
 }
 
+/**
+ * Page aadha khaali na rahe (23 Dec, CL03 DPP 3 page 2 aadha
+ * khaali tha): teacher ne page ginti na di ho to font/gap ke
+ * kuch hisaab naap kar woh layout chuno jisme aakhiri page
+ * sabse zyada bhara ho — page ginti default se zyada kabhi
+ * nahi, font padhne layak (15.5 se neeche nahi), sawal aur
+ * uski figure hamesha ek hi page par (paginateHeights poora
+ * sawal ek block me rakhta hai).
+ */
+export function balancedLayoutCandidates(): PaperLayout[] {
+  const out: PaperLayout[] = [DEFAULT_LAYOUT];
+  for (const font of [15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19])
+    for (const gap of [10, 14, 18, 22, 26, 30, 36, 42])
+      out.push({ font, lh: font >= 17 ? 1.6 : 1.55, gap, headerScale: 1 });
+  return out;
+}
+
+/** Layout kitna sahi hai: kam page, aakhiri page bhara, font aam. */
+export function balancedLayoutScore(
+  pages: number[][], headerH: number, qHeights: number[],
+  layout: PaperLayout,
+): number {
+  const last = pages[pages.length - 1] ?? [];
+  const lastH = (pages.length === 1 ? headerH : 0)
+    + last.reduce((sum, qi) => sum + (qHeights[qi] ?? 60), 0);
+  const fill = Math.min(1, lastH / PAGE_CONTENT_LIMIT);
+  // Aakhiri page 55% se kam bhara ho to badi keemat; 65-95% sabse sahi.
+  const fillCost = fill < 0.55 ? (0.55 - fill) * 400
+    : fill > 0.97 ? (fill - 0.97) * 100 : Math.abs(fill - 0.8) * 20;
+  return pages.length * 1000 + fillCost
+    + Math.abs(layout.font - 17) * 4 + Math.abs(layout.gap - 18) * 0.15;
+}
+
 /** Sahi page walon me sabse padhne layak layout ka score. */
 export function layoutScore(layout: PaperLayout): number {
   return Math.abs(layout.font - 17) * 10
@@ -616,7 +649,7 @@ export function questionHtml(q: Question, i: number, answerKey: boolean, opts: P
   const safeQ = applyFigureRule(stripFigureAnswer(q));
   const fig = safeQ.figure
     ? figureImg(safeQ.figure, opts.language === "en" ? "en" : "hi") : "";
-  return `<div style="position:relative;z-index:1;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(safeQ.textHi)) : hasUsableEnglishText(safeQ.textEn) ? cleanQuestionText(safeQ.textEn) : "Question is being translated into English…")}</div>${marksTag}</div>${fig}${options}${key}</div>`;
+  return `<div style="position:relative;z-index:1;break-inside:avoid;page-break-inside:avoid;margin-bottom:${opts.questionGap ?? 18}px;"><div style="display:flex;justify-content:space-between;gap:16px;"><div><strong>${i + 1}.</strong> ${mathHtml(hi ? hindiPaperText(cleanQuestionText(safeQ.textHi)) : hasUsableEnglishText(safeQ.textEn) ? cleanQuestionText(safeQ.textEn) : "Question is being translated into English…")}</div>${marksTag}</div>${fig}${options}${key}</div>`;
 }
 
 export interface DppPdfResult { blob: Blob; filename: string; size: number; pages: number; }
@@ -776,7 +809,18 @@ async function buildOnce(args: {
       exact.sort((a, b) => score(a) - score(b));
       chosen = exact[0];
     } else {
-      chosen = tryLayout({ font: 17, lh: 1.65, gap: 18, headerScale: 1 });
+      // Page ginti teacher ne nahi di: aakhiri page aadha khaali
+      // na rahe, isliye kuch layout naap kar sabse bhara chuno
+      // (23 Dec). Page ginti default se zyada kabhi nahi hogi.
+      const base = tryLayout(DEFAULT_LAYOUT);
+      const cands = balancedLayoutCandidates().map(tryLayout)
+        .filter((c) => c.effective <= base.effective);
+      cands.sort((a, b) =>
+        balancedLayoutScore(a.pages, a.headerH,
+          a.heights.slice(1), a.layout)
+        - balancedLayoutScore(b.pages, b.headerH,
+          b.heights.slice(1), b.layout));
+      chosen = cands[0] ?? base;
     }
     const { heights, headerH, pages } = chosen;
     stage.style.fontSize = `${chosen.layout.font}px`;

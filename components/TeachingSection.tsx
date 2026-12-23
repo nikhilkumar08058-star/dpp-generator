@@ -130,6 +130,18 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
   const [photoNote, setPhotoNote] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoMsg, setPhotoMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const chapterSelectRef = useRef<HTMLSelectElement | null>(null);
+  const [chapterMissing, setChapterMissing] = useState(false);
+  // Chapter na chuna ho to wahi box laal karke saamne lao —
+  // teacher ko dhoondhna na pade (23 Dec, photo/PDF dikkat).
+  const askChapterFirst = () => {
+    setChapterMissing(true);
+    setPhotoMsg({ ok: false, text: L(
+      "Pehle chapter chuno (neeche laal box), phir Bhejo dabao. Sawal usi chapter ke banege.",
+      "Pehle chapter chuno (neeche laal box), phir Bhejo dabao. Sawal usi chapter ke banege.") });
+    chapterSelectRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => chapterSelectRef.current?.focus(), 350);
+  };
   const uploadedPathRef = useRef(""); // upload ho gaya, summary baki ho to dobara upload nahi
   // PDF (poora chapter ek baar me)
   const pdfRef = useRef<HTMLInputElement | null>(null);
@@ -425,12 +437,7 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
     // Chapter chune bina PDF/photo bheja to sawal kisi chapter me
     // jud hi nahi payenge aur DPP bank se kuch se kuch banega
     // (CL03, Manish 22 Dec raat). Chapter hai to pehle chuno.
-    if (mine.length && !photoFor) {
-      setPhotoMsg({ ok: false, text: L(
-        "First choose which chapter / sub-topic this is of, then tap Send — questions will be made from this PDF for that same chapter only.",
-        "Pehle chuno ye kis chapter / sub-topic ka hai, phir Bhejo dabao — is PDF se sawal usi chapter ke banege.") });
-      return;
-    }
+    if (mine.length && !photoFor) { askChapterFirst(); return; }
     setPhotoBusy(true);
     setPhotoMsg(null);
     try {
@@ -494,8 +501,8 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
     }
     if (file.size > PDF_MAX_BYTES) {
       setPhotoMsg({ ok: false, text: L(
-        `This PDF is too big (${Math.round(file.size / 1048576)} MB). Please send a PDF up to 25 MB, or split the chapter into smaller PDFs.`,
-        `Ye PDF bahut bada hai (${Math.round(file.size / 1048576)} MB). 25 MB tak ka PDF bhejo, ya chapter ko chhote PDF me baant kar bhejo.`) });
+        `PDF bada hai (${Math.round(file.size / 1048576)} MB). 25 MB tak ka PDF bhejo. Ya page ki photo bhej do — photo wala button upar hai, woh aasan hai.`,
+        `PDF bada hai (${Math.round(file.size / 1048576)} MB). 25 MB tak ka PDF bhejo. Ya page ki photo bhej do — photo wala button upar hai, woh aasan hai.`) });
       return;
     }
     setPdfBusy(true);
@@ -508,13 +515,13 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
         truncated: rendered.truncated });
       if (rendered.truncated)
         setPhotoMsg({ ok: true, text: L(
-          `PDF has ${rendered.pageCount} pages. First ${PDF_MAX_PAGES} pages will be read — send the remaining pages as a separate PDF.`,
-          `PDF me ${rendered.pageCount} page hain. Pehle ${PDF_MAX_PAGES} page padhe jayenge — baaki page alag PDF bana kar bhej dena.`) });
+          `PDF me ${rendered.pageCount} page hain. Pehle ${PDF_MAX_PAGES} page padhe jayenge. Baaki page baad me alag bhej dena.`,
+          `PDF me ${rendered.pageCount} page hain. Pehle ${PDF_MAX_PAGES} page padhe jayenge. Baaki page baad me alag bhej dena.`) });
     } catch {
       setPdf(null);
       setPhotoMsg({ ok: false, text: L(
-        "This PDF could not be opened (it may have a password). Please choose another PDF, or send photos of the pages.",
-        "Ye PDF khul nahi paya (password ho sakta hai). Dusra PDF chuno, ya page ki photo bhej do.") });
+        "PDF khula nahi (password ho sakta hai). Page ki photo bhej do — upar photo wala button hai.",
+        "PDF khula nahi (password ho sakta hai). Page ki photo bhej do — upar photo wala button hai.") });
     }
     setPdfBusy(false);
   }
@@ -524,12 +531,7 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
     // Chapter chune bina PDF/photo bheja to sawal kisi chapter me
     // jud hi nahi payenge aur DPP bank se kuch se kuch banega
     // (CL03, Manish 22 Dec raat). Chapter hai to pehle chuno.
-    if (mine.length && !photoFor) {
-      setPhotoMsg({ ok: false, text: L(
-        "First choose which chapter / sub-topic this is of, then tap Send — questions will be made from this PDF for that same chapter only.",
-        "Pehle chuno ye kis chapter / sub-topic ka hai, phir Bhejo dabao — is PDF se sawal usi chapter ke banege.") });
-      return;
-    }
+    if (mine.length && !photoFor) { askChapterFirst(); return; }
     setPhotoBusy(true);
     setPhotoMsg(null);
     try {
@@ -604,9 +606,12 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
       <div className="card card-tight space-y-3">
         <h3 className="text-lg font-black text-brand">
           {L("Send today's class photo or chapter PDF", "Aaj ki class ki photo ya chapter ka PDF bhejo")}</h3>
+        <p className="text-sm font-semibold text-slate-700">{L(
+          "1. Photo ya PDF chuno. 2. Chapter chuno. 3. Bhejo dabao. Bas.",
+          "1. Photo ya PDF chuno. 2. Chapter chuno. 3. Bhejo dabao. Bas.")}</p>
         <p className="text-sm text-slate-600">{L(
-          "Send photos of what you taught today — choose many photos at once, or add them one by one with “Add more photos” (up to 30 at once) — or the whole chapter PDF at once (up to 20 pages, 25 MB). For a whole chapter PDF just choose the chapter — questions will go into the right sub-topics by themselves. Choose a sub-topic only when the photo/PDF is of that one sub-topic.",
-          "Aaj jo padhaya uski photo bhejo — ek saath bahut saari photo chuno, ya “Aur photo jodo” se ek-ek karke jodte jao (ek baar me 30 tak) — ya poore chapter ka PDF ek baar me bhejo (20 page tak, 25 MB tak). Poore chapter ke PDF ke liye sirf chapter chuno — sawal sahi sub-topic me khud jud jayenge. Sub-topic tabhi chuno jab photo/PDF sirf usi ek sub-topic ka ho.")}</p>
+          "Photo 30 tak ek saath. PDF 20 page, 25 MB tak. Poora chapter ho to sirf chapter chuno.",
+          "Photo 30 tak ek saath. PDF 20 page, 25 MB tak. Poora chapter ho to sirf chapter chuno.")}</p>
         <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
           aria-label={L("Choose photos", "Photo chuno")}
           onChange={(e) => { pickPhotos(e.target.files, appendRef.current); appendRef.current = false; e.target.value = ""; }} />
@@ -614,11 +619,11 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
           aria-label={L("Choose PDF", "PDF chuno")}
           onChange={(e) => { pickPdf(e.target.files?.[0]); e.target.value = ""; }} />
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-gold min-w-0 flex-1 py-5 text-xl font-black"
+          <button type="button" className="btn-gold min-w-0 flex-1 py-3.5 text-lg font-black"
             onClick={() => fileRef.current?.click()}>
             📷 {pdfBusy ? L("Opening photos…", "Photo khul rahi hai…") : L("Send photos", "Photo bhejo")}
           </button>
-          <button type="button" className="btn-primary min-w-0 flex-1 py-5 text-xl font-black"
+          <button type="button" className="btn-primary min-w-0 flex-1 py-3.5 text-lg font-black"
             disabled={pdfBusy} onClick={() => pdfRef.current?.click()}>
             📄 {pdfBusy ? L("Opening PDF…", "PDF khul raha hai…")
               : L("Send chapter PDF", "Chapter ka PDF bhejo")}
@@ -666,8 +671,11 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
             )}
             <label className="block font-semibold">
               {photo || pdf?.kind === "photos" ? L("These photos are of which chapter / sub-topic?", "Ye photo kis chapter / sub-topic ki hai?") : L("This PDF is of which chapter? (whole chapter = choose only the chapter)", "Ye PDF kis chapter ka hai? (poora chapter hai to sirf chapter chuno)")}
-              <select className="input mt-1" value={photoFor}
-                onChange={(e) => setPhotoFor(e.target.value)}>
+              <select ref={chapterSelectRef}
+                className="input mt-1" value={photoFor}
+                style={chapterMissing && !photoFor
+                  ? { borderColor: "#DC2626", borderWidth: 2 } : undefined}
+                onChange={(e) => { setPhotoFor(e.target.value); setChapterMissing(false); }}>
                 <option value="">{L("— Choose —", "— Chuno —")}</option>
                 {/* Order (Manish 20 Dec): ongoing chapter ka poora-chapter
                     option + uske sub-topic pehle, baaki chapter neeche.
@@ -696,10 +704,15 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
                 })()}
               </select>
             </label>
+            {mine.length > 0 && !photoFor && (
+              <p className="text-sm font-bold text-red-700">{L(
+                "Chapter chuno, phir Bhejo dabao.",
+                "Chapter chuno, phir Bhejo dabao.")}</p>
+            )}
             {mine.length === 0 && (
               <p className="text-sm text-slate-600">{L(
-                "No topic added yet for this class. You can still send it — just write the topic name in the note below.",
-                "Is class me abhi koi topic add nahi hai. Phir bhi bhej sakte ho — neeche note me topic ka naam likh do.")}</p>
+                "Chapter add nahi hai. Neeche note me chapter ka naam likh kar bhej do.",
+                "Chapter add nahi hai. Neeche note me chapter ka naam likh kar bhej do.")}</p>
             )}
             <label className="block font-semibold">
               {L("Note (only if you want)", "Note (chaaho to likho)")}
@@ -741,8 +754,8 @@ export function TeachingSection({ lang, cls, className, syncEpoch = 0, onPhotoHy
         <h3 className="text-lg font-black text-brand">
           {L(`My topics — ${clsLabel}`, `Mere topic — ${clsLabel}`)}</h3>
         <p className="text-sm text-slate-600">{L(
-          "Add a topic when you start it — like Real Numbers now, Polynomials when you reach it. Add as many times as you want.",
-          "Jab topic shuru karo tab add karo — jaise abhi Real Numbers, Polynomial par jao tab woh. Jitni baar chaaho add kar sakte ho.")}</p>
+          "Jo chapter shuru karo, wahi yahan add karo.",
+          "Jo chapter shuru karo, wahi yahan add karo.")}</p>
         <div className="flex flex-wrap items-center gap-2">
           <input className="input min-w-0 flex-[1_1_170px]" value={newTopic}
             placeholder={L("Topic name, e.g. Real Numbers", "Topic ka naam, jaise Real Numbers")}

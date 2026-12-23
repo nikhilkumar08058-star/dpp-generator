@@ -202,8 +202,8 @@ export function FeedbackAssistant(props: {
   const greet = (): Bubble => ({
     role: "assistant", time: nowTime(),
     text: L(
-      "Hello boss, I am Talk Me — I will understand your problem. Talk to me freely, just like on WhatsApp. Where did you get stuck, what shortcoming did you feel, or what change do you want? Want me to teach you how to use this website / generate a DPP? Just ask, or tap the chip below. You can also attach up to 5 photos/screenshots at once with the 📎 button. Only a short summary of the problem reaches our team, saved as 'yes pending' so it is never lost — our full chat stays here, and the fix happens after your yes.",
-      "Namaste boss, main Talk Me hoon — tumhari problem samjhega. Mujhse khul ke baat karo, bilkul WhatsApp jaise. Kahan atke, kya kami lagi, ya kya change chahiye? Website chalana / DPP generate karna sikhna hai to bas bolo, ya neeche wala chip dabao. 📎 button se ek saath 5 photo/screenshot tak bhej sakte ho. Sirf problem ka chhota saar team tak jayega, 'haan baaki' likh kar save rahega taaki baat gayab na ho — hamari puri baat-cheet yahi rahegi, fix tumhari haan ke baad hoga."),
+      "Namaste boss, main Talk Me hoon. Kahan atke? Bas bolo. Photo bhi bhej sakte ho (📎).",
+      "Namaste boss, main Talk Me hoon. Kahan atke? Bas bolo. Photo bhi bhej sakte ho (📎)."),
   });
 
   function start() {
@@ -691,12 +691,12 @@ export function FeedbackAssistant(props: {
         <button onClick={start}
           aria-label={L("Talk Me — I will understand your problem", "Talk Me — tumhari problem samjhega")}
           className="sd-chat-btn group fixed bottom-[calc(68px+env(safe-area-inset-bottom))] right-2 z-50 flex flex-col items-center gap-0.5 lg:bottom-6 lg:right-6 lg:gap-1">
-          <span className={`relative flex h-11 w-11 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-all group-hover:scale-105 group-active:scale-95 lg:h-16 lg:w-16 ${pageScrolled ? "scale-90 opacity-90 lg:scale-100 lg:opacity-100" : ""}`}
+          <span className={`relative flex h-10 w-10 items-center justify-center rounded-full shadow-card ring-2 ring-white transition-all group-hover:scale-105 group-active:scale-95 lg:h-12 lg:w-12 ${pageScrolled ? "scale-90 opacity-90 lg:scale-100 lg:opacity-100" : ""}`}
             style={{ background: "#0A2E6E" }}>
             {/* Ek baar halki pulse — dhyaan jaye, pareshan na kare */}
             <span className="absolute inset-0 animate-ping rounded-full opacity-25"
               style={{ background: "#FFD93D", animationIterationCount: 1, animationDuration: "1.2s" }} />
-            <span className="scale-[0.62] lg:scale-100"><TalkMeAvatar size={52} /></span>
+            <span className="scale-[0.58] lg:scale-[0.78]"><TalkMeAvatar size={52} /></span>
             {/* Chat bubble nishan — saaf pata chale ye chatbot hai */}
             <span className="absolute -left-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full text-[11px] shadow ring-2 ring-white lg:h-6 lg:w-6 lg:text-[13px]"
               style={{ background: "#FFD93D" }} aria-hidden="true">💬</span>
@@ -776,8 +776,8 @@ export function FeedbackAssistant(props: {
               style={{ background: "#ECE5DD" }}>
               <p className="mx-auto mb-2 w-fit rounded-lg px-3 py-1 text-center text-xs font-semibold text-slate-600 shadow-sm"
                 style={{ background: "#FDF3C6" }}>
-                {L("Only the problem summary reaches our team — full chat stays here. Photo is only to understand the problem.",
-                   "Sirf problem ka saar team tak jayega — puri baat-cheet yahi rahegi. Photo sirf problem samajhne ke liye hai.")}
+                {L("Baat yahi rahegi. Sirf problem ka saar team tak jayega.",
+                   "Baat yahi rahegi. Sirf problem ka saar team tak jayega.")}
               </p>
               <a href="/dpp-website-guide.pdf" download
                 className="mx-auto mb-2 flex w-fit items-center gap-2 rounded-full px-4 py-2 text-[13px] font-bold text-white shadow"

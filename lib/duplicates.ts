@@ -321,3 +321,48 @@ export function checkDuplicate(
   }
   return best;
 }
+
+/**
+ * Sawal ka TYPE (23 Dec, CL03 asal case): ek hi type ke sawal
+ * (jaise scale par naapna) shabd badal-badal kar 4 baar aa gaye,
+ * kitab ke baaki type gayab rahe. Type pehchan concept + poochhne
+ * ke dhang se hoti hai — Hindi-English dono, sab classes.
+ * Ek paper me ek type ki seema typeCapOf se lagegi; dusre type
+ * khatm ho jayein tabhi seema dheeli hogi (chayan wala rasta).
+ */
+export function questionTypeOf(q: {
+  textHi?: string; textEn?: string;
+  figure?: { kind?: string } | null;
+}): string {
+  const t = `${q.textHi ?? ""} ${q.textEn ?? ""}`;
+  const fig = q.figure?.kind ?? "";
+  if (/खाली जगह|रिक्त स्थान|fill in the blank/i.test(t)) return "fill-blank";
+  if (/में क्या अंतर|अंतर (लिखिए|बताइए)|difference between|distinguish between/i.test(t))
+    return "difference";
+  if (fig === "ruler" || /स्केल|पैमाना|\bscale\b|\bruler\b/i.test(t))
+    return "scale-measure";
+  if (/सभी रेखाखंडों के नाम|रेखाखंडों के नाम लिखिए|name all the line segments|name the line segments/i.test(t))
+    return "name-segments";
+  if (/कुल कितने रेखाखंड|how many line segments/i.test(t)) return "count-segments";
+  if (/कौन-सी है|कौन सा है|which of these is|identify/i.test(t)
+    && /किरण|रेखाखंड|रेखा|बिंदु|\bray\b|line segment|\bline\b|\bpoint\b/i.test(t))
+    return "identify";
+  if (/पक्का सिरा|दोनों सिरे|fixed end|two ends|starting point/i.test(t)
+    && /किरण|रेखाखंड|\bray\b|segment/i.test(t)) return "ends";
+  if (/सममिति|symmetry/i.test(t)) return "symmetry";
+  if (/परिमाप|perimeter/i.test(t)) return "perimeter";
+  if (/क्षेत्रफल|\barea\b/i.test(t)) return "area";
+  if (/आयतन|volume/i.test(t)) return "volume";
+  if (/पृष्ठीय|surface area/i.test(t)) return "surface-area";
+  if (/कोण|angle|protractor|चाँदा/i.test(t)) return "angle";
+  if (/त्रिज्या|व्यास|radius|diameter/i.test(t)) return "circle-measure";
+  // Aam type: figure kind + poochhne ka dhang.
+  const ask = /कितना|कितनी|कितने|how (much|many)|find|calculate|निकालिए/i.test(t)
+    ? "find" : /लिखिए|write|name/i.test(t) ? "write"
+    : /क्यों|why|explain|समझाइए/i.test(t) ? "why" : "ask";
+  return `${fig || "text"}:${ask}`;
+}
+
+/** Ek type ek paper me zyada se zyada kitni baar (23 Dec). */
+export const typeCapOf = (total: number): number =>
+  total <= 10 ? 2 : total <= 30 ? 3 : Math.max(3, Math.ceil(total / 10));

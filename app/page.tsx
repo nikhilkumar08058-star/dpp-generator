@@ -23,7 +23,7 @@ import { STANDARD_CLASSES, baseClassOfCustom, classDisplayName, createCustomClas
   customClassNameError, deleteCustomClass, isCustomClassId,
   loadCustomClasses, setCustomClassBase, type CustomClass } from "@/lib/customClasses";
 import { mcqFirst, rotateDirections } from "@/lib/direction";
-import { conceptKey, hasNearDuplicate } from "@/lib/duplicates";
+import { conceptKey, hasNearDuplicate, questionTypeOf, typeCapOf } from "@/lib/duplicates";
 import { questionOptionsOk, questionEnglishReady, englishOptions, englishOptionText, hasDevanagari, hasUsableEnglishText } from "@/lib/mcqOptions";
 import { questionFitsChapter } from "@/lib/mixTemplates";
 import { bankQuestionFitsSlice } from "@/lib/bankMatch";
@@ -79,6 +79,13 @@ export default function Home() {
     try { localStorage.setItem("dpp-ui-lang-v1", next); } catch { /* ignore */ }
   };
   const L = (en: string, wa: string) => (lang === "en" ? en : wa);
+  // Level screen/paper/title par kabhi nahi (23 Dec): purane
+  // paper ke title me "(Basic)" chipka ho to dikhate samay hata
+  // do. Level chunne wale button teacher ka command hain, woh
+  // waise hi rahenge — sirf label wala dikhawa band hai.
+  const cleanPaperTitle = (title: string) => (title ?? "")
+    .replace(/\s*\((Basic|Medium|Moderate|Advance|Advanced|Mixed|Olympiad(\/IIT)?|Teacher % plan)\)\s*$/i, "")
+    .trim();
   const [saveError, setSaveError] = useState("");
   // Normal insaan ke liye simple error — technical table/database naam kabhi nahi.
   const friendlyError = (e: unknown) => {
@@ -1198,13 +1205,12 @@ export default function Home() {
       : [...new Set([selChapter, ...completedSameClass])];
     const topicIds = !weekly && !over && dppType === "topic" && selTopic !== "all" ? [selTopic] : undefined;
     const topicName = topicIds ? chapterById(selChapter)?.topics.find((t) => t.id === selTopic)?.nameEn : undefined;
-    const levelName = weekly ? "Weekly Test"
-      : { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed", olympiad: "Olympiad/IIT" }[effLevel] ?? "Medium";
+    // Title me level kabhi nahi (23 Dec) — level andar ki baat hai.
     const dppTitle = weekly
       ? `Class ${effClass} Maths — Weekly Test — ${weeklyChapters.map((id) => chapterById(id)?.nameEn).join(", ")}`
       : `${numberLabelOf(effConfig) ? numberLabelOf(effConfig) + " · " : ""}Class ${effClass} Maths — ` + (topicName
         ? `${chapterById(effChapter)?.nameEn} — ${topicName}`
-        : chapterIds.map((id) => chapterById(id)?.nameEn).join(", ")) + ` (${levelName})`;
+        : chapterIds.map((id) => chapterById(id)?.nameEn).join(", "));
     // Specific topic chosen => ONLY that topic. Revision mix would silently
     // add other chapters' questions ("other topic" confusion in feedback),
     // so it applies only to whole-chapter DPPs.
@@ -1676,8 +1682,8 @@ export default function Home() {
     savePhotoRecord(rec); // record bache — dobara photo nahi bhejni padegi
     let failReason = "";
     try {
-      onProgress?.(L("✓ Photo received. AI is reading the photo and making questions (Basic/Moderate/Advance/Olympiad)…",
-        "✓ Photo mil gayi. AI photo padh kar sawal bana raha hai (Basic/Moderate/Advance/Olympiad)…"));
+      onProgress?.(L("✓ Photo received. AI is reading the photo and making questions…",
+        "✓ Photo mil gayi. AI photo padh kar sawal bana raha hai…"));
       const [head, data] = p.dataUrl.split(",");
       const mimeType = head.match(/data:(image\/[a-z]+)/)?.[1] ?? "image/jpeg";
       const result = await callHybrid({ mode: "photo", classNo: cls,
@@ -1698,8 +1704,7 @@ export default function Home() {
       const added = result?.ok
         ? addHybridGrouped(drafts, cls, p.chapterName, p.subTopicName, p.subTopicNames) : [];
       if (added.length) {
-        const per = HYBRID_LEVELS.map((lv) =>
-          `${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv]} ${added.filter((q) => q.hybridLevel === lv).length}`).join(" · ");
+        const per = L(`${added.length} questions added`, `${added.length} sawal jude`);
         // Kisi level me kam jude hon to peeche refill ki koshish bhi ho.
         void maybeRefill(rec, added);
         const subLine = subCountLine(added);
@@ -1786,8 +1791,7 @@ export default function Home() {
       } catch { /* ek batch fail ho to baaki batch chalega */ }
     }
     if (addedAll.length) {
-      const per = HYBRID_LEVELS.map((lv) =>
-        `${{ basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" }[lv]} ${addedAll.filter((q) => q.hybridLevel === lv).length}`).join(" · ");
+      const per = L(`${addedAll.length} questions added`, `${addedAll.length} sawal jude`);
       // Har sub-topic ka record bache — refill usi sub-topic ke liye ho,
       // dobara PDF na bhejna pade.
       for (const sub of new Set(addedAll.map((q) => q.hybridSubTopicName ?? ""))) {
@@ -1919,7 +1923,8 @@ export default function Home() {
       const pickFromBank = (pool: Question[], mcqWant: number, count: number,
         already: Question[], figureQuota = 0): Question[] => {
         const chosen: Question[] = [];
-        const take = (wantMcq: boolean, n: number, figureOnly = false) => {
+        const take = (wantMcq: boolean, n: number, figureOnly = false,
+          relaxType = false) => {
           for (const q of pool) {
             if (chosen.filter((c) => (c.type === "mcq") === wantMcq).length >= n) break;
             if ((q.type === "mcq") !== wantMcq) continue;
@@ -1931,6 +1936,15 @@ export default function Home() {
             const coreCount = [...fresh, ...already, ...chosen]
               .filter((c) => conceptKey(c.textHi) === conceptKey(q.textHi)).length;
             if (coreCount >= 3) continue;
+            // Type seema (23 Dec, CL03): ek hi type (jaise scale
+            // naapna) shabd badal kar baar-baar nahi aayega —
+            // kitab ke baaki type ko jagah milegi. Dusre type
+            // khatm ho jayein to aakhiri pass me seema dheeli.
+            if (!relaxType) {
+              const typeCount = [...fresh, ...already, ...chosen]
+                .filter((c) => questionTypeOf(c) === questionTypeOf(q)).length;
+              if (typeCount >= typeCapOf(Math.max(count, 10))) continue;
+            }
             chosen.push(applyFigureRule(stripFigureAnswer(q)));
           }
         };
@@ -1950,6 +1964,12 @@ export default function Home() {
         // Subjective hisaab se zyada mat lo — MCQ kam pade to baaki
         // template se MCQ banege, kul hisaab teacher ka command hai.
         take(false, count - Math.min(count, mcqWant));
+        // Type seema se jagah khaali bachi ho to hi dheela pass —
+        // sawal kam padne se paper kabhi nahi rukega.
+        if (chosen.length < count) {
+          take(true, Math.min(count, mcqWant), false, true);
+          take(false, count - Math.min(count, mcqWant), false, true);
+        }
         return chosen.slice(0, count);
       };
       // Slice kam pade to kami sirf usi chapter/sub-topic/level ke
@@ -2295,64 +2315,82 @@ export default function Home() {
             if (!added.length) break; // AI khaali lauta — imaandaar message neeche, DPP atke nahi
           }
         }
-        // Figure kami taiyaar type se bharo (CL03): dayra
-        // point/line/segment/ray/scale ka ho aur figure quota
-        // poora na ho to Class 3 Geometry ke taiyaar figure sawal
-        // (scale naap, pehchan, segment naam) jagah lenge — AI
-        // figure na de tab bhi DPP me figure aayega, dayre ke
-        // andar hi, Hindi-English dono roop ke saath.
-        if (pdfBacked && figureQuotaSlice > 0
+        // Kitab ke type taiyaar sawalo se pakke karo (23 Dec,
+        // CL03 DPP 3): pehle ye sirf figure kami par chalta tha —
+        // bank ke scale sawalo se figure ginti poori ho gayi to
+        // pehchan/segment-naam/antar/khaali-jagah type aaye hi
+        // nahi. Ab figure ginti poori ho tab bhi gayab type
+        // taiyaar sawal se aayega, dohraaye type ki jagah lekar.
+        // MCQ/subjective hisaab teacher ka command hi rahega.
+        if (pdfBacked
           && (dayra.includes("symmetry")
             || (dayra.some((c) => ["line-segment", "point", "ray",
                 "scale-measure"].includes(c))
               && (levelClassOf(builderClass) ?? 99) <= 6))) {
           const levelNum = { basic: 1, moderate: 2, advance: 3,
             olympiad: 4 }[lv.key];
-          let figShort = figureQuotaSlice
-            - got.filter((q) => q.figure && figureNeeded(q)).length;
-          // Figure type ghuma kar: scale, pehchan, segment naam
-          // — teeno ek hi type ke na aa jayein.
-          const byKind = new Map<string, ReturnType<typeof basicGeometryFigureDrafts>>();
-          const taiyaarDrafts = dayra.includes("symmetry")
-            ? symmetryFigureDrafts() : basicGeometryFigureDrafts();
-          for (const d of taiyaarDrafts
-            .filter((x) => x.minLevel <= levelNum + 1)
-            .sort((a, b) => a.minLevel - b.minLevel))
-            byKind.set(d.figure.kind,
-              [...(byKind.get(d.figure.kind) ?? []), d]);
-          const candidates: ReturnType<typeof basicGeometryFigureDrafts> = [];
-          for (let round = 0; candidates.length < 30; round++) {
-            let addedRound = false;
-            for (const list of byKind.values())
-              if (list[round]) { candidates.push(list[round]); addedRound = true; }
-            if (!addedRound) break;
-          }
-          for (const d of candidates) {
-            if (figShort <= 0) break;
-            if ([...fresh, ...got].some((q) => q.textHi === d.textHi))
-              continue;
-            const swapIdx = got.length >= lv.count
-              ? got.findIndex((q) => !(q.figure && figureNeeded(q)))
-              : -1;
-            if (got.length >= lv.count && swapIdx < 0) break;
+          const isSym = dayra.includes("symmetry");
+          const taiyaarDrafts = (isSym
+            ? symmetryFigureDrafts() : basicGeometryFigureDrafts())
+            .filter((x) => x.minLevel <= levelNum + 1);
+          // Kaun se type chahiye: symmetry me figure ginti;
+          // geometry me kitab ke paanch type (hissa chhota ho to
+          // utne hi jitni jagah hai).
+          const wantTypes = isSym ? []
+            : ["identify", "name-segments", "difference",
+               "fill-blank", "scale-measure"]
+              .slice(0, Math.max(1, Math.min(5, lv.count)));
+          const figShortOf = () => Math.max(0, figureQuotaSlice
+            - got.filter((q) => q.figure && figureNeeded(q)).length);
+          const missingTypes = () => wantTypes.filter((t) =>
+            ![...fresh, ...got].some((q) => questionTypeOf(q) === t));
+          // Pehle gayab type, phir figure kami — har baar ek
+          // taiyaar sawal, purana rasta dobara jaanch kar.
+          for (let guard = 0; guard < 12; guard++) {
+            const missing = missingTypes();
+            const figShort = figShortOf();
+            if (!missing.length && figShort <= 0) break;
+            if (got.length < lv.count && !missing.length && figShort <= 0) break;
+            const cand = taiyaarDrafts.find((d) =>
+              (missing.length
+                ? missing.includes(d.typeKind ?? questionTypeOf(d))
+                : Boolean(d.figure))
+              && ![...fresh, ...got].some((q) => q.textHi === d.textHi));
+            if (!cand) break;
+            // Jagah: khaali ho to jodo; poora ho to dohraaye
+            // type wala ya bina-figure wala sawal badlo. Gayab
+            // type wala akela sawal kabhi nahi hatega.
+            let swapIdx = -1;
+            if (got.length >= lv.count) {
+              const typeCounts = new Map<string, number>();
+              got.forEach((q) => typeCounts.set(questionTypeOf(q),
+                (typeCounts.get(questionTypeOf(q)) ?? 0) + 1));
+              swapIdx = got.findIndex((q) =>
+                (typeCounts.get(questionTypeOf(q)) ?? 0) > 1
+                && !missing.includes(questionTypeOf(q)));
+              if (swapIdx < 0)
+                swapIdx = got.findIndex((q) =>
+                  !(q.figure && figureNeeded(q))
+                  && !wantTypes.includes(questionTypeOf(q)));
+              if (swapIdx < 0) break;
+            }
             const wantType: "mcq" | "solve" = swapIdx >= 0
               ? (got[swapIdx].type === "mcq" ? "mcq" : "solve")
               : got.filter((q) => q.type === "mcq").length < mcqWant
                 ? "mcq" : "solve";
             const addedFig = addHybridDrafts([{
               level: lv.key, type: wantType, angle: "direct",
-              textHi: d.textHi, textEn: d.textEn,
-              options: wantType === "mcq" ? d.options : undefined,
-              optionsEn: wantType === "mcq" ? d.optionsEn : undefined,
-              answer: d.answer, answerEn: d.answerEn,
-              solutionHi: d.solutionHi, figure: d.figure,
+              textHi: cand.textHi, textEn: cand.textEn,
+              options: wantType === "mcq" ? cand.options : undefined,
+              optionsEn: wantType === "mcq" ? cand.optionsEn : undefined,
+              answer: cand.answer, answerEn: cand.answerEn,
+              solutionHi: cand.solutionHi, figure: cand.figure,
             }], hybridMetaFor(builderClass, seg.chapterName,
               sub?.subName ?? ""), builderClass, seg.chapterName,
               sub?.subName ?? "", [...fresh, ...got]);
-            if (!addedFig.length) continue;
+            if (!addedFig.length) break;
             if (swapIdx >= 0) got[swapIdx] = addedFig[0];
             else got = [...got, addedFig[0]];
-            figShort--;
           }
         }
         if (got.length < lv.count) {
@@ -2373,8 +2411,6 @@ export default function Home() {
         let missingMcq = Math.min(missing, deficit.missingMcq);
         const { seg, sub, lv } = deficit;
         const partName = sub ? `${seg.chapterName} — ${sub.subName}` : seg.chapterName;
-        const levelName = { basic: "Basic", moderate: "Moderate",
-          advance: "Advance", olympiad: "Olympiad" }[lv.key];
         const takeUsable = (pool: Question[]) => {
           const usable = pool.filter((q) => q.status === "approved"
             && questionQualityOk({ ...q, classNo: levelClassOf(builderClass) }) && questionOptionsOk(q)
@@ -2401,8 +2437,8 @@ export default function Home() {
           && !(sub?.topicId ?? "").startsWith("photo-sub:")) {
           try {
             setGenProgress(L(
-              `Filling the shortfall from the same part only (${partName} · ${levelName})…`,
-              `Kami sirf usi hisse se bhar rahe hain (${partName} · ${levelName})…`));
+              `Filling the shortfall from the same part only (${partName})…`,
+              `Kami sirf usi hisse se bhar rahe hain (${partName})…`));
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 30000);
             const res = await fetch("/api/generate", { method: "POST",
@@ -2431,8 +2467,8 @@ export default function Home() {
             : missingSubj === 0 ? wantTotal
             : Math.min(wantTotal - missingSubj, missingMcq + 1);
           setGenProgress(L(
-            `Bank has fewer questions — AI is making new questions for this part (${partName} · ${levelName})…`,
-            `Bank me sawal kam hain — AI usi hisse ke naye sawal bana raha hai (${partName} · ${levelName})…`));
+            `Bank has fewer questions — AI is making new questions for this part (${partName})…`,
+            `Bank me sawal kam hain — AI usi hisse ke naye sawal bana raha hai (${partName})…`));
           const chapterBank = state.bank.filter((q) => q.source === "gemini"
             && q.hybridClassNo === builderClass
             && normName(q.hybridChapterName ?? "") === normName(seg.chapterName)
@@ -2467,8 +2503,8 @@ export default function Home() {
           takeUsable(added);
         }
         if (missing > 0) {
-          setMsg(L(`${paperNameOf(paperType)} was not made: "${partName}" (${levelName}) is short by ${missing} question(s), and questions from another chapter/sub-topic are never filled in. Keep total questions less, reduce this part's percentage, or send this chapter/sub-topic's photo/PDF in Teaching and try Generate again in a little while. Old questions were not repeated.`,
-            `${paperNameOf(paperType)} nahi bana: "${partName}" (${levelName}) me ${missing} sawal kam pad gaye, aur dusre chapter/sub-topic ke sawal kabhi nahi bhare jate. Kul sawal kam rakho, is hisse ka percentage kam karo, ya Teaching me is chapter/sub-topic ki photo/PDF bhej kar thodi der me phir Generate dabao. Purana sawal repeat nahi kiya gaya.`));
+          setMsg(L(`${paperNameOf(paperType)} was not made: "${partName}" is short by ${missing} question(s), and questions from another chapter/sub-topic are never filled in. Keep total questions less, reduce this part's percentage, or send this chapter/sub-topic's photo/PDF in Teaching and try Generate again in a little while. Old questions were not repeated.`,
+            `${paperNameOf(paperType)} nahi bana: "${partName}" me ${missing} sawal kam pad gaye, aur dusre chapter/sub-topic ke sawal kabhi nahi bhare jate. Kul sawal kam rakho, is hisse ka percentage kam karo, ya Teaching me is chapter/sub-topic ki photo/PDF bhej kar thodi der me phir Generate dabao. Purana sawal repeat nahi kiya gaya.`));
           window.scrollTo({ top: 0 });
           setBusy(false); setGenBusy(false); setGenProgress(""); return;
         }
@@ -2493,7 +2529,7 @@ export default function Home() {
         setTestMarks(testPlan.totalMarks); setTestMinutes(testPlan.minutes);
       } else { setTestMarks(null); setTestMinutes(null); }
       const planLabel = segments.map((seg) => `${seg.chapterName} ${seg.pct}%`).join(" + ");
-      const dppTitle = `${numberLabelOf(effConfig)} · ${classNameOf(builderClass)} Maths — ${planLabel} (${paperType === "test" ? "Test Paper" : "Teacher % plan"})`;
+      const dppTitle = `${numberLabelOf(effConfig)} · ${classNameOf(builderClass)} Maths — ${planLabel}${paperType === "test" ? " (Test Paper)" : ""}`;
       const chapterIds = [...new Set(segments.map((seg) => seg.chapterId))];
       const topicIds = [...new Set(segments.flatMap((seg) =>
         seg.subs?.map((x) => x.topicId) ?? (seg.topicId ? [seg.topicId] : [])))];
@@ -2517,14 +2553,11 @@ export default function Home() {
           ? { ...q, status: "used" as QuestionStatus, usedInDppIds: [...q.usedInDppIds, newDpp.id] } : q);
         return st;
       });
-      const levelLabel = { basic: "Basic", moderate: "Moderate", advance: "Advance", olympiad: "Olympiad" } as const;
       const hisaabWord = lang === "en" ? "questions" : "sawal";
       const hisaab = segments.map((seg) => seg.subs?.length
         ? `${seg.chapterName}: ${seg.count} ${hisaabWord} [` + seg.subs.map((sub) =>
-            `${sub.subName} ${sub.count} (` + sub.levels.filter((lv) => lv.count > 0)
-              .map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join("; ") + "]"
-        : `${seg.chapterName}: ${seg.count} ${hisaabWord} (` +
-          seg.levels.filter((lv) => lv.count > 0).map((lv) => `${levelLabel[lv.key]} ${lv.count}`).join(", ") + ")").join(" · ");
+            `${sub.subName} ${sub.count}`).join("; ") + "]"
+        : `${seg.chapterName}: ${seg.count} ${hisaabWord}`).join(" · ");
       setMsg(L(`${numberLabelOf(effConfig)} — ${total} questions ready (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Total marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minutes` : ""} — ${hisaab}. No question repeated.`,
                `${numberLabelOf(effConfig)} — ${total} sawal taiyaar (MCQ ${mcq} + Subjective ${subjective})${paperType === "test" && testPlan ? ` · Kul marks ${testPlan.totalMarks} · Time ${testPlan.minutes} minute` : ""} — ${hisaab}. Koi sawal repeat nahi hua.`));
       setPrintDppId(newDpp.id); setJustGeneratedId(newDpp.id);
@@ -3003,8 +3036,7 @@ export default function Home() {
   async function oneTapDpp(chapterId: string, level: string) {
     if (busy || pdfBusy) return;
     const chName = chapterById(chapterId)?.nameEn ?? chapterId;
-    const lvName = { basic: "Basic", medium: "Medium", advance: "Advance", mixed: "Mixed", olympiad: "Olympiad/IIT" }[level] ?? level;
-    const title = `${chName} (${lvName})`;
+    const title = chName; // level title me nahi dikhega (23 Dec)
     if (!isTeacher) { requireLogin(); return; }
     setSelChapter(chapterId); setSelChapters([chapterId]); setTeacherClass(chapterById(chapterId)?.classNo ?? 10);
     setSelTopic("all"); setDifficultyPreset(level);
@@ -3015,8 +3047,8 @@ export default function Home() {
       const made = await generate(false, { chapterId, level });
       if (!made) {
         setFlow({ stage: "error", title,
-          detail: L("New questions could not be made for this level — old questions were not repeated. Try another level.",
-                    "Is level ke naye sawal nahi ban paye — purana sawal repeat nahi kiya gaya. Dusra level try karo.") });
+          detail: L("New questions could not be made — old questions were not repeated. Try another button.",
+                    "Naye sawal nahi ban paye — purana sawal repeat nahi kiya gaya. Dusra button try karo.") });
         return;
       }
       setPdfBusy("dpp");
@@ -3490,8 +3522,8 @@ export default function Home() {
               {isTeacher ? L("DPP PDF — one tap","DPP PDF — ek tap me")
                 : L("Class 3–10 Maths DPP — Study Point Akbarnagar","Class 3–10 Maths DPP — Study Point Akbarnagar")}</h2>
             <p className="mt-1 text-lg font-semibold text-slate-700">{isTeacher ? L(
-              "Tap Basic / Medium / Advance / Mixed in front of the chapter. The DPP will be made and the PDF will download by itself. Nothing else to do.",
-              "Chapter ke saamne Basic / Medium / Advance / Mixed dabao. DPP banega aur PDF apne aap download ho jayega. Aur kuch nahi karna hai.")
+              "Chapter ke saamne wala button dabao. DPP banega, PDF apne aap download hoga.",
+              "Chapter ke saamne wala button dabao. DPP banega, PDF apne aap download hoga.")
               : L("See every class chapter below. Making the DPP is the teacher's work; an approved student will solve the published DPP in Practice.",
                   "Har class ke chapter neeche dekho. DPP banana teacher ka kaam hai; approved student Practice me published DPP hal karega.")}</p>
             {isTeacher && (
@@ -3520,12 +3552,12 @@ export default function Home() {
                 <button className="btn-primary w-full justify-start px-4 py-2.5 text-left" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false, homeLastDpp)}>
                   <span className="min-w-0">
                     <span className="block text-[15px] font-black leading-snug">{pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${isTestPaper(homeLastDpp) ? L("Download last Test Paper PDF","Pichla Test Paper PDF dobara") : L("Download last DPP PDF","Pichla DPP PDF dobara")}`}</span>
-                    <span className="block break-words text-[13px] font-semibold leading-snug opacity-80">{homeLastDpp.title}</span>
+                    <span className="block break-words text-[13px] font-semibold leading-snug opacity-80">{cleanPaperTitle(homeLastDpp.title)}</span>
                   </span></button>
                 <button className="btn-ghost w-full justify-start px-4 py-2.5 text-left" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(true, homeLastDpp)}>
                   <span className="min-w-0">
                     <span className="block text-[15px] font-black leading-snug">{pdfBusy === "key" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${isTestPaper(homeLastDpp) ? L("Answer Key PDF (teacher)","Usi paper ki Answer Key PDF") : L("Answer Key PDF (teacher)","Usi paper ki Answer Key PDF")}`}</span>
-                    <span className="block break-words text-[13px] font-semibold leading-snug opacity-70">{homeLastDpp.title}</span>
+                    <span className="block break-words text-[13px] font-semibold leading-snug opacity-70">{cleanPaperTitle(homeLastDpp.title)}</span>
                   </span></button>
               </div>
             )}
@@ -3534,7 +3566,7 @@ export default function Home() {
           {selClass === null ? (
           <div className="card">
             <h3 className="text-xl font-black text-brand">{L("Choose your class","Apni class chuno")}</h3>
-            <p className="mb-3 font-semibold text-slate-700">{L("Every class has its own separate page — chapters, levels and PDF download. No mixing.","Har class ka apna alag page hai — chapter, level aur PDF download. Koi mixing nahi.")}</p>
+            <p className="mb-3 font-semibold text-slate-700">{L("Har class alag hai. Ek class chuno.","Har class alag hai. Ek class chuno.")}</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {STANDARD_CLASSES.map((cls) => (
                 <button key={cls} onClick={() => setTeacherClass(cls)}
@@ -3564,8 +3596,8 @@ export default function Home() {
               <h4 className="text-lg font-black text-brand">
                 + {L("Make a new class","Nayi class banao")}</h4>
               <p className="text-sm text-slate-600">{L(
-                "Write any class name — e.g. Evening Batch, Class 11, Olympiad Batch — and choose which class level it is. Then DPP/Test will be made at that level from the first day. Its Teaching chapters, question bank, numbering and record will all be separate.",
-                "Class ka koi bhi naam likho — jaise Evening Batch, Class 11, Olympiad Batch — aur chuno ki ye kis class ke level ki hai. Phir pehle din se DPP/Test usi level ka banega. Uske Teaching chapter, sawal-bank, numbering aur record sab alag honge.")}</p>
+                "Class ka naam likho, jaise Evening Batch. Phir chuno ye kis class jaisi hai. Iska record alag rahega.",
+                "Class ka naam likho, jaise Evening Batch. Phir chuno ye kis class jaisi hai. Iska record alag rahega.")}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <input className="input min-w-0 flex-1 text-lg font-bold" value={newClassName}
                   placeholder={L("New class name, e.g. Class 11","Nayi class ka naam, jaise Class 11")}
@@ -3610,12 +3642,12 @@ export default function Home() {
             <h3 className="text-lg font-black text-brand">{isCustomClassId(selClass ?? 0)
               ? L(`${classNameOf(selClass ?? 0)} Maths — your made class`,
                   `${classNameOf(selClass ?? 0)} Maths — tumhari banayi class`)
-              : L(`Class ${selClass} Maths${(selClass ?? 0) >= 6 ? " — RD Sharma" : " — NCERT"} — every chapter: Basic to Olympiad/IIT`,
-                  `Class ${selClass} Maths${(selClass ?? 0) >= 6 ? " — RD Sharma" : " — NCERT"} — har chapter: Basic se Olympiad/IIT tak`)}</h3>
+              : L(`Class ${selClass} Maths${(selClass ?? 0) >= 6 ? " — RD Sharma" : " — NCERT"}`,
+                  `Class ${selClass} Maths${(selClass ?? 0) >= 6 ? " — RD Sharma" : " — NCERT"}`)}</h3>
             {isCustomClassId(selClass ?? 0) ? (<>
               <p className="mb-3 font-semibold text-slate-700">{L(
-                "This class has no ready-made chapters. First add your chapter in Teaching and send its photo/PDF — questions will fill this class's own bank. Then make DPP/Test from Get with your percentage command. Paper will print this class name.",
-                "Is class ke ready-made chapter nahi hain. Pehle Teaching me apna chapter add karo aur uski photo/PDF bhejo — sawal is class ke apne bank me bharenge. Phir Get se apne percentage command par DPP/Test banao. Paper par yahi class naam chhapega.")}</p>
+                "Pehle Teaching me chapter add karo, photo/PDF bhejo. Phir Get se DPP/Test banao.",
+                "Pehle Teaching me chapter add karo, photo/PDF bhejo. Phir Get se DPP/Test banao.")}</p>
               <div className="flex flex-wrap gap-2">
                 <button className="btn-primary flex-1 py-4 text-lg font-black"
                   onClick={() => setTab("progress")}>
@@ -3695,8 +3727,8 @@ export default function Home() {
             <summary className="cursor-pointer text-lg font-black text-brand">{L("More — DPP History, record and progress","Aur cheezein — DPP History, record aur progress")}</summary>
             <div className="mt-4 space-y-4">
           <p className="text-sm text-slate-600">{L(
-            "Every chapter and every topic can make a DPP — choose any topic, any time. Whole-chapter DPP uses NCERT topics; Bihar-book-only and Enrichment topics are labelled in the Topic list and work when you choose them. Constructions (Bihar Ch 11) is Bihar Board only.",
-            "Har chapter aur har topic ka DPP ban sakta hai — koi bhi topic, kabhi bhi chuno. Pure chapter ka DPP NCERT topics se banta hai; sirf-Bihar-kitab aur Enrichment topic Topic list me label ke saath hain aur chunne par chalte hain. Constructions (Bihar Ch 11) sirf Bihar Board me hai.")}</p>
+            "Har chapter ka DPP ban sakta hai. Jo topic chahiye, wahi chuno.",
+            "Har chapter ka DPP ban sakta hai. Jo topic chahiye, wahi chuno.")}</p>
           {/* Whole-year record: every DPP ever made, download again anytime */}
           <div className="card">
             <h3 className="text-lg font-black text-brand">{L("DPP / Test Paper History — whole-year record","DPP / Test Paper History — pure saal ka record")}</h3>
@@ -3768,7 +3800,7 @@ export default function Home() {
             <div className="space-y-2">
               {found.map((d) => (
                 <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: "#DCE6F5" }}>
-                  <span><strong>{d.title}</strong>
+                  <span><strong>{cleanPaperTitle(d.title)}</strong>
                     <span className="block text-slate-600">{historyMetaOf(d)}</span></span>
                   <span className="flex flex-wrap gap-1">
                     <button className="btn-ghost min-h-[48px] px-3 py-2 text-sm font-black"
@@ -3841,7 +3873,7 @@ export default function Home() {
                     ? L("Test Paper is ready — PDF stopped","Test Paper taiyaar hai — PDF ruk gaya")
                     : L("DPP is ready — PDF stopped","DPP taiyaar hai — PDF ruk gaya"))
                 : readyLabel(lastMade.dpp)}</h2>
-            <p className="text-xl font-bold text-slate-800">{lastMade.dpp.title}</p>
+            <p className="text-xl font-bold text-slate-800">{cleanPaperTitle(lastMade.dpp.title)}</p>
             <p className="font-semibold text-slate-600">
               {lastMade.questions.length} {L("questions","sawal")}
               {lastMade.pdfInfo ? ` · PDF ${lastMade.pdfInfo}` : ""}
@@ -3910,7 +3942,7 @@ export default function Home() {
               {L("See the paper on screen","Paper screen par dekho")}</button>
           </>) : (<>
             <h2 className="text-3xl font-black text-brand">{L("No paper yet","Abhi koi paper nahi bana")}</h2>
-            <p className="text-lg text-slate-600">{L("Go Home and tap a level in front of a chapter.","Home par jao aur chapter ke saamne level dabao.")}</p>
+            <p className="text-lg text-slate-600">{L("Home par jao, chapter ke saamne wala button dabao.","Home par jao, chapter ke saamne wala button dabao.")}</p>
             <button className="btn-gold w-full py-6 text-2xl font-black" onClick={() => setTab("home")}>
               ⌂ {L("Back to Home","Home par wapas")}</button>
           </>)}
@@ -3944,7 +3976,7 @@ export default function Home() {
           {justGeneratedDpp && (
             <div role="status" className="rounded-2xl border-2 border-green-600 bg-green-50 p-4">
               <p className="text-xl font-black text-green-800">✓ {readyLabel(justGeneratedDpp)}</p>
-              <p className="mt-1 font-semibold text-green-900">{justGeneratedDpp.title} · {justGeneratedQuestions.length} {L("questions","sawal")}</p>
+              <p className="mt-1 font-semibold text-green-900">{cleanPaperTitle(justGeneratedDpp.title)} · {justGeneratedQuestions.length} {L("questions","sawal")}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn-gold flex-1 py-3 text-lg" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false, justGeneratedDpp)}>
                   {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${downloadLabel(justGeneratedDpp)}`}</button>
@@ -4149,7 +4181,7 @@ export default function Home() {
         <section className="space-y-3">
           {printDpp && printQuestions.length > 0 && (
             <div ref={readyRef} id="dpp-ready" className="card scroll-mt-4 border-2 bg-green-50" style={{ borderColor: "#16a34a" }}>
-              <h2 className="text-2xl font-black text-green-800">✓ {readyLabel(printDpp)} — {printDpp.title}</h2>
+              <h2 className="text-2xl font-black text-green-800">✓ {readyLabel(printDpp)} — {cleanPaperTitle(printDpp.title)}</h2>
               <p className="mb-3 text-sm text-slate-600">{printQuestions.length} {L("questions. Download the PDF file and send it to students or print it. Answer key is a separate file for the teacher.","sawal. PDF file download karke students ko bhejo ya print karo. Answer key teacher ke liye alag file hai.")}</p>
               <button className="btn-gold w-full py-4 text-xl" disabled={Boolean(pdfBusy)} onClick={() => downloadPdf(false)}>
                 {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${downloadLabel(printDpp)}`}</button>
@@ -4162,7 +4194,7 @@ export default function Home() {
           <div className="card flex flex-wrap items-end gap-3">
             <label>{L("Which paper?","Kaun sa paper?")}
               <select className="input" value={printDpp?.id ?? ""} onChange={(e) => setPrintDppId(e.target.value)}>
-                {state.dpps.map((d) => <option key={d.id} value={d.id}>{d.scheduledFor} — {d.title} ({d.questionIds.length} {L("questions","sawal")}){d.published ? L(" · published"," · publish") : ""}</option>)}
+                {state.dpps.map((d) => <option key={d.id} value={d.id}>{d.scheduledFor} — {cleanPaperTitle(d.title)} ({d.questionIds.length} {L("questions","sawal")}){d.published ? L(" · published"," · publish") : ""}</option>)}
               </select></label>
             <button className="btn-ghost" onClick={() => setShowKey(!showKey)}>{showKey ? L("Show paper","Paper dikhao") : tr(lang, "answerKey")}</button>
             <button className="btn-primary" onClick={() => window.print()}>{L("Print paper","Paper print karo")}</button>
@@ -4223,7 +4255,7 @@ export default function Home() {
       {/* Phone sticky download bar: visible as soon as a DPP is ready */}
       {justGeneratedDpp && !readyBarDismissed && !flow && tab !== "download" && isTeacher && (
         <div className="fixed bottom-[72px] left-2 right-[84px] z-[70] flex items-center gap-2 rounded-2xl border-2 border-green-600 bg-green-50 p-2 shadow-card lg:bottom-4 lg:left-auto lg:right-[104px] lg:w-[480px]" role="status">
-          <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {justGeneratedDpp.title}</span>
+          <span className="min-w-0 flex-1 truncate px-1 font-black text-green-800">✓ {cleanPaperTitle(justGeneratedDpp.title)}</span>
           <button className="btn-gold shrink-0 px-5 py-4 text-lg" disabled={Boolean(pdfBusy)}
             onClick={() => downloadPdf(false, justGeneratedDpp)}>
             {pdfBusy === "dpp" ? L("Making PDF…","PDF ban raha hai…") : `⬇ ${L("Download PDF","PDF download karo")}`}</button>

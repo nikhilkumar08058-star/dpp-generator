@@ -25,7 +25,12 @@ const numsIn = (s: string): number[] =>
 export function incompleteProblem(text: string, figure?: FigureSpec): string | null {
   const t = (text ?? "").trim();
   if (t.length < 15) return "sawal bahut chhota/adhoora hai";
-  if (PLACEHOLDER.test(t)) return "sawal me khaali jagah/placeholder hai";
+  // Khaali jagah bharna kitab ka asal type hai (23 Dec): "______"
+  // wahan placeholder nahi, sawal ka hissa hai. Baaki placeholder
+  // (undefined/TODO/XXX) ab bhi rukenge.
+  const isFillBlank = /खाली जगह|रिक्त स्थान|fill in the blank/i.test(t);
+  if (PLACEHOLDER.test(isFillBlank ? t.replace(/_{3,}/g, " ") : t))
+    return "sawal me khaali jagah/placeholder hai";
   // Vaakya beech me kata: aakhir me jodne wala shabd ya kata nishan.
   if (/(और|या|से|को|में|का|की|के|है कि|कि|,|:|;|—|–|-)\s*$/.test(t))
     return "sawal ka vaakya beech me kata hai";
@@ -75,7 +80,7 @@ export function hasAsk(text: string): boolean {
   // "Use the scale…") bhi poochhna hai; beech me wahi shabd
   // data ho sakta hai ("double denominator", "simplest form").
   const first = t.trim().match(/^[A-Za-z]+/)?.[0].toLowerCase() ?? "";
-  if (["make", "build", "use", "take", "put", "place", "keep",
+  if (["look", "see", "observe", "make", "build", "use", "take", "put", "place", "keep",
     "cut", "fold", "open", "close", "turn", "read", "note",
     "copy", "repeat", "continue", "extend", "form", "join",
     "separate", "order", "double", "halve", "observe"].includes(first))
@@ -158,6 +163,66 @@ function completeEnglishSentence(raw: string): string {
   return `Find the ${body}.`;
 }
 
+/**
+ * English bhasha saaf karo (23 Dec, CL03 DPP 3 sawal 5:
+ * "Find the look at the ruler... Find the a line segment
+ * starts at 1 cm..."). Jo galti pakki taur par sudhar sakti
+ * hai woh yahi sudhregi — purana bank sawal bhi paper par
+ * saaf chhapega. Jo na sudhre use grammarProblem rokega.
+ */
+export function cleanEnglishGrammar(text: string): string {
+  let t = text ?? "";
+  if (!t || /[\u0900-\u097f]/.test(t)) return text;
+  t = t
+    // "Find the look at the ruler" -> "Look at the ruler"
+    .replace(/\bFind the (look|see|read|observe)\b/gi,
+      (_m, v: string) => v.charAt(0).toUpperCase() + v.slice(1).toLowerCase())
+    .replace(/\b(find|calculate|compute) the (look|see|read|observe)\b/gi, "$2")
+    // "the a / the an / a the" -> ek hi article
+    .replace(/\bthe (a|an)\b/gi, "the")
+    .replace(/\b(a|an) (the)\b/gi, "the")
+    .replace(/\b(a|an) (a|an)\b/gi, "$1")
+    // "a line segment starts at" -> "a line segment that starts at"
+    .replace(/\b(line segment|segment|line|ray) (starts|begins|ends) at\b/gi,
+      "$1 that $2 at")
+    // Dohra shabd: "the the", "is is"
+    .replace(/\b(\w+) \1\b/gi, "$1")
+    // "Find length of" -> "Find the length of"
+    .replace(/\b(Find|Calculate|Compute) (length|area|perimeter|volume|value|sum|difference|product) of\b/g,
+      "$1 the $2 of")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([.?!,])/g, "$1")
+    .trim();
+  // Vaakya ki shuruaat bada akshar.
+  t = t.replace(/(^|[.?!]\s+)([a-z])/g,
+    (_m, pre: string, ch: string) => pre + ch.toUpperCase());
+  return t;
+}
+
+/** Bhasha ki galti jo sudhar ke baad bhi bachi — sawal rukega. */
+export function grammarProblem(q: QualityInput): string | null {
+  const en = cleanEnglishGrammar(q.textEn ?? "");
+  if (en && !/[\u0900-\u097f]/.test(en)) {
+    if (/\b(find|calculate|compute) the (look|see|read|observe|a|an)\b/i.test(en)
+      || /\bthe (a|an)\b/i.test(en)
+      || /\b(a|an) (the|a|an)\b/i.test(en)
+      || /\b(\w+) \1\b/i.test(en.replace(/\b(ha|ho)\b/gi, ""))
+      || /\b(segment|line|ray) (starts|ends) at\b/i.test(en)
+        && !/\bthat (starts|ends) at\b/i.test(en))
+      return "English bhasha galat hai";
+  }
+  const hi = q.textHi ?? "";
+  if (hi) {
+    // Dohra shabd aur pakki ling galti — saaf Hindi hi chhapegi.
+    if (/(का का|की की|में में|है है|हैं हैं|को को|से से|और और)/.test(hi)
+      || /रेखाखंड का लंबाई/.test(hi)
+      || /किरण का लंबाई/.test(hi)
+      || /रेखा का लंबाई/.test(hi))
+      return "Hindi bhasha galat hai";
+  }
+  return null;
+}
+
 /** English sawal ko poora vaakya banao — fragment paper par
  *  kabhi nahi chhapega. Hindi text par koi asar nahi. */
 export function completeEnglishQuestion(text: string): string {
@@ -166,7 +231,7 @@ export function completeEnglishQuestion(text: string): string {
   // Vaakya-vaakya karke: data wala hissa bhi poora, poochhne
   // wala hissa bhi poora ("Square side 12 cm. Lines of
   // symmetry and perimeter." dono sudhrenge).
-  const parts = t.split(/(?<=[.?])\s+/).filter(Boolean);
+  const parts = cleanEnglishGrammar(t).split(/(?<=[.?])\s+/).filter(Boolean);
   if (!parts.length) return text;
   const out = parts.map(completeEnglishSentence).join(" ");
   return out.replace(/\s+/g, " ").trim();
@@ -671,6 +736,7 @@ export function questionQualityProblem(q: QualityInput): string | null {
     // data gayab/toota fragment aur sirf-data wala vaakya
     // (poochha kuch nahi) paper me kabhi nahi jayega.
     ?? englishFragmentProblem(q.textEn)
+    ?? grammarProblem(q)
     // Galat hisaab (12+5=18) sawal/hal/jawab kahin bhi ho to ruke,
     // aur level-bandish (Class 3 rinatmak/dashamlav) pakki — DPP
     // aur Test Paper dono me, sab classes me (Batch A).

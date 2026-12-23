@@ -71,7 +71,10 @@ assert.strictEqual(S.figureQuotaOf(24), 6);
 const drafts = G.basicGeometryFigureDrafts();
 assert.ok(drafts.length >= 18, 'figure draft kam: ' + drafts.length);
 for (const d of drafts) {
-  assert.ok(d.figure && F.figureNeeded(d), 'figure zaroorat wala nahi: ' + d.textEn);
+  // Antar/khaali-jagah type bina figure ke hain (23 Dec) —
+  // sajawat figure nahi lagegi. Baaki figure zaroorat wali ho.
+  if (d.figure)
+    assert.ok(F.figureNeeded(d), 'figure zaroorat wala nahi: ' + d.textEn);
   assert.ok(d.textEn && !/[\u0900-\u097f]/.test(d.textEn), 'English roop nahi');
   assert.ok(d.options.length === 4 && d.options.includes(d.answer),
     'vikalp/jawab mel nahi: ' + d.textEn);
@@ -80,11 +83,13 @@ for (const d of drafts) {
     'English vikalp nahi: ' + d.textEn);
   assert.strictEqual(S.questionOutOfScope(d, dayra), false,
     'taiyaar figure sawal dayre bahar: ' + d.textEn);
-  const svg = F.figureSvg(d.figure, 'en');
-  assert.ok(svg && svg.includes('<svg'), 'figure bana nahi: ' + d.textEn);
+  if (d.figure) {
+    const svg = F.figureSvg(d.figure, 'en');
+    assert.ok(svg && svg.includes('<svg'), 'figure bana nahi: ' + d.textEn);
+  }
 }
 // Scale figure me segment sahi nishano par (2 se 9 = 7 cm).
-const scale = drafts.find((d) => d.figure.kind === 'ruler'
+const scale = drafts.find((d) => d.figure && d.figure.kind === 'ruler'
   && d.figure.values[1] === 2 && d.figure.values[2] === 9);
 assert.ok(scale && scale.answerEn === '7 cm', 'scale naap jawab galat');
 

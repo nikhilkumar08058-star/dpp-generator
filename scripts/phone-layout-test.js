@@ -39,11 +39,11 @@ assert.ok(page.includes('<span>{t.id === "print" ? "Preview"'),
 // Talk Me chhota, menu ke saaf upar.
 assert.ok(talk.includes('bottom-[calc(68px+env(safe-area-inset-bottom))]'),
   'Talk Me menu ke upar');
-assert.ok(talk.includes('h-11 w-11'), 'Talk Me phone par chhota');
+assert.ok(talk.includes('h-10 w-10'), 'Talk Me phone par chhota');
 assert.ok(!talk.includes('bottom-[76px]'), 'purani Talk Me jagah gayi');
 
 // Version nishan naya — phone purana page pehchan lega.
-assert.ok(read('lib/version.ts').includes('2026-12-22-'),
+assert.ok(read('lib/version.ts').includes('2026-12-23-'),
   'version nishan naya');
 
 console.log('Phone layout: naam poora, chip button, menu saaf, Talk Me upar — sab pass');
