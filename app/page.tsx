@@ -1518,10 +1518,15 @@ export default function Home() {
   // tukda 90 second. Beech me har 5 second me samay dikhta hai, taaki
   // teacher ko lage nahi ki atak gaya. Fail ho to asal karan milega.
   const callHybrid = async (body: Record<string, unknown>,
-    onProgress?: (line: string) => void) => {
+    onProgress?: (line: string) => void, budgetMs?: number) => {
     const ctrl = new AbortController();
-    const limitMs = body.mode === "translate" ? 90000
-      : body.mode === "refill" ? 175000 : 240000;
+    // Paper banne ke samay AI ka kul intezaar seema me (24 Dec:
+    // Test Paper 121 second atka tha) — budget khatam to call
+    // rukegi, paper "ban raha hai" par atka nahi rahega.
+    const limitMs = Math.min(
+      body.mode === "translate" ? 90000
+        : body.mode === "refill" ? 175000 : 240000,
+      budgetMs && budgetMs > 0 ? budgetMs : Infinity);
     const started = Date.now();
     const timer = setTimeout(() => ctrl.abort(), limitMs);
     const ticker = onProgress ? setInterval(() => {
@@ -1912,7 +1917,7 @@ export default function Home() {
       // Poori generation ki samay-seema: AI hisse kul 2 minute se zyada
       // nahi khayenge — uske baad saaf message, DPP "ban raha hai" par
       // atka nahi rahega (Manish 22 Dec, MJ 05).
-      const aiDeadline = Date.now() + 180000;
+      const aiDeadline = Date.now() + 90000;
       // Hybrid: DPP pehle bank se — photo wale check-pass sawal jo is
       // session me use nahi hue, wahi pehle aayein. Baaki template se.
       const usedThisSession = new Set(sessionBank().map((q) => q.id));
@@ -2032,7 +2037,7 @@ export default function Home() {
               && q.hybridClassNo === builderClass
               && normName(q.hybridChapterName ?? "") === normName(g.seg.chapterName))
               .slice(-40).map((q) => q.textHi) },
-            (line) => setGenProgress(line)).catch(() => null);
+            (line) => setGenProgress(line), Math.max(5000, aiDeadline - Date.now())).catch(() => null);
           const drafts = (Array.isArray(data?.questions) ? data.questions : [])
             .map((d: unknown) => cleanDraft(d, levelClassOf(builderClass))).filter(Boolean) as AiDraft[];
           if (data?.ok && drafts.length)
@@ -2290,7 +2295,7 @@ export default function Home() {
                 isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined),
               avoidTexts: [...chapterBank.slice(-30).map((q) => q.textHi),
                 ...[...fresh, ...got, ...aiAddedAll].map((q) => q.textHi)].slice(-40) },
-              (line) => setGenProgress(line))
+              (line) => setGenProgress(line), Math.max(5000, aiDeadline - Date.now()))
               .catch(() => null);
             const drafts = (Array.isArray(data?.questions) ? data.questions : [])
               .map((d: unknown) => cleanDraft(d, levelClassOf(builderClass))).filter(Boolean) as AiDraft[];
@@ -2493,7 +2498,7 @@ export default function Home() {
               isCustomClassId(builderClass) ? classNameOf(builderClass) : undefined),
             avoidTexts: [...chapterBank.slice(-30).map((q) => q.textHi),
               ...fresh.map((q) => q.textHi)].slice(-40) },
-            (line) => setGenProgress(line)).catch(() => null);
+            (line) => setGenProgress(line), Math.max(5000, aiDeadline - Date.now())).catch(() => null);
           const drafts = (Array.isArray(data?.questions) ? data.questions : [])
             .map((d: unknown) => cleanDraft(d, levelClassOf(builderClass))).filter(Boolean) as AiDraft[];
           const added = data?.ok ? addHybridDrafts(

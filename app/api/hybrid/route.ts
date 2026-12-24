@@ -2,7 +2,7 @@ import { FIGURE_CATALOG_RULE } from "@/lib/figureCatalog";
 import { NextResponse } from "next/server";
 import { cleanDraft, gateMj05Figures, isMj05Class, isRataOrDuplicate, MJ05_AI_RULE, HYBRID_ANGLES, HYBRID_LEVELS, type AiDraft } from "@/lib/hybrid";
 import { fingerprint, structuralKey } from "@/lib/duplicates";
-import { geminiModels } from "@/lib/geminiModels";
+import { geminiModels, noteGeminiFailure, noteGeminiSuccess } from "@/lib/geminiModels";
 import {
   acquireAiSlot, aiReasonFromStatus, aiReasonText, checkAiRateLimit,
   chunkTexts, clientIp, fetchWithTimeout, isTimeoutError,
@@ -103,9 +103,12 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
               ...(model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
             },
           }) },
-        Math.min(45_000, remaining));
+        Math.min(30_000, remaining));
       if (!res.ok) {
         reason = aiReasonFromStatus(res.status);
+        // Atka/quota wala model kuch der peeche — har koshish
+        // usi par samay na khaye (24 Dec, 121 sec wala case).
+        noteGeminiFailure(model, res.status === 404 ? 60 * 60_000 : 10 * 60_000);
         if (res.status === 503 || res.status === 429) transient = true;
         console.error(`[hybrid] Gemini ${model} HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
         continue;
@@ -116,11 +119,15 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
       if (!text) { reason = "bad_reply"; console.error(`[hybrid] Gemini ${model} empty`); continue; }
       const parsed = parseJson(text);
       // Khaali/adhura JSON (sawal hi nahi) bhi fail hai — agla model try karo.
-      if (parsed && (!accept || accept(parsed))) return { value: parsed, reason: "unknown" };
+      if (parsed && (!accept || accept(parsed))) {
+        noteGeminiSuccess(model);
+        return { value: parsed, reason: "unknown" };
+      }
       reason = "bad_reply";
       console.error(`[hybrid] Gemini ${model} ${parsed ? "khaali/adhura jawab" : "JSON parse fail"}`);
     } catch (err) {
       reason = isTimeoutError(err) ? "timeout" : "network";
+      noteGeminiFailure(model);
       if (reason === "timeout" && Date.now() >= deadline - 5_000)
         return { value: null, reason };
       console.error(`[hybrid] Gemini ${model} fail:`, err instanceof Error ? err.message : String(err));
@@ -251,10 +258,13 @@ async function verifyDrafts(
   if (!drafts.length) return { passed: [], reason: "check_failed" };
   // Chhote batch me check — lambi list par model ka JSON bigadta tha
   // aur saare sawal ruk jate the (live test 20 Dec).
-  const passed: AiDraft[] = [];
-  let reason: AiReason = "check_failed";
-  for (let i = 0; i < drafts.length; i += 6) {
-    const batch = drafts.slice(i, i + 6);
+  // Batch saath-saath check (24 Dec): ek ke baad ek check me
+  // har batch alag samay khata tha aur paper/photo atakta tha.
+  const batches: AiDraft[][] = [];
+  for (let i = 0; i < drafts.length; i += 6)
+    batches.push(drafts.slice(i, i + 6));
+  const results = await Promise.all(batches.map(async (batch) => {
+    let reason: AiReason = "check_failed";
     const list = batch.map((d, j) =>
       `${j + 1}. [level: ${d.level}] [${d.type === "mcq" ? "MCQ, 1 mark" : "subjective"}] ${d.textHi}`
       + `${d.figure ? ` Figure: ${d.figure.kind} labels: ${(d.figure.labels ?? []).join(", ")}${d.figure.values?.length ? ` values: ${d.figure.values.join(", ")}` : ""}` : ""}`
@@ -277,7 +287,7 @@ Lengthy sawal (example/case type, 4-6 line) bilkul chalega — lambai ke karan k
 ${ctx.referenceTexts?.length ? `PDF reference sawal (yahi dayra hai):\n${ctx.referenceTexts.slice(0, 12).map((t, i) => `${i + 1}. ${String(t).slice(0, 200)}`).join("\n")}\n` : ""}Sawal:\n${list}\n
 Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass":true},{"n":2,"pass":false}]}`;
     const remaining = deadline - Date.now();
-    if (remaining < 8_000) { reason = "timeout"; break; }
+    if (remaining < 8_000) return { passed: [] as AiDraft[], reason: "timeout" as AiReason };
     const res = await geminiJson(prompt, undefined, 1500,
       (p) => Array.isArray(p) ? p.length > 0
         : Array.isArray((p as { verdicts?: unknown[] })?.verdicts)
@@ -287,15 +297,18 @@ Jawab sirf is JSON me do, har sawal ke liye ek entry: {"verdicts":[{"n":1,"pass"
       { verdicts?: Record<string, unknown>[] } | Record<string, unknown>[] | null;
     const verdicts = Array.isArray(parsed) ? parsed : parsed?.verdicts;
     if (!verdicts?.length) {
-      reason = res.reason;
       console.error(`[hybrid] verify batch fail: ${res.reason}`);
-      continue; // is batch ke sawal bank me nahi, baaki batch chalega
+      // is batch ke sawal bank me nahi, baaki batch chalega
+      return { passed: [] as AiDraft[], reason: res.reason };
     }
     const pass = new Set(verdicts
       .filter((v) => v.pass === true || v.correct === true || v.ok === true)
       .map((v) => Number(v.n ?? v.index ?? v.q)));
-    batch.forEach((d, j) => { if (pass.has(j + 1)) passed.push(d); });
-  }
+    return { passed: batch.filter((_, j) => pass.has(j + 1)), reason };
+  }));
+  const passed = results.flatMap((r) => r.passed);
+  const reason = results.find((r) => r.reason !== "check_failed")?.reason
+    ?? "check_failed";
   return { passed, reason };
 }
 
