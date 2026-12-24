@@ -4,7 +4,7 @@ import { cleanDraft, gateMj05Figures, isMj05Class, isRataOrDuplicate, MJ05_AI_RU
 import { fingerprint, structuralKey } from "@/lib/duplicates";
 import { geminiModels, noteGeminiFailure, noteGeminiSuccess } from "@/lib/geminiModels";
 import {
-  acquireAiSlot, aiReasonFromStatus, aiReasonText, checkAiRateLimit,
+  acquireAiSlotWait, aiReasonFromStatus, aiReasonText, checkAiRateLimit,
   chunkTexts, clientIp, fetchWithTimeout, isTimeoutError,
   levelShortfall, releaseAiSlot, shortfallTotal, type AiReason,
 } from "@/lib/aiGuard";
@@ -13,6 +13,7 @@ import { figureQuotaOf, filterByScope, questionOutOfScope,
   resolveScope, scopeHasFigureConcept, scopeWithFamilies,
   specificConceptsIn } from "@/lib/sourceScope";
 import { figureNeeded } from "@/lib/figure";
+import { isPredeterminedTeacherEmail } from "@/lib/teacherSync";
 import { chapterNeedsFigure } from "@/lib/figureTemplates";
 
 // AI banana + check + 503 par dobara try — 2 minute se zyada lag sakta hai.
@@ -109,7 +110,10 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
         // Atka/quota wala model kuch der peeche — har koshish
         // usi par samay na khaye (24 Dec, 121 sec wala case).
         noteGeminiFailure(model, res.status === 404 ? 60 * 60_000 : 10 * 60_000);
-        if (res.status === 503 || res.status === 429) transient = true;
+        // 429 = quota seema: ruk kar dobara try karne se quota
+        // aur jalega, fayda nahi — agla model try karo, dusra
+        // round sirf 503 (bheed) par (24 Dec).
+        if (res.status === 503) transient = true;
         console.error(`[hybrid] Gemini ${model} HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
         continue;
       }
@@ -136,7 +140,7 @@ async function geminiJson(prompt: string, image?: { mimeType: string; data: stri
     if (!transient || round === 1) break;
     const wait = Math.min(6_000, Math.max(0, deadline - Date.now() - 20_000));
     if (wait < 2_000) break;
-    console.error("[hybrid] sab model asthayi fail (503/429) — ruk kar dobara try");
+    console.error("[hybrid] sab model asthayi fail (503) — ruk kar dobara try");
     await new Promise((r) => setTimeout(r, wait));
   }
   return { value: null, reason };
@@ -261,8 +265,10 @@ async function verifyDrafts(
   // Batch saath-saath check (24 Dec): ek ke baad ek check me
   // har batch alag samay khata tha aur paper/photo atakta tha.
   const batches: AiDraft[][] = [];
-  for (let i = 0; i < drafts.length; i += 6)
-    batches.push(drafts.slice(i, i + 6));
+  // Batch 12 ka (24 Dec): 6 wale batch me 24 sawal par 4 checker
+  // AI call jalti thi — quota ki asal bheed yahin se banti thi.
+  for (let i = 0; i < drafts.length; i += 12)
+    batches.push(drafts.slice(i, i + 12));
   const results = await Promise.all(batches.map(async (batch) => {
     let reason: AiReason = "check_failed";
     const list = batch.map((d, j) =>
@@ -317,6 +323,35 @@ const failJson = (reason: AiReason, extra: Record<string, unknown> = {},
   { ok: false, reason, message: aiReasonText(reason, "wa"),
     messageEn: aiReasonText(reason, "en"), ...extra }, { status });
 
+
+// Login wala tay teacher pakka karo (24 Dec): client token bhejta
+// hai, server Supabase se email jaanchta hai — sirf tay teacher
+// email ko zyada AI seema milegi, jhootha token kaam nahi karega.
+// Jaanch ka jawab 5 minute yaad rakho, har mang par nayi jaanch
+// ka kharch na ho. Token na ho/galat ho to bina-login seema.
+const teacherTokenCache = new Map<string, number>();
+async function isTeacherRequest(req: Request): Promise<boolean> {
+  const auth = req.headers.get("authorization") ?? "";
+  const token = auth.replace(/^Bearer\s+/i, "").trim();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!token || !url || !anon) return false;
+  const cached = teacherTokenCache.get(token);
+  if (cached && cached > Date.now()) return true;
+  try {
+    const res = await fetchWithTimeout(`${url}/auth/v1/user`,
+      { headers: { apikey: anon, Authorization: `Bearer ${token}` } },
+      5_000);
+    if (!res.ok) return false;
+    const user = await res.json().catch(() => null) as
+      { email?: string } | null;
+    if (!isPredeterminedTeacherEmail(user?.email)) return false;
+    if (teacherTokenCache.size > 50) teacherTokenCache.clear();
+    teacherTokenCache.set(token, Date.now() + 5 * 60_000);
+    return true;
+  } catch { return false; }
+}
+
 export async function POST(req: Request) {
   let body: HybridBody;
   try { body = await req.json() as HybridBody; } catch {
@@ -326,11 +361,22 @@ export async function POST(req: Request) {
   // design waisa hi, par AI mang par rate limit + ek saath chal rahe
   // kaam ki seema, taaki quota koi khaali na kar paye.
   const ip = clientIp(req);
-  const bucket = body.mode === "translate" ? "translate" : "hybrid";
-  const rate = checkAiRateLimit(bucket, ip);
+  // Har kaam ka alag hissa (24 Dec): peeche wala refill teacher
+  // ke photo/PDF ki seema kabhi nahi khayega — yahi har class
+  // me "too many AI requests" ki asal wajah thi.
+  const bucket = body.mode === "translate" ? "translate"
+    : body.mode === "photo" ? "photo"
+    : body.mode === "pdf" ? "pdf"
+    : body.mode === "refill" ? "refill" : "hybrid";
+  const teacher = await isTeacherRequest(req);
+  const rate = checkAiRateLimit(bucket, ip, Date.now(), { teacher });
   if (!rate.ok)
     return failJson("rate_limited", { retryAfterSec: rate.retryAfterSec }, 429);
-  if (!acquireAiSlot(bucket, ip))
+  // Bheed par turant fail nahi, kataar me ruk kar chalega.
+  // Refill peeche ka kaam hai — ek hi chalega, teacher ka
+  // photo/PDF aage rahega.
+  const maxFlight = bucket === "refill" ? 1 : teacher ? 3 : 2;
+  if (!await acquireAiSlotWait(bucket, ip, 45_000, maxFlight))
     return failJson("rate_limited", { retryAfterSec: 30 }, 429);
   try {
     return await handleHybrid(body);

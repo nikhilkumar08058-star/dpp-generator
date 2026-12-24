@@ -1535,9 +1535,29 @@ export default function Home() {
         `AI kaam kar raha hai… ${sec} second ho gaye. Paper bank se chalta rahega, thoda intezaar karo.`));
     }, 5000) : null;
     try {
-      const res = await fetch("/api/hybrid", { method: "POST", signal: ctrl.signal,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      return await res.json().catch(() => ({ ok: false, reason: "bad_reply" }));
+      // Login token saath bhejo (24 Dec): server tay teacher ko
+      // pehchan kar zyada AI seema dega — photo/PDF har class ke
+      // liye bhejna teacher ka roz ka kaam hai, woh seema par
+      // rukna nahi chahiye.
+      // Bheed (rate_limited) aaye to teacher ko fail dikhane ke
+      // bajaye thoda ruk kar apne-aap dobara try karo — zyada
+      // se zyada 2 baar, kul samay-seema ke andar hi.
+      for (let attempt = 0; ; attempt++) {
+        const res = await fetch("/api/hybrid", { method: "POST", signal: ctrl.signal,
+          headers: { "Content-Type": "application/json",
+            ...(session?.accessToken
+              ? { Authorization: `Bearer ${session.accessToken}` } : {}) },
+          body: JSON.stringify(body) });
+        const data = await res.json().catch(() => ({ ok: false, reason: "bad_reply" }));
+        if (data?.reason !== "rate_limited" || attempt >= 2) return data;
+        const waitSec = Math.min(60, Math.max(5,
+          Number(data.retryAfterSec) || 15));
+        if (Date.now() - started + waitSec * 1000 > limitMs - 20_000)
+          return data;
+        onProgress?.(L(`AI is busy — waiting ${waitSec} seconds and trying again by itself, no need to send again.`,
+          `AI par bheed hai — ${waitSec} second ruk kar apne-aap dobara try hoga, dobara bhejne ki zaroorat nahi.`));
+        await new Promise((r) => setTimeout(r, waitSec * 1000));
+      }
     } catch (e) {
       const timedOut = e instanceof Error && e.name === "AbortError";
       return { ok: false, reason: timedOut ? "timeout" : "network" };
@@ -1658,7 +1678,7 @@ export default function Home() {
         && unusedHybridCount(r, lv) < 6));
     // Ek record ho jaye to agla due record bhi peeche-peeche ho jaye.
     if (rec) void maybeRefill(rec).then(() =>
-      setTimeout(() => refillCheckRef.current(), 2000));
+      setTimeout(() => refillCheckRef.current(), 20000));
   };
   useEffect(() => {
     const check = () => refillCheckRef.current();

@@ -106,14 +106,30 @@ export const isTimeoutError = (e: unknown): boolean =>
 // ke andar rahe, par bina-login script ghuma-ghuma kar muft AI
 // quota khaali na kar paye. DPP/Test Paper bina login banta
 // rahega — seema sirf AI kharch par hai, paper par nahi.
+// 24 Dec (Manish screenshot): photo par "too many AI requests"
+// har class me aaya. Asal wajah Google quota nahi, HAMARI apni
+// seema thi — photo, PDF, peeche wala refill aur paper ki kami
+// sab EK hi "hybrid" hisse me gin rahe the (24/10 minute). Teacher
+// 2-3 class ke photo/PDF bheje aur peeche refill chale to seema
+// bhar jati thi aur asal photo wala kaam ruk jata tha. Ab har
+// kaam ka ALAG hissa: peeche wala refill teacher ke photo/PDF ki
+// jagah kabhi nahi khayega, aur login wala tay teacher (server
+// token jaanch kar pakka karega) ko zyada seema milegi — bahar
+// wale bina-login script par sakht seema waisi hi rahegi.
 export const AI_RATE_LIMITS: Record<string,
   { perIp: number; global: number; windowMs: number }> = {
+  photo: { perIp: 30, global: 150, windowMs: 10 * 60_000 },
+  pdf: { perIp: 30, global: 150, windowMs: 10 * 60_000 },
+  refill: { perIp: 20, global: 100, windowMs: 10 * 60_000 },
   hybrid: { perIp: 24, global: 120, windowMs: 10 * 60_000 },
   translate: { perIp: 60, global: 240, windowMs: 10 * 60_000 },
   chat: { perIp: 60, global: 240, windowMs: 10 * 60_000 },
   health: { perIp: 6, global: 30, windowMs: 10 * 60_000 },
   generate: { perIp: 30, global: 120, windowMs: 10 * 60_000 },
 };
+/** Login wala tay teacher: asal kaam ki seema 4 guna (photo/PDF
+ *  har class ke liye ek saath bhejna uska roz ka kaam hai). */
+export const TEACHER_RATE_MULTIPLIER = 4;
 
 const hits = new Map<string, number[]>();
 const inFlight = new Map<string, number>();
@@ -141,14 +157,19 @@ function prune(key: string, now: number, windowMs: number): number[] {
  *  aur kitni der rukna hai woh bhi. now test ke liye diya ja sakta hai. */
 export function checkAiRateLimit(
   bucket: string, ip: string, now: number = Date.now(),
+  opts: { teacher?: boolean } = {},
 ): { ok: boolean; retryAfterSec: number } {
-  const cfg = AI_RATE_LIMITS[bucket] ?? AI_RATE_LIMITS.hybrid;
+  const base = AI_RATE_LIMITS[bucket] ?? AI_RATE_LIMITS.hybrid;
+  const cfg = opts.teacher
+    ? { ...base, perIp: base.perIp * TEACHER_RATE_MULTIPLIER,
+        global: base.global * 2 }
+    : base;
   // Yaad bhar na jaye — purani ginti saaf karte raho.
   if (hits.size > 5000) {
     for (const key of [...hits.keys()]) prune(key, now, cfg.windowMs);
   }
-  const ipKey = `${bucket}:ip:${ip}`;
-  const globalKey = `${bucket}:global`;
+  const ipKey = `${bucket}:ip:${ip}${opts.teacher ? ":teacher" : ""}`;
+  const globalKey = `${bucket}:global${opts.teacher ? ":teacher" : ""}`;
   const ipHits = prune(ipKey, now, cfg.windowMs);
   const globalHits = prune(globalKey, now, cfg.windowMs);
   const overIp = ipHits.length >= cfg.perIp;
@@ -168,12 +189,27 @@ export function checkAiRateLimit(
 
 /** Ek IP se ek saath zyada AI kaam na chale (parallel quota kharch).
  *  Kaam khatam par releaseAiSlot zaroor bulana hai (finally me). */
-export function acquireAiSlot(bucket: string, ip: string): boolean {
+export function acquireAiSlot(bucket: string, ip: string,
+  maxInFlight: number = AI_MAX_IN_FLIGHT_PER_IP): boolean {
   const key = `${bucket}:flight:${ip}`;
   const n = inFlight.get(key) ?? 0;
-  if (n >= AI_MAX_IN_FLIGHT_PER_IP) return false;
+  if (n >= maxInFlight) return false;
   inFlight.set(key, n + 1);
   return true;
+}
+/** Bheed par turant fail nahi — jagah khaali hone ka thoda intezaar
+ *  karo (24 Dec). Peeche refill + photo ek saath chale to teesra
+ *  kaam "too many requests" se ruk jata tha; ab woh kataar me
+ *  ruk kar chalega. Samay khatam ho tabhi mana hoga. */
+export async function acquireAiSlotWait(bucket: string, ip: string,
+  waitMs = 45_000, maxInFlight: number = AI_MAX_IN_FLIGHT_PER_IP,
+): Promise<boolean> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    if (acquireAiSlot(bucket, ip, maxInFlight)) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, 700));
+  }
 }
 export function releaseAiSlot(bucket: string, ip: string): void {
   const key = `${bucket}:flight:${ip}`;
